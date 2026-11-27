@@ -108,6 +108,8 @@ class PlantFlowCli {
         switch (subcommand) {
             case CliDefinition.CMD_VALIDATE:
                 return new ValidateCommand().run(Paths.get(fileArg).toFile(), json, out, err)
+            case CliDefinition.CMD_INSPECT:
+                return new InspectCommand().run(Paths.get(fileArg).toFile(), json, out, err)
             default:
                 return EXIT_USAGE
         }

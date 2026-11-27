@@ -16,6 +16,7 @@ import groovy.transform.CompileDynamic
 class CliDefinition {
 
     static final String CMD_VALIDATE = 'validate'
+    static final String CMD_INSPECT = 'inspect'
 
     static final String OPT_HELP = 'help'
     static final String OPT_VERSION = 'version'
@@ -32,6 +33,7 @@ class CliDefinition {
 
     CliDefinition() {
         register(CMD_VALIDATE, [])
+        register(CMD_INSPECT, [])
     }
 
     /**
