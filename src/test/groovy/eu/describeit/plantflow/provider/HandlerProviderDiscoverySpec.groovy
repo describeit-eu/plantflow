@@ -155,6 +155,57 @@ class HandlerProviderDiscoverySpec extends Specification {
         registry.getAction('external action').execute(new ExecutionContext([:]), Token.of([b: 2])).payload == [b: 2]
     }
 
+    def 'discover with a class loader that sees no providers returns an empty list'() {
+        given: 'a class loader with no parent and no URLs, so no service files are visible'
+        def emptyLoader = new URLClassLoader([] as URL[], null)
+
+        expect:
+        HandlerProviders.discover(emptyLoader).isEmpty()
+    }
+
+    def 'registerAll with a class loader that sees no providers returns the registry unchanged'() {
+        given:
+        def registry = new HandlerRegistry()
+        def emptyLoader = new URLClassLoader([] as URL[], null)
+
+        when:
+        def result = HandlerProviders.registerAll(registry, emptyLoader)
+
+        then: 'chaining still works and nothing was registered'
+        result.is(registry)
+        !registry.hasAction(TestHandlerProvider.ACTION_LABEL)
+        !registry.hasGuard(TestHandlerProvider.GUARD_LABEL)
+    }
+
+    def 'no-arg registerAll falls back to the HandlerProviders class loader when the TCCL is null'() {
+        given:
+        def original = Thread.currentThread().contextClassLoader
+        def registry = new HandlerRegistry()
+
+        when:
+        Thread.currentThread().contextClassLoader = null
+        def result = HandlerProviders.registerAll(registry)
+
+        then:
+        result.is(registry)
+        registry.hasGuard(TestHandlerProvider.GUARD_LABEL)
+        registry.hasAction(TestHandlerProvider.ACTION_LABEL)
+
+        cleanup:
+        Thread.currentThread().contextClassLoader = original
+    }
+
+    def 'private constructor of the utility class is only reachable via reflection'() {
+        when: 'the private constructor is invoked reflectively'
+        def constructor = HandlerProviders.getDeclaredConstructor()
+        constructor.accessible = true
+        def instance = constructor.newInstance()
+
+        then: 'the constructor body executed and produced an instance'
+        instance != null
+        instance instanceof HandlerProviders
+    }
+
     private static void compileExternalProvider(Path dir) {
         Path source = dir.resolve('ExternalHandlerProvider.java')
         Files.writeString(source, '''package external;

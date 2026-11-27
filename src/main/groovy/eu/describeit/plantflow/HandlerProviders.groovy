@@ -19,8 +19,9 @@ final class HandlerProviders {
      */
     static List<HandlerProvider> discover(ClassLoader classLoader) {
         List<HandlerProvider> providers = []
-        for (HandlerProvider provider : ServiceLoader.load(HandlerProvider, classLoader)) {
-            providers.add(provider)
+        Iterator<HandlerProvider> iterator = ServiceLoader.load(HandlerProvider, classLoader).iterator()
+        while (iterator.hasNext()) {
+            providers.add(iterator.next())
         }
         return providers
     }
@@ -39,8 +40,9 @@ final class HandlerProviders {
      * each of them into the registry. Returns the registry for chaining.
      */
     static HandlerRegistry registerAll(HandlerRegistry registry, ClassLoader classLoader) {
-        for (HandlerProvider provider : discover(classLoader)) {
-            provider.register(registry)
+        Iterator<HandlerProvider> iterator = discover(classLoader).iterator()
+        while (iterator.hasNext()) {
+            iterator.next().register(registry)
         }
         return registry
     }
