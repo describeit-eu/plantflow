@@ -1,17 +1,13 @@
 package eu.describeit.plantflow.cli
 
 import eu.describeit.plantflow.DiagramValidator
-import eu.describeit.plantflow.Marshaller
 import groovy.cli.picocli.CliBuilder
 import groovy.cli.picocli.OptionAccessor
-import spock.lang.Specification
 import spock.lang.Subject
-import spock.lang.TempDir
 import spock.lang.Unroll
 
 import java.lang.management.ManagementFactory
 import java.lang.reflect.Method
-import java.nio.file.Path
 import java.util.concurrent.TimeUnit
 
 /**
@@ -20,23 +16,12 @@ import java.util.concurrent.TimeUnit
  * directory and asserts on exit code, stdout and stderr (text and --json).
  */
 @Subject(PlantFlowCli)
-class PlantFlowCliSpec extends Specification {
+class PlantFlowCliSpec extends CliSpecSupport {
 
     private static final String VALID_PUML = '@startuml\nstart\n:Hello world;\n:groovy goodness;\nend\n@enduml'
     private static final String MISSING_END_PUML = '@startuml\nstart\n:do something;\n@enduml'
     private static final String MISSING_ELSE_PUML = '@startuml\nstart\nif (g) then (yes)\n  :A;\nendif\nend\n@enduml'
     private static final String UNSUPPORTED_PUML = '@startuml\nstart\nif (g) then (yes)\n  :A;\nelseif (g2) then (yes)\n  :B;\nelse (no)\n  :C;\nendif\nend\n@enduml'
-
-    @TempDir
-    Path tempDir
-
-    private ByteArrayOutputStream outBuffer
-    private ByteArrayOutputStream errBuffer
-
-    def setup() {
-        outBuffer = new ByteArrayOutputStream()
-        errBuffer = new ByteArrayOutputStream()
-    }
 
     // --- validate: valid diagram -------------------------------------------------
 
@@ -425,48 +410,10 @@ class PlantFlowCliSpec extends Specification {
 
     // --- helpers ---------------------------------------------------------------------
 
-    private int runCli(String... args) {
-        PlantFlowCli.execute(args as String[], new PrintStream(outBuffer), new PrintStream(errBuffer))
-    }
-
     /** Writes {@code content} to a .puml file in the temp dir and runs {@code validate} on it. */
     private int runValidate(String fileName, String content, String... extraArgs) {
         File puml = writePuml(fileName, content)
         return runCli('validate', puml.path, *extraArgs)
-    }
-
-    private String stdout() {
-        outBuffer.toString('UTF-8')
-    }
-
-    private String stderr() {
-        errBuffer.toString('UTF-8')
-    }
-
-    /** Parses stdout as a single JSON document. */
-    private Map parsedStdout() {
-        return Marshaller.fromJson(stdout(), Map)
-    }
-
-    /** Asserts the common shape of a usage error: exit code 2, the given messages and the usage on stderr. */
-    private void assertUsageError(int exitCode, String... expectedMessages) {
-        assert exitCode == PlantFlowCli.EXIT_USAGE
-        expectedMessages.each { String message -> assert stderr().contains(message) }
-        assert stderr().contains('Usage:')
-    }
-
-    private File writePuml(String name, String content) {
-        File file = tempDir.resolve(name).toFile()
-        file.text = content
-        return file
-    }
-
-    private PrintStream outStream() {
-        new PrintStream(outBuffer)
-    }
-
-    private PrintStream errStream() {
-        new PrintStream(errBuffer)
     }
 
     /**
@@ -479,21 +426,6 @@ class PlantFlowCliSpec extends Specification {
         OptionAccessor options = cli.parse(args as String[])
         List<String> given = invokeCli('givenOptions', options)
         return invokeCli('requireValidInvocation', definition, options, given, cli, errStream()) as String
-    }
-
-    /** A File with stubbed isFile()/canRead(), e.g. to simulate an unreadable file. */
-    private static File stubFile(String path, boolean isFile, boolean canRead) {
-        return new File(path) {
-            @Override
-            boolean isFile() {
-                return isFile
-            }
-
-            @Override
-            boolean canRead() {
-                return canRead
-            }
-        }
     }
 
     /** Invokes a private static method of {@link PlantFlowCli} via reflection. */

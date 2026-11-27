@@ -3,6 +3,7 @@ package eu.describeit.plantflow
 import eu.describeit.plantflow.engine.DefaultPetriNet
 import eu.describeit.plantflow.engine.DefaultPetriNetEngine
 import eu.describeit.plantflow.engine.IncidenceMatrix
+import eu.describeit.plantflow.engine.PetriNetStructure
 import eu.describeit.plantflow.engine.Place
 import eu.describeit.plantflow.engine.Token
 import eu.describeit.plantflow.engine.Transition
@@ -29,8 +30,7 @@ class RequiredLabelsSpec extends Specification {
         RequiredLabels required = RequiredLabels.collect(net)
 
         then:
-        required.guards == ['!(more?)', 'more?']
-        required.actions == ['done', 'iterate']
+        assertRequiredLabels(required, ['!(more?)', 'more?'], ['done', 'iterate'])
     }
 
     def 'collect excludes both constant guards, true and false, from branch transitions'() {
@@ -41,26 +41,22 @@ class RequiredLabelsSpec extends Specification {
         RequiredLabels required = RequiredLabels.collect(net)
 
         then: 'only the negated loop condition is required; the constant false is not'
-        required.guards == ['!(false)']
+        assertRequiredLabels(required, ['!(false)'], ['done', 'iterate'])
         required.guards.every { it != DefaultPetriNetEngine.CONSTANT_GUARD_TRUE && it != DefaultPetriNetEngine.CONSTANT_GUARD_FALSE }
-        required.actions == ['done', 'iterate']
     }
 
     def 'collect takes guard labels only from branch-kind transitions, not from action transitions'() {
         given: 'a net with one branch transition and one transition carrying both keys (kind Action)'
-        def p0 = new Place(0, 'start')
-        def p1 = new Place(1, 'end')
-        def branch = new Transition(0, 'T_branch', null, 'some guard?')
-        def actionWithGuard = new Transition(1, 'T_action', 'do it', 'phantom guard')
-        def matrix = new IncidenceMatrix([[1, 1], [0, 0]] as int[][], [[0, 0], [1, 1]] as int[][])
-        def net = new DefaultPetriNet([p0, p1], [branch, actionWithGuard], matrix, p0, p1)
+        def net = twoPlaceNet([
+            new Transition(0, 'T_branch', null, 'some guard?'),
+            new Transition(1, 'T_action', 'do it', 'phantom guard'),
+        ])
 
         when:
         RequiredLabels required = RequiredLabels.collect(net)
 
         then: 'the action transition is not a Branch Transition, so its guard key is not collected'
-        required.guards == ['some guard?']
-        required.actions == ['do it']
+        assertRequiredLabels(required, ['some guard?'], ['do it'])
     }
 
     def 'collect gathers the case branch conditions of a switch diagram as guard labels'() {
@@ -71,24 +67,18 @@ class RequiredLabelsSpec extends Specification {
         RequiredLabels required = RequiredLabels.collect(net)
 
         then:
-        required.guards == ['fast', 'slow']
-        required.actions == ['done', 'quick', 'thorough']
+        assertRequiredLabels(required, ['fast', 'slow'], ['done', 'quick', 'thorough'])
     }
 
     def 'collect returns empty label lists for a diagram without branch or action transitions'() {
         given: 'a net with a single structural transition (no guard, no action)'
-        def p0 = new Place(0, 'start')
-        def p1 = new Place(1, 'end')
-        def structural = new Transition(0, 'T_move', null, null)
-        def matrix = new IncidenceMatrix([[1], [0]] as int[][], [[0], [1]] as int[][])
-        def net = new DefaultPetriNet([p0, p1], [structural], matrix, p0, p1)
+        def net = twoPlaceNet([new Transition(0, 'T_move', null, null)])
 
         when:
         RequiredLabels required = RequiredLabels.collect(net)
 
         then:
-        required.guards == []
-        required.actions == []
+        assertRequiredLabels(required, [], [])
     }
 
     def 'collect rejects a null net'() {
@@ -113,5 +103,23 @@ class RequiredLabelsSpec extends Specification {
         then: 'the loop body ran once and the loop was exited via the negated guard'
         engine.isCompleted()
         engine.getEndToken() != null
+    }
+
+    // --- helpers ---------------------------------------------------------------------
+
+    /** Asserts the collected guard and action labels of a {@link RequiredLabels} result. */
+    private static void assertRequiredLabels(RequiredLabels required, List<String> guards, List<String> actions) {
+        assert required.guards == guards
+        assert required.actions == actions
+    }
+
+    /** A start -> transitions -> end net with one input and one output arc per transition. */
+    private static PetriNetStructure twoPlaceNet(List<Transition> transitions) {
+        Place start = new Place(0, 'start')
+        Place end = new Place(1, 'end')
+        int count = transitions.size()
+        def inputMatrix = [[1] * count, [0] * count] as int[][]
+        def outputMatrix = [[0] * count, [1] * count] as int[][]
+        return new DefaultPetriNet([start, end], transitions, new IncidenceMatrix(inputMatrix, outputMatrix), start, end)
     }
 }

@@ -1,27 +1,18 @@
 package eu.describeit.plantflow.cli
 
 import eu.describeit.plantflow.DiagramValidator
-import eu.describeit.plantflow.Marshaller
-import eu.describeit.plantflow.engine.DefaultPetriNet
-import eu.describeit.plantflow.engine.IncidenceMatrix
-import eu.describeit.plantflow.engine.PetriNetStructure
-import eu.describeit.plantflow.engine.Place
-import eu.describeit.plantflow.engine.Transition
-import spock.lang.Specification
 import spock.lang.Subject
-import spock.lang.TempDir
 import spock.lang.Unroll
-
-import java.lang.reflect.Method
-import java.nio.file.Path
 
 /**
  * Behavioural spec for the {@code inspect} subcommand. Drives the primary
  * test seam {@code PlantFlowCli.execute(args, out, err)} with .puml files in a
  * temp directory and asserts on exit code, stdout and stderr (text and --json).
+ * Unit-level paths unreachable through {@code execute} (IOException branch,
+ * {@code roleOf} fallback) live in {@link InspectCommandSpec}.
  */
 @Subject(PlantFlowCli)
-class PlantFlowCliInspectSpec extends Specification {
+class PlantFlowCliInspectSpec extends CliSpecSupport {
 
     private static final String SEQUENTIAL_PUML = '@startuml\nstart\n:Hello world;\n:groovy goodness;\nend\n@enduml'
     private static final String CONDITIONAL_PUML = '@startuml\nstart\nif (approved?) then (yes)\n  :approve;\nelse (no)\n  :reject;\nendif\nend\n@enduml'
@@ -32,25 +23,11 @@ class PlantFlowCliInspectSpec extends Specification {
     private static final String SWITCH_PUML = '@startuml\nstart\nswitch (mode?)\ncase (fast)\n  :quick;\ncase (slow)\n  :thorough;\nendswitch\nend\n@enduml'
     private static final String INVALID_PUML = '@startuml\nstart\n:do something;\n@enduml'
 
-    @TempDir
-    Path tempDir
-
-    private ByteArrayOutputStream outBuffer
-    private ByteArrayOutputStream errBuffer
-
-    def setup() {
-        outBuffer = new ByteArrayOutputStream()
-        errBuffer = new ByteArrayOutputStream()
-    }
-
     // --- text mode: sequential diagram ---------------------------------------------
 
     def 'inspect exits 0 and prints places, transitions, arcs and required labels in text mode'() {
-        given:
-        File puml = writePuml('sequential.puml', SEQUENTIAL_PUML)
-
         when:
-        int exitCode = runCli('inspect', puml.path)
+        int exitCode = runInspect('sequential.puml', SEQUENTIAL_PUML)
 
         then:
         exitCode == 0
@@ -72,11 +49,8 @@ class PlantFlowCliInspectSpec extends Specification {
     }
 
     def 'inspect text mode prints the exact full document for a conditional diagram'() {
-        given:
-        File puml = writePuml('conditional.puml', CONDITIONAL_PUML)
-
         when:
-        int exitCode = runCli('inspect', puml.path)
+        int exitCode = runInspect('conditional.puml', CONDITIONAL_PUML)
 
         then: 'every line of stdout matches exactly: places, transitions, arcs and required labels'
         exitCode == 0
@@ -118,11 +92,8 @@ class PlantFlowCliInspectSpec extends Specification {
     // --- --json mode: documented shape ----------------------------------------------
 
     def 'inspect --json emits the documented JSON shape including the incidence matrix'() {
-        given:
-        File puml = writePuml('sequential.puml', SEQUENTIAL_PUML)
-
         when:
-        int exitCode = runCli('inspect', puml.path, '--json')
+        int exitCode = runInspect('sequential.puml', SEQUENTIAL_PUML, '--json')
 
         then:
         exitCode == 0
@@ -146,18 +117,14 @@ class PlantFlowCliInspectSpec extends Specification {
 
     @Unroll
     def 'inspect reports the branch guard labels of a conditional diagram (json: #json)'() {
-        given:
-        File puml = writePuml('conditional.puml', CONDITIONAL_PUML)
-
         when:
-        int exitCode = runCli('inspect', puml.path, *(json ? ['--json'] : []))
+        int exitCode = runInspect('conditional.puml', CONDITIONAL_PUML, *(json ? ['--json'] : []))
 
         then:
         exitCode == 0
+        assertRequiredLabels(json, ['!(approved?)', 'approved?'], ['approve', 'reject'])
         if (json) {
             def doc = parsedStdout()
-            doc.requiredGuards == ['!(approved?)', 'approved?']
-            doc.requiredActions == ['approve', 'reject']
             doc.places*.role.containsAll(['Decision', 'Branch', 'Merge'])
             doc.transitions.findAll { it.kind == 'Branch' }*.guardKey.toSet() == ['approved?', '!(approved?)'] as Set
             doc.transitions.findAll { it.kind == 'Structural' }.size() == 2
@@ -168,8 +135,6 @@ class PlantFlowCliInspectSpec extends Specification {
             stdout().contains('(Decision)')
             stdout().contains('(Branch)')
             stdout().contains('(Merge)')
-            stdout().contains('Guards: !(approved?), approved?')
-            stdout().contains('Actions: approve, reject')
         }
 
         where:
@@ -177,41 +142,30 @@ class PlantFlowCliInspectSpec extends Specification {
     }
 
     def 'inspect lists fork branch and join places of a fork/join diagram'() {
-        given:
-        File puml = writePuml('forkjoin.puml', FORK_JOIN_PUML)
-
         when:
-        int exitCode = runCli('inspect', puml.path, '--json')
+        int exitCode = runInspect('forkjoin.puml', FORK_JOIN_PUML, '--json')
 
         then:
         exitCode == 0
         def doc = parsedStdout()
         doc.places*.role.containsAll(['Parallel Branch', 'Fork Branch End', 'Join'])
-        doc.requiredGuards == []
-        doc.requiredActions == ['after join', 'branch a', 'branch b']
+        assertJsonLabels(doc, [], ['after join', 'branch a', 'branch b'])
     }
 
     def 'inspect reports the loop condition and its negation of a repeat loop'() {
-        given:
-        File puml = writePuml('repeat.puml', REPEAT_PUML)
-
         when:
-        int exitCode = runCli('inspect', puml.path, '--json')
+        int exitCode = runInspect('repeat.puml', REPEAT_PUML, '--json')
 
         then:
         exitCode == 0
         def doc = parsedStdout()
-        doc.requiredGuards == ['!(more?)', 'more?']
-        doc.requiredActions == ['done', 'iterate']
+        assertJsonLabels(doc, ['!(more?)', 'more?'], ['done', 'iterate'])
         doc.places*.role.contains('Repeat Loop')
     }
 
     def 'inspect does not report the constant-false guard of a repeat-while-false loop'() {
-        given:
-        File puml = writePuml('repeat-false.puml', REPEAT_FALSE_PUML)
-
         when: 'text mode'
-        int exitText = runCli('inspect', puml.path)
+        int exitText = runInspect('repeat-false.puml', REPEAT_FALSE_PUML)
 
         then: 'the loop-back branch transition still shows its constant-false guard'
         exitText == 0
@@ -220,23 +174,17 @@ class PlantFlowCliInspectSpec extends Specification {
         stdout().readLines().any { it.trim() == 'Guards: !(false)' }
 
         when: 'json mode'
-        outBuffer.reset()
-        errBuffer.reset()
-        int exitJson = runCli('inspect', puml.path, '--json')
+        resetBuffers()
+        int exitJson = runInspect('repeat-false.puml', REPEAT_FALSE_PUML, '--json')
 
         then:
         exitJson == 0
-        def doc = parsedStdout()
-        doc.requiredGuards == ['!(false)']
-        doc.requiredActions == ['done', 'iterate']
+        assertJsonLabels(parsedStdout(), ['!(false)'], ['done', 'iterate'])
     }
 
     def 'inspect does not report the constant-true guard of an infinite loop'() {
-        given:
-        File puml = writePuml('infinite.puml', INFINITE_PUML)
-
         when: 'text mode'
-        int exitText = runCli('inspect', puml.path)
+        int exitText = runInspect('infinite.puml', INFINITE_PUML)
 
         then:
         exitText == 0
@@ -245,30 +193,24 @@ class PlantFlowCliInspectSpec extends Specification {
         stdout().contains('(Branch, guard: true)')
 
         when: 'json mode'
-        outBuffer.reset()
-        errBuffer.reset()
-        int exitJson = runCli('inspect', puml.path, '--json')
+        resetBuffers()
+        int exitJson = runInspect('infinite.puml', INFINITE_PUML, '--json')
 
         then:
         exitJson == 0
         def doc = parsedStdout()
-        doc.requiredGuards == []
-        doc.requiredActions == ['spin']
+        assertJsonLabels(doc, [], ['spin'])
         doc.transitions.find { it.label == 'T_repeat_1_loop_back' }.guardKey == 'true'
     }
 
     def 'inspect reports the case conditions and the endswitch merge of a switch diagram'() {
-        given:
-        File puml = writePuml('switch.puml', SWITCH_PUML)
-
         when:
-        int exitCode = runCli('inspect', puml.path, '--json')
+        int exitCode = runInspect('switch.puml', SWITCH_PUML, '--json')
 
         then:
         exitCode == 0
         def doc = parsedStdout()
-        doc.requiredGuards == ['fast', 'slow']
-        doc.requiredActions == ['quick', 'thorough']
+        assertJsonLabels(doc, ['fast', 'slow'], ['quick', 'thorough'])
         doc.places*.role.containsAll(['Decision', 'Endswitch Merge'])
         doc.transitions.findAll { it.kind == 'Branch' }*.guardKey == ['fast', 'slow']
     }
@@ -277,19 +219,13 @@ class PlantFlowCliInspectSpec extends Specification {
 
     @Unroll
     def 'inspect on an invalid diagram exits 1 like validate (json: #json)'() {
-        given:
-        File puml = writePuml('invalid.puml', INVALID_PUML)
-
         when:
-        int exitCode = runCli('inspect', puml.path, *(json ? ['--json'] : []))
+        int exitCode = runInspect('invalid.puml', INVALID_PUML, *(json ? ['--json'] : []))
 
         then:
-        exitCode == 1
-        if (json) {
-            parsedStdout().error.contains(DiagramValidator.ERR_MUST_CONTAIN_END)
-        } else {
-            stderr() == "Validation error: ${DiagramValidator.ERR_MUST_CONTAIN_END}\n"
-        }
+        assertErrorOutput(json, exitCode, { doc ->
+            doc.error.contains(DiagramValidator.ERR_MUST_CONTAIN_END)
+        }, "Validation error: ${DiagramValidator.ERR_MUST_CONTAIN_END}\n")
 
         where:
         json << [false, true]
@@ -304,13 +240,10 @@ class PlantFlowCliInspectSpec extends Specification {
         int exitCode = runCli('inspect', missing, *(json ? ['--json'] : []))
 
         then:
-        exitCode == 1
-        if (json) {
-            parsedStdout().error.contains('Cannot read file')
-            parsedStdout().error.contains(missing)
-        } else {
-            stderr() == "Cannot read file: '${missing}'\n"
-        }
+        assertErrorOutput(json, exitCode, { doc ->
+            doc.error.contains('Cannot read file')
+            doc.error.contains(missing)
+        }, "Cannot read file: '${missing}'\n")
 
         where:
         json << [false, true]
@@ -321,7 +254,7 @@ class PlantFlowCliInspectSpec extends Specification {
         File unreadable = stubFile(tempDir.resolve('secret.puml').toString(), true, false)
 
         when:
-        int exitCode = new InspectCommand().run(unreadable, false, new PrintStream(outBuffer), new PrintStream(errBuffer))
+        int exitCode = new InspectCommand().run(unreadable, false, outStream(), errStream())
 
         then:
         exitCode == 1
@@ -329,50 +262,15 @@ class PlantFlowCliInspectSpec extends Specification {
         stderr().contains('secret.puml')
     }
 
-    def 'inspect exits 1 and reports the I/O error when reading an existing file fails'() {
-        given: 'a File that claims to be readable but whose path does not exist'
-        File gone = stubFile(tempDir.resolve('gone.puml').toString(), true, true)
-
-        when:
-        int exitCode = new InspectCommand().run(gone, false, new PrintStream(outBuffer), new PrintStream(errBuffer))
-
-        then:
-        exitCode == 1
-        stderr().contains('Validation error:')
-        stderr().contains('No such file or directory')
-    }
-
-    def 'roleOf falls back to the generic Place role for a label that matches no role pattern'() {
-        given: 'a net with a place whose label matches no role pattern'
-        Place start = new Place(0, 'start')
-        Place custom = new Place(1, 'custom checkpoint')
-        Place end = new Place(2, 'end')
-        Transition action = new Transition(0, 'T_do', 'do it', null)
-        IncidenceMatrix matrix = new IncidenceMatrix([[1], [0], [0]] as int[][], [[0], [1], [0]] as int[][])
-        PetriNetStructure net = new DefaultPetriNet([start, custom, end], [action], matrix, start, end)
-        Method roleOf = InspectCommand.getDeclaredMethod('roleOf', Place, PetriNetStructure)
-        roleOf.accessible = true
-
-        expect:
-        roleOf.invoke(null, start, net) == 'Start'
-        roleOf.invoke(null, end, net) == 'End'
-        roleOf.invoke(null, custom, net) == 'Place'
-    }
-
     // --- usage errors (exit 2) ---------------------------------------------------------
 
     @Unroll
     def "inspect with the run-only option '--#option' exits 2"() {
-        given:
-        File puml = writePuml('sequential.puml', SEQUENTIAL_PUML)
-
         when:
-        int exitCode = runCli('inspect', puml.path, *args)
+        int exitCode = runInspect('sequential.puml', SEQUENTIAL_PUML, *args)
 
         then:
-        exitCode == 2
-        stderr().contains("Option '--${option}' is not applicable to subcommand 'inspect'")
-        stderr().contains('Usage:')
+        assertUsageError(exitCode, "Option '--${option}' is not applicable to subcommand 'inspect'")
 
         where:
         option      | args
@@ -388,9 +286,7 @@ class PlantFlowCliInspectSpec extends Specification {
         int exitCode = runCli('inspect')
 
         then:
-        exitCode == 2
-        stderr().contains('Missing <file.puml>')
-        stderr().contains('Usage:')
+        assertUsageError(exitCode, 'Missing <file.puml>')
     }
 
     def '--help lists the inspect subcommand'() {
@@ -404,41 +300,35 @@ class PlantFlowCliInspectSpec extends Specification {
 
     // --- helpers ---------------------------------------------------------------------
 
-    private int runCli(String... args) {
-        PlantFlowCli.execute(args as String[], new PrintStream(outBuffer), new PrintStream(errBuffer))
+    /** Writes {@code content} to a .puml file in the temp dir and runs {@code inspect} on it. */
+    private int runInspect(String fileName, String content, String... extraArgs) {
+        File puml = writePuml(fileName, content)
+        return runCli('inspect', puml.path, *extraArgs)
     }
 
-    private File writePuml(String name, String content) {
-        File file = tempDir.resolve(name).toFile()
-        file.text = content
-        return file
-    }
-
-    /** A File with stubbed isFile()/canRead(), e.g. to simulate an unreadable file. */
-    private static File stubFile(String path, boolean isFile, boolean canRead) {
-        return new File(path) {
-            @Override
-            boolean isFile() {
-                return isFile
-            }
-
-            @Override
-            boolean canRead() {
-                return canRead
-            }
+    /** Asserts the required guard/action labels in --json mode (doc) or text mode. */
+    private void assertRequiredLabels(boolean json, List<String> guards, List<String> actions) {
+        if (json) {
+            assertJsonLabels(parsedStdout(), guards, actions)
+        } else {
+            assert stdout().contains("Guards: ${guards.isEmpty() ? '(none)' : guards.join(', ')}")
+            assert stdout().contains("Actions: ${actions.isEmpty() ? '(none)' : actions.join(', ')}")
         }
     }
 
-    private String stdout() {
-        outBuffer.toString('UTF-8')
+    /** Asserts the requiredGuards/requiredActions entries of an inspect --json document. */
+    private static void assertJsonLabels(Map doc, List<String> guards, List<String> actions) {
+        assert doc.requiredGuards == guards
+        assert doc.requiredActions == actions
     }
 
-    private String stderr() {
-        errBuffer.toString('UTF-8')
-    }
-
-    /** Parses stdout as a single JSON document. */
-    private Map parsedStdout() {
-        return Marshaller.fromJson(stdout(), Map)
+    /** Asserts exit 1 plus the error payload in --json mode or the exact stderr line in text mode. */
+    private void assertErrorOutput(boolean json, int exitCode, Closure<?> jsonAssertions, String expectedTextLine) {
+        assert exitCode == PlantFlowCli.EXIT_FAILURE
+        if (json) {
+            jsonAssertions.call(parsedStdout())
+        } else {
+            assert stderr() == expectedTextLine
+        }
     }
 }
