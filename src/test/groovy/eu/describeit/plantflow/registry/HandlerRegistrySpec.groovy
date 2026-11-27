@@ -3,12 +3,21 @@ package eu.describeit.plantflow.registry
 import eu.describeit.plantflow.*
 import eu.describeit.plantflow.engine.Token
 import spock.lang.Specification
+import spock.lang.Unroll
 
 class HandlerRegistrySpec extends Specification {
 
+    private static final Closure PASS_THROUGH_ACTION = { ctx, tok -> tok }
+    private static final Closure ALWAYS_TRUE_GUARD = { ctx, tok -> true }
+
+    HandlerRegistry registry
+
+    def setup() {
+        registry = new HandlerRegistry()
+    }
+
     def 'should register and execute action handler with context and token'() {
         given:
-        def registry = new HandlerRegistry()
         def context = new ExecutionContext([count: 0])
         def token = Token.of([item: 'book'])
 
@@ -28,7 +37,6 @@ class HandlerRegistrySpec extends Specification {
 
     def 'should register and execute action handler using ActionHandler SAM interface'() {
         given:
-        def registry = new HandlerRegistry()
         def context = new ExecutionContext([count: 5])
         def token = Token.of([item: 'pen'])
         ActionHandler actionHandler = new ActionHandler() {
@@ -52,7 +60,6 @@ class HandlerRegistrySpec extends Specification {
 
     def 'should register and evaluate guard predicate with context and token'() {
         given:
-        def registry = new HandlerRegistry()
         def context = new ExecutionContext([approved: true])
         def token = Token.of([amount: 50])
 
@@ -70,7 +77,6 @@ class HandlerRegistrySpec extends Specification {
 
     def 'should register and evaluate guard predicate using GuardPredicate SAM interface'() {
         given:
-        def registry = new HandlerRegistry()
         def context = new ExecutionContext([threshold: 10])
         def token = Token.of([value: 20])
         GuardPredicate guardPredicate = new GuardPredicate() {
@@ -91,9 +97,6 @@ class HandlerRegistrySpec extends Specification {
     }
 
     def 'should reject registration with invalid arguments: #scenario'() {
-        given:
-        def registry = new HandlerRegistry()
-
         when:
         operation(registry)
 
@@ -114,9 +117,6 @@ class HandlerRegistrySpec extends Specification {
     }
 
     def 'should throw UnregisteredHandlerException when action handler is missing'() {
-        given:
-        def registry = new HandlerRegistry()
-
         when:
         registry.getAction('unknown action')
 
@@ -126,9 +126,6 @@ class HandlerRegistrySpec extends Specification {
     }
 
     def 'should throw UnregisteredHandlerException when guard predicate is missing'() {
-        given:
-        def registry = new HandlerRegistry()
-
         when:
         registry.getGuard('unknown guard')
 
@@ -145,84 +142,48 @@ class HandlerRegistrySpec extends Specification {
         ex.message == 'Missing handler: x'
     }
 
-    def 'registerGuard with closure should return this for chaining'() {
-        given:
-        def registry = new HandlerRegistry()
-
+    @Unroll
+    def 'registering a #kind with a closure returns the registry for chaining'() {
         when:
-        def result = registry.registerGuard('guard1') { ctx, tok -> true }
+        def result = register(registry)
 
         then:
         result.is(registry)
+
+        where:
+        kind     | register
+        'guard'  | { HandlerRegistry r -> r.registerGuard('label', ALWAYS_TRUE_GUARD) }
+        'action' | { HandlerRegistry r -> r.registerAction('label', PASS_THROUGH_ACTION) }
     }
 
-    def 'registerGuard with closure should support method chaining'() {
-        given:
-        def registry = new HandlerRegistry()
-
+    def 'registration calls chain on the same registry'() {
         when:
         def result = registry
-            .registerGuard('guard1') { ctx, tok -> true }
+            .registerGuard('guard1', ALWAYS_TRUE_GUARD)
             .registerGuard('guard2') { ctx, tok -> false }
-            .registerAction('action1') { ctx, tok -> tok }
+            .registerAction('action1', PASS_THROUGH_ACTION)
+            .registerAction('action2') { ctx, tok -> tok }
 
         then:
         result.is(registry)
         registry.getGuard('guard1') != null
         registry.getGuard('guard2') != null
         registry.getAction('action1') != null
-    }
-
-    def 'registerAction with closure should return this for chaining'() {
-        given:
-        def registry = new HandlerRegistry()
-
-        when:
-        def result = registry.registerAction('action1') { ctx, tok -> tok }
-
-        then:
-        result.is(registry)
-    }
-
-    def 'registerAction with closure should support method chaining'() {
-        given:
-        def registry = new HandlerRegistry()
-
-        when:
-        def result = registry
-            .registerAction('action1') { ctx, tok -> tok }
-            .registerAction('action2') { ctx, tok -> tok }
-            .registerGuard('guard1') { ctx, tok -> true }
-
-        then:
-        result.is(registry)
-        registry.getAction('action1') != null
         registry.getAction('action2') != null
-        registry.getGuard('guard1') != null
     }
 
     def 'hasAction and hasGuard report registration without throwing'() {
         given:
-        def registry = new HandlerRegistry()
-        registry.registerAction('known action') { ctx, tok -> tok }
-        registry.registerGuard('known guard') { ctx, tok -> true }
+        registry.registerAction('known action', PASS_THROUGH_ACTION)
+        registry.registerGuard('known guard', ALWAYS_TRUE_GUARD)
 
         expect:
-        registry.hasAction('known action')
-        registry.hasGuard('known guard')
-        !registry.hasAction('unknown action')
-        !registry.hasGuard('unknown guard')
-        !registry.hasAction(null)
-        !registry.hasGuard(null)
+        assertHasExactly('known action', 'known guard')
     }
 
     def 'getAction and getGuard still throw for unregistered labels when has* is false'() {
-        given:
-        def registry = new HandlerRegistry()
-
         expect:
-        !registry.hasAction('missing action')
-        !registry.hasGuard('missing guard')
+        assertAbsent('missing action', 'missing guard')
 
         when:
         registry.getAction('missing action')
@@ -239,7 +200,6 @@ class HandlerRegistrySpec extends Specification {
 
     def 're-registering the same label overwrites silently'() {
         given:
-        def registry = new HandlerRegistry()
         def context = new ExecutionContext([count: 0])
         def token = Token.of([:])
         registry.registerAction('act') { ctx, tok -> ctx['count'] = 1; return tok }
@@ -253,5 +213,22 @@ class HandlerRegistrySpec extends Specification {
         registry.getAction('act').execute(context, token)
         context['count'] == 2
         registry.getGuard('grd').evaluate(context, token)
+    }
+
+    // --- shared helpers -----------------------------------------------------------------
+
+    /** Asserts the two labels are present while unknown and null labels are absent, without throwing. */
+    private void assertHasExactly(String presentAction, String presentGuard) {
+        assert registry.hasAction(presentAction)
+        assert registry.hasGuard(presentGuard)
+        assert !registry.hasAction('unknown action')
+        assert !registry.hasGuard('unknown guard')
+        assert !registry.hasAction(null)
+        assert !registry.hasGuard(null)
+    }
+
+    private void assertAbsent(String actionLabel, String guardLabel) {
+        assert !registry.hasAction(actionLabel)
+        assert !registry.hasGuard(guardLabel)
     }
 }
