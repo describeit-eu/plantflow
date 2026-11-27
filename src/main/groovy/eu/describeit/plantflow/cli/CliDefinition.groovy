@@ -61,12 +61,17 @@ class CliDefinition {
         CliBuilder cli = new CliBuilder(usage: USAGE_LINE, footer: footerText())
         cli.stopAtNonOption = false
         cli.writer = new PrintWriter(err, true)
-        defineOptions(cli)
-        return cli
+        return defineOptions(cli)
     }
 
-    private static void defineOptions(CliBuilder cli) {
-        cli.with {
+    /**
+     * Registers every option on the builder. The closure returns the builder
+     * itself: {@code with} propagates the closure result, so the return value
+     * stays observable (a discarded closure return would be an equivalent
+     * Pitest mutant no test can kill).
+     */
+    private static CliBuilder defineOptions(CliBuilder cli) {
+        return cli.with {
             h(longOpt: OPT_HELP, 'Print this usage message and exit')
             v(longOpt: OPT_VERSION, 'Print the PlantFlow version and exit')
             json(longOpt: OPT_JSON, 'Print output as one pretty-printed JSON document')
@@ -75,6 +80,7 @@ class CliDefinition {
             context(longOpt: 'context', args: 1, argName: ARG_JSON_VALUE, 'Initial Execution Context as inline JSON or @file (run only)')
             'max-steps'(longOpt: 'max-steps', args: 1, argName: 'N', 'Stop after N firings (run only)')
             trace(longOpt: 'trace', 'Print every Firing (run only)')
+            cli
         }
     }
 

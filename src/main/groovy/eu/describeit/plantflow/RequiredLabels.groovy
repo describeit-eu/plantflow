@@ -49,14 +49,12 @@ class RequiredLabels {
             throw new IllegalArgumentException(ERR_NET_NULL)
         }
         List<String> guards = net.transitions
-            .findAll { Transition t -> isBranch(t) }
-            .collect { Transition t -> t.guardKey }
+            .findAll { Transition t -> isBranch(t) }*.guardKey
             .findAll { String key -> !CONSTANT_GUARDS.contains(key) }
             .unique()
             .sort()
         List<String> actions = net.transitions
-            .findAll { Transition t -> t.actionKey != null }
-            .collect { Transition t -> t.actionKey }
+            .findAll { Transition t -> t.actionKey != null }*.actionKey
             .unique()
             .sort()
         return new RequiredLabels(guards, actions)
