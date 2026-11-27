@@ -345,6 +345,115 @@ class PlantFlowCliSpec extends Specification {
         stderr().contains('Usage:')
     }
 
+    def 'requireValidInvocation returns null for a missing subcommand'() {
+        given:
+        CliDefinition definition = new CliDefinition()
+        CliBuilder cli = definition.newCli(errStream())
+        OptionAccessor options = cli.parse([] as String[])
+
+        when:
+        String result = invokeCli('requireValidInvocation', definition, options, [], cli, errStream())
+
+        then:
+        result == null
+        stderr().contains('Missing subcommand')
+    }
+
+    def 'requireValidInvocation returns null for an option that does not apply to the subcommand'() {
+        given:
+        CliDefinition definition = new CliDefinition()
+        CliBuilder cli = definition.newCli(errStream())
+        OptionAccessor options = cli.parse(['validate', 'flow.puml', '--token', '{}'] as String[])
+        List<String> given = invokeCli('givenOptions', options)
+
+        when:
+        String result = invokeCli('requireValidInvocation', definition, options, given, cli, errStream())
+
+        then:
+        result == null
+        stderr().contains("Option '--token' is not applicable to subcommand 'validate'")
+    }
+
+    def 'requireValidInvocation returns null for a missing <file.puml> argument'() {
+        given:
+        CliDefinition definition = new CliDefinition()
+        CliBuilder cli = definition.newCli(errStream())
+        OptionAccessor options = cli.parse(['validate'] as String[])
+
+        when:
+        String result = invokeCli('requireValidInvocation', definition, options, [], cli, errStream())
+
+        then:
+        result == null
+        stderr().contains('Missing <file.puml>')
+    }
+
+    def 'requireValidInvocation returns null for an unexpected extra argument'() {
+        given:
+        CliDefinition definition = new CliDefinition()
+        CliBuilder cli = definition.newCli(errStream())
+        OptionAccessor options = cli.parse(['validate', 'a.puml', 'b.puml'] as String[])
+
+        when:
+        String result = invokeCli('requireValidInvocation', definition, options, [], cli, errStream())
+
+        then:
+        result == null
+        stderr().contains("Unexpected argument: 'b.puml'")
+    }
+
+    def 'usageError reports the error and returns the usage exit code'() {
+        given:
+        CliDefinition definition = new CliDefinition()
+        CliBuilder cli = definition.newCli(errStream())
+
+        when:
+        int exitCode = invokeCli('usageError', cli, errStream(), 'boom')
+
+        then:
+        exitCode == PlantFlowCli.EXIT_USAGE
+        stderr().contains('error: boom')
+        stderr().contains('Usage:')
+    }
+
+    def 'loadVersion falls back to "unknown" when the version resource is absent from the classpath'() {
+        given: 'a class loader that hides plantflow-version.properties and loads its own copy of the CLI'
+        URL[] urls = System.getProperty('java.class.path').split(File.pathSeparator)
+                .collect { String entry -> new File(entry).toURI().toURL() }
+        URLClassLoader loader = new URLClassLoader(urls, ClassLoader.platformClassLoader) {
+            @Override
+            URL getResource(String name) {
+                return name.endsWith('plantflow-version.properties') ? null : super.getResource(name)
+            }
+        }
+
+        when:
+        Class<?> cliClass = Class.forName('eu.describeit.plantflow.cli.PlantFlowCli', true, loader)
+        Method loadVersion = cliClass.getDeclaredMethod('loadVersion')
+        loadVersion.accessible = true
+        Object version = loadVersion.invoke(null)
+
+        then:
+        version == 'unknown'
+
+        cleanup:
+        loader.close()
+    }
+
+    def 'collectErrors returns a regular list for a valid diagram'() {
+        given:
+        File puml = writePuml('valid.puml', VALID_PUML)
+        Method collectErrors = ValidateCommand.getDeclaredMethod('collectErrors', File)
+        collectErrors.accessible = true
+
+        when:
+        Object result = collectErrors.invoke(null, puml)
+
+        then: 'the empty result is an ArrayList, not Collections.emptyList()'
+        result instanceof ArrayList
+        (result as List).isEmpty()
+    }
+
     def 'dispatch returns the usage exit code for an unknown subcommand'() {
         when:
         int exitCode = invokeCli('dispatch', 'frobnicate', 'flow.puml', false, outStream(), errStream())
