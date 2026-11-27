@@ -1,0 +1,128 @@
+package eu.describeit.plantflow.cli
+
+import groovy.cli.picocli.CliBuilder
+import groovy.cli.picocli.OptionAccessor
+import groovy.transform.CompileStatic
+import picocli.CommandLine
+
+import java.nio.file.Paths
+
+/**
+ * Entry point of the {@code plantflow} command-line tool.
+ *
+ * <p>{@link #execute(String[], PrintStream, PrintStream)} is the primary test
+ * seam: it runs the CLI and returns the exit code (0 = success, 1 = diagram or
+ * file error, 2 = usage error). {@link #main(String[])} only delegates to it
+ * and calls {@code System.exit}.
+ */
+@CompileStatic
+class PlantFlowCli {
+
+    static final int EXIT_SUCCESS = 0
+    static final int EXIT_FAILURE = 1
+    static final int EXIT_USAGE = 2
+
+    private static final int EXPECTED_POSITIONALS = 2
+    private static final String VERSION_RESOURCE = 'plantflow-version.properties'
+    private static final String UNKNOWN_VERSION = 'unknown'
+    private static final String DASH_PREFIX = '^--'
+
+    static void main(String[] args) {
+        System.exit(execute(args, System.out, System.err))
+    }
+
+    static int execute(String[] args, PrintStream out, PrintStream err) {
+        CliDefinition definition = new CliDefinition()
+        CliBuilder cli = definition.newCli(err)
+        OptionAccessor options = cli.parse(args)
+        if (options == null) {
+            // CliBuilder already reported the parse error and usage on err
+            return EXIT_USAGE
+        }
+        List<String> given = givenOptions(options)
+        if (given.contains(CliDefinition.OPT_HELP)) {
+            printUsage(cli, out)
+            return EXIT_SUCCESS
+        }
+        if (given.contains(CliDefinition.OPT_VERSION)) {
+            out.println("plantflow ${loadVersion()}")
+            return EXIT_SUCCESS
+        }
+        String subcommand = requireValidInvocation(definition, options, given, cli, err)
+        if (subcommand == null) {
+            return EXIT_USAGE
+        }
+        return dispatch(subcommand, options.arguments()[1], given.contains(CliDefinition.OPT_JSON), out, err)
+    }
+
+    /** Names of the options given on the command line, without leading dashes. */
+    private static List<String> givenOptions(OptionAccessor options) {
+        List<String> names = []
+        for (CommandLine.Model.OptionSpec spec : options.parseResult.matchedOptions()) {
+            names << spec.longestName().replaceFirst(DASH_PREFIX, '')
+        }
+        return names
+    }
+
+    /**
+     * Checks subcommand, option applicability and positional arguments.
+     * Returns the subcommand, or null after reporting a usage error on err.
+     */
+    private static String requireValidInvocation(CliDefinition definition, OptionAccessor options,
+                                                 List<String> given, CliBuilder cli, PrintStream err) {
+        List<String> positionals = options.arguments()
+        String subcommand = positionals.isEmpty() ? null : positionals[0]
+        if (subcommand == null) {
+            usageError(cli, err, 'Missing subcommand')
+            return null
+        }
+        if (!definition.isSubcommand(subcommand)) {
+            usageError(cli, err, "Unknown subcommand: '${subcommand}'")
+            return null
+        }
+        String inapplicable = given.find { String name -> !definition.applicableOptions(subcommand).contains(name) }
+        if (inapplicable != null) {
+            usageError(cli, err, "Option '--${inapplicable}' is not applicable to subcommand '${subcommand}'")
+            return null
+        }
+        if (positionals.size() < EXPECTED_POSITIONALS) {
+            usageError(cli, err, "Missing <file.puml> argument for subcommand '${subcommand}'")
+            return null
+        }
+        if (positionals.size() > EXPECTED_POSITIONALS) {
+            usageError(cli, err, "Unexpected argument: '${positionals[EXPECTED_POSITIONALS]}'")
+            return null
+        }
+        return subcommand
+    }
+
+    private static int dispatch(String subcommand, String fileArg, boolean json, PrintStream out, PrintStream err) {
+        switch (subcommand) {
+            case CliDefinition.CMD_VALIDATE:
+                return new ValidateCommand().run(Paths.get(fileArg).toFile(), json, out, err)
+            default:
+                return EXIT_USAGE
+        }
+    }
+
+    private static int usageError(CliBuilder cli, PrintStream err, String message) {
+        err.println("error: ${message}")
+        printUsage(cli, err)
+        return EXIT_USAGE
+    }
+
+    private static void printUsage(CliBuilder cli, PrintStream stream) {
+        cli.writer = new PrintWriter(stream, true)
+        cli.usage()
+    }
+
+    private static String loadVersion() {
+        InputStream stream = PlantFlowCli.getResourceAsStream(VERSION_RESOURCE)
+        if (stream == null) {
+            return UNKNOWN_VERSION
+        }
+        Properties properties = new Properties()
+        stream.withCloseable { InputStream s -> properties.load(s) }
+        return properties.getProperty('version', UNKNOWN_VERSION)
+    }
+}

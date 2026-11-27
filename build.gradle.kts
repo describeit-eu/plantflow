@@ -1,5 +1,6 @@
 plugins {
   groovy
+  application
   jacoco
   codenarc
   id("name.remal.jacoco-to-cobertura") version "2.0.4"
@@ -18,9 +19,15 @@ val logbackVersion = "1.6.3"
 val junitVersion   = "6.1.3"
 val spockVersion   = "2.4-groovy-5.0"
 val jacksonVersion = "2.22.2"
+val picocliVersion = "4.7.7"
 
 group = "eu.describeit"
 version = "1.0-SNAPSHOT"
+
+application {
+  mainClass = "eu.describeit.plantflow.cli.PlantFlowCli"
+  applicationName = "plantflow"
+}
 
 repositories {
   mavenCentral()
@@ -51,6 +58,9 @@ tasks.codenarcTest {
 
 dependencies {
   implementation("org.apache.groovy:groovy:$groovyVersion")
+  implementation("org.apache.groovy:groovy-cli-picocli:$groovyVersion")
+  // groovy-cli-picocli exposes picocli as runtime-only; the CLI uses picocli types directly
+  implementation("info.picocli:picocli:$picocliVersion")
   implementation("com.fasterxml.jackson.core:jackson-databind:$jacksonVersion")
   implementation("com.fasterxml.jackson.datatype:jackson-datatype-jsr310:$jacksonVersion")
 
@@ -64,6 +74,15 @@ dependencies {
   testRuntimeOnly("org.junit.platform:junit-platform-launcher")
   testImplementation(platform("org.spockframework:spock-bom:$spockVersion"))
   testImplementation("org.spockframework:spock-core")
+}
+
+// Expose the project version to the CLI at runtime (--version)
+tasks.processResources {
+  val projectVersion = version.toString()
+  inputs.property("projectVersion", projectVersion)
+  filesMatching("eu/describeit/plantflow/cli/plantflow-version.properties") {
+    expand("version" to projectVersion)
+  }
 }
 
 tasks.test {
