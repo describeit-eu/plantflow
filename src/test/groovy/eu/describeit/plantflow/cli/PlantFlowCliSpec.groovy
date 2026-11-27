@@ -40,44 +40,35 @@ class PlantFlowCliSpec extends Specification {
 
     // --- validate: valid diagram -------------------------------------------------
 
-    def 'validate exits 0 and prints a success message for a valid diagram'() {
+    @Unroll
+    def 'validate exits 0 and prints a success report for a valid diagram (json: #json)'() {
         given:
         File puml = writePuml('valid.puml', VALID_PUML)
 
         when:
-        int exitCode = runCli('validate', puml.path)
+        int exitCode = runCli('validate', puml.path, *(json ? ['--json'] : []))
 
         then:
         exitCode == 0
-        stdout().contains('valid')
         stderr().isEmpty()
-    }
+        if (json) {
+            stdout().contains('\n')
+            parsedStdout().valid == true
+            parsedStdout().errors == []
+        } else {
+            stdout().contains('valid')
+        }
 
-    def 'validate --json exits 0 and prints a single pretty-printed {valid: true, errors: []} document'() {
-        given:
-        File puml = writePuml('valid.puml', VALID_PUML)
-
-        when:
-        int exitCode = runCli('validate', puml.path, '--json')
-
-        then:
-        exitCode == 0
-        stdout().contains('\n')
-        def doc = Marshaller.fromJson(stdout(), Map)
-        doc.valid == true
-        doc.errors == []
-        stderr().isEmpty()
+        where:
+        json << [false, true]
     }
 
     // --- validate: invalid diagram -------------------------------------------------
 
     @Unroll
     def 'validate exits 1 and reports the DiagramValidator message "#expectedMessage" for an invalid diagram'() {
-        given:
-        File puml = writePuml('invalid.puml', content)
-
         when:
-        int exitCode = runCli('validate', puml.path)
+        int exitCode = runValidate('invalid.puml', content)
 
         then:
         exitCode == 1
@@ -90,11 +81,8 @@ class PlantFlowCliSpec extends Specification {
     }
 
     def 'validate exits 1 and reports unsupported syntax as a diagram error'() {
-        given:
-        File puml = writePuml('unsupported.puml', UNSUPPORTED_PUML)
-
         when:
-        int exitCode = runCli('validate', puml.path)
+        int exitCode = runValidate('unsupported.puml', UNSUPPORTED_PUML)
 
         then:
         exitCode == 1
@@ -102,46 +90,38 @@ class PlantFlowCliSpec extends Specification {
     }
 
     def 'validate --json exits 1 and reports the same DiagramValidator messages as a JSON document'() {
-        given:
-        File puml = writePuml('invalid.puml', MISSING_END_PUML)
-
         when:
-        int exitCode = runCli('validate', puml.path, '--json')
+        int exitCode = runValidate('invalid.puml', MISSING_END_PUML, '--json')
 
         then:
         exitCode == 1
-        def doc = Marshaller.fromJson(stdout(), Map)
+        def doc = parsedStdout()
         doc.valid == false
         doc.errors == [DiagramValidator.ERR_MUST_CONTAIN_END]
     }
 
     // --- validate: file problems ---------------------------------------------------
 
-    def 'validate exits 1 with a clear message for a missing file'() {
+    @Unroll
+    def 'validate exits 1 with a clear message for a missing file (json: #json)'() {
         given:
         String missing = tempDir.resolve('no-such-file.puml').toString()
 
         when:
-        int exitCode = runCli('validate', missing)
+        int exitCode = runCli('validate', missing, *(json ? ['--json'] : []))
 
         then:
         exitCode == 1
-        stderr().contains('Cannot read file')
-        stderr().contains(missing)
-    }
+        if (json) {
+            parsedStdout().error.contains('Cannot read file')
+            parsedStdout().error.contains(missing)
+        } else {
+            stderr().contains('Cannot read file')
+            stderr().contains(missing)
+        }
 
-    def 'validate exits 1 with a JSON error document for a missing file in --json mode'() {
-        given:
-        String missing = tempDir.resolve('no-such-file.puml').toString()
-
-        when:
-        int exitCode = runCli('validate', missing, '--json')
-
-        then:
-        exitCode == 1
-        def doc = Marshaller.fromJson(stdout(), Map)
-        doc.error.contains('Cannot read file')
-        doc.error.contains(missing)
+        where:
+        json << [false, true]
     }
 
     def 'validate exits 1 when the argument is a directory, not a .puml file'() {
@@ -155,34 +135,16 @@ class PlantFlowCliSpec extends Specification {
 
     // --- usage errors (exit 2) ------------------------------------------------------
 
-    def 'an unknown subcommand exits 2 and prints usage'() {
+    @Unroll
+    def 'an unknown subcommand exits 2 and prints usage (args: #extraArgs)'() {
         when:
-        int exitCode = runCli('frobnicate', 'flow.puml')
+        int exitCode = runCli('frobnicate', *extraArgs)
 
         then:
-        exitCode == 2
-        stderr().contains("Unknown subcommand: 'frobnicate'")
-        stderr().contains('Usage:')
-    }
+        assertUsageError(exitCode, "Unknown subcommand: 'frobnicate'")
 
-    def 'an unknown subcommand with --help still exits 2 and prints usage'() {
-        when:
-        int exitCode = runCli('frobnicate', '--help')
-
-        then:
-        exitCode == 2
-        stderr().contains("Unknown subcommand: 'frobnicate'")
-        stderr().contains('Usage:')
-    }
-
-    def 'an unknown subcommand with --version still exits 2 and prints usage'() {
-        when:
-        int exitCode = runCli('frobnicate', 'flow.puml', '--version')
-
-        then:
-        exitCode == 2
-        stderr().contains("Unknown subcommand: 'frobnicate'")
-        stderr().contains('Usage:')
+        where:
+        extraArgs << [['flow.puml'], ['--help'], ['flow.puml', '--version']]
     }
 
     def 'a missing subcommand exits 2 and prints usage'() {
@@ -190,9 +152,7 @@ class PlantFlowCliSpec extends Specification {
         int exitCode = runCli()
 
         then:
-        exitCode == 2
-        stderr().contains('Missing subcommand')
-        stderr().contains('Usage:')
+        assertUsageError(exitCode, 'Missing subcommand')
     }
 
     def 'validate without a .puml argument exits 2 and prints usage'() {
@@ -200,9 +160,7 @@ class PlantFlowCliSpec extends Specification {
         int exitCode = runCli('validate')
 
         then:
-        exitCode == 2
-        stderr().contains('Missing <file.puml>')
-        stderr().contains('Usage:')
+        assertUsageError(exitCode, 'Missing <file.puml>')
     }
 
     def 'an unexpected extra argument exits 2 and prints usage'() {
@@ -213,9 +171,7 @@ class PlantFlowCliSpec extends Specification {
         int exitCode = runCli('validate', puml.path, 'extra.puml')
 
         then:
-        exitCode == 2
-        stderr().contains('Unexpected argument')
-        stderr().contains('Usage:')
+        assertUsageError(exitCode, 'Unexpected argument')
     }
 
     def 'an unknown option exits 2 and prints usage'() {
@@ -223,22 +179,15 @@ class PlantFlowCliSpec extends Specification {
         int exitCode = runCli('--bogus')
 
         then:
-        exitCode == 2
-        stderr().contains('Unknown option')
-        stderr().contains('Usage:')
+        assertUsageError(exitCode, 'Unknown option')
     }
 
     def 'an option that does not apply to validate exits 2'() {
-        given:
-        File puml = writePuml('valid.puml', VALID_PUML)
-
         when:
-        int exitCode = runCli('validate', puml.path, '--token', '{}')
+        int exitCode = runValidate('valid.puml', VALID_PUML, '--token', '{}')
 
         then:
-        exitCode == 2
-        stderr().contains("Option '--token' is not applicable to subcommand 'validate'")
-        stderr().contains('Usage:')
+        assertUsageError(exitCode, "Option '--token' is not applicable to subcommand 'validate'")
     }
 
     // --- top-level --help and --version ---------------------------------------------
@@ -331,13 +280,8 @@ class PlantFlowCliSpec extends Specification {
     // --- validation paths unreachable through execute() (private seams via reflection) ---
 
     def 'requireValidInvocation rejects an unknown subcommand with a usage error'() {
-        given:
-        CliDefinition definition = new CliDefinition()
-        CliBuilder cli = definition.newCli(errStream())
-        OptionAccessor options = cli.parse(['frobnicate'] as String[])
-
         when:
-        String result = invokeCli('requireValidInvocation', definition, options, [], cli, errStream())
+        String result = invokeRequireValidInvocation('frobnicate')
 
         then:
         result == null
@@ -346,13 +290,8 @@ class PlantFlowCliSpec extends Specification {
     }
 
     def 'requireValidInvocation returns null for a missing subcommand'() {
-        given:
-        CliDefinition definition = new CliDefinition()
-        CliBuilder cli = definition.newCli(errStream())
-        OptionAccessor options = cli.parse([] as String[])
-
         when:
-        String result = invokeCli('requireValidInvocation', definition, options, [], cli, errStream())
+        String result = invokeRequireValidInvocation()
 
         then:
         result == null
@@ -360,14 +299,8 @@ class PlantFlowCliSpec extends Specification {
     }
 
     def 'requireValidInvocation returns null for an option that does not apply to the subcommand'() {
-        given:
-        CliDefinition definition = new CliDefinition()
-        CliBuilder cli = definition.newCli(errStream())
-        OptionAccessor options = cli.parse(['validate', 'flow.puml', '--token', '{}'] as String[])
-        List<String> given = invokeCli('givenOptions', options)
-
         when:
-        String result = invokeCli('requireValidInvocation', definition, options, given, cli, errStream())
+        String result = invokeRequireValidInvocation('validate', 'flow.puml', '--token', '{}')
 
         then:
         result == null
@@ -375,13 +308,8 @@ class PlantFlowCliSpec extends Specification {
     }
 
     def 'requireValidInvocation returns null for a missing <file.puml> argument'() {
-        given:
-        CliDefinition definition = new CliDefinition()
-        CliBuilder cli = definition.newCli(errStream())
-        OptionAccessor options = cli.parse(['validate'] as String[])
-
         when:
-        String result = invokeCli('requireValidInvocation', definition, options, [], cli, errStream())
+        String result = invokeRequireValidInvocation('validate')
 
         then:
         result == null
@@ -389,13 +317,8 @@ class PlantFlowCliSpec extends Specification {
     }
 
     def 'requireValidInvocation returns null for an unexpected extra argument'() {
-        given:
-        CliDefinition definition = new CliDefinition()
-        CliBuilder cli = definition.newCli(errStream())
-        OptionAccessor options = cli.parse(['validate', 'a.puml', 'b.puml'] as String[])
-
         when:
-        String result = invokeCli('requireValidInvocation', definition, options, [], cli, errStream())
+        String result = invokeRequireValidInvocation('validate', 'a.puml', 'b.puml')
 
         then:
         result == null
@@ -506,12 +429,30 @@ class PlantFlowCliSpec extends Specification {
         PlantFlowCli.execute(args as String[], new PrintStream(outBuffer), new PrintStream(errBuffer))
     }
 
+    /** Writes {@code content} to a .puml file in the temp dir and runs {@code validate} on it. */
+    private int runValidate(String fileName, String content, String... extraArgs) {
+        File puml = writePuml(fileName, content)
+        return runCli('validate', puml.path, *extraArgs)
+    }
+
     private String stdout() {
         outBuffer.toString('UTF-8')
     }
 
     private String stderr() {
         errBuffer.toString('UTF-8')
+    }
+
+    /** Parses stdout as a single JSON document. */
+    private Map parsedStdout() {
+        return Marshaller.fromJson(stdout(), Map)
+    }
+
+    /** Asserts the common shape of a usage error: exit code 2, the given messages and the usage on stderr. */
+    private void assertUsageError(int exitCode, String... expectedMessages) {
+        assert exitCode == PlantFlowCli.EXIT_USAGE
+        expectedMessages.each { String message -> assert stderr().contains(message) }
+        assert stderr().contains('Usage:')
     }
 
     private File writePuml(String name, String content) {
@@ -526,6 +467,18 @@ class PlantFlowCliSpec extends Specification {
 
     private PrintStream errStream() {
         new PrintStream(errBuffer)
+    }
+
+    /**
+     * Parses {@code args} with a fresh {@link CliDefinition} and invokes the private
+     * {@code requireValidInvocation} seam, returning its result (null on usage error).
+     */
+    private String invokeRequireValidInvocation(String... args) {
+        CliDefinition definition = new CliDefinition()
+        CliBuilder cli = definition.newCli(errStream())
+        OptionAccessor options = cli.parse(args as String[])
+        List<String> given = invokeCli('givenOptions', options)
+        return invokeCli('requireValidInvocation', definition, options, given, cli, errStream()) as String
     }
 
     /** A File with stubbed isFile()/canRead(), e.g. to simulate an unreadable file. */
