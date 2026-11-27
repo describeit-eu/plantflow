@@ -105,8 +105,12 @@ class InspectCommand {
     private static List<Map<String, Object>> arcDocs(PetriNetStructure net) {
         List<Map<String, Object>> arcs = []
         IncidenceMatrix matrix = net.incidenceMatrix
-        for (Place p : net.places) {
-            for (Transition t : net.transitions) {
+        Iterator<Place> placeIterator = net.places.iterator()
+        while (placeIterator.hasNext()) {
+            Place p = placeIterator.next()
+            Iterator<Transition> transitionIterator = net.transitions.iterator()
+            while (transitionIterator.hasNext()) {
+                Transition t = transitionIterator.next()
                 int inputWeight = matrix.getInputWeight(p.index, t.index)
                 if (inputWeight > 0) {
                     Map<String, Object> arc = [from: "P${p.index}".toString(), fromLabel: p.label, to: "T${t.index}".toString(), toLabel: t.label, weight: inputWeight]
@@ -125,11 +129,15 @@ class InspectCommand {
     private static void printText(PetriNetStructure net, PrintStream out) {
         RequiredLabels required = RequiredLabels.collect(net)
         out.println('Places:')
-        for (Place p : net.places) {
+        Iterator<Place> placeIterator = net.places.iterator()
+        while (placeIterator.hasNext()) {
+            Place p = placeIterator.next()
             out.println("  [${p.index}] ${p.label} (${roleOf(p, net)})")
         }
         out.println('Transitions:')
-        for (Transition t : net.transitions) {
+        Iterator<Transition> transitionIterator = net.transitions.iterator()
+        while (transitionIterator.hasNext()) {
+            Transition t = transitionIterator.next()
             out.println("  [${t.index}] ${t.label} (${transitionText(t)})")
         }
         out.println('Arcs:')
@@ -141,8 +149,12 @@ class InspectCommand {
 
     private static void printArcsText(PetriNetStructure net, PrintStream out) {
         IncidenceMatrix matrix = net.incidenceMatrix
-        for (Place p : net.places) {
-            for (Transition t : net.transitions) {
+        Iterator<Place> placeIterator = net.places.iterator()
+        while (placeIterator.hasNext()) {
+            Place p = placeIterator.next()
+            Iterator<Transition> transitionIterator = net.transitions.iterator()
+            while (transitionIterator.hasNext()) {
+                Transition t = transitionIterator.next()
                 int inputWeight = matrix.getInputWeight(p.index, t.index)
                 if (inputWeight > 0) {
                     out.println("  P[${p.index}] ${p.label} -> T[${t.index}] ${t.label} (weight ${inputWeight})")
@@ -184,7 +196,9 @@ class InspectCommand {
             return ROLE_END
         }
         String label = place.label
-        for (Map.Entry<Pattern, String> entry : ROLE_BY_LABEL.entrySet()) {
+        Iterator<Map.Entry<Pattern, String>> entries = ROLE_BY_LABEL.entrySet().iterator()
+        while (entries.hasNext()) {
+            Map.Entry<Pattern, String> entry = entries.next()
             if (entry.key.matcher(label).matches()) {
                 return entry.value
             }

@@ -9,6 +9,7 @@ import eu.describeit.plantflow.engine.Transition
 import spock.lang.Specification
 
 import static eu.describeit.plantflow.PlantFlowTestKit.repeatPuml
+import static eu.describeit.plantflow.PlantFlowTestKit.switchPuml
 
 /**
  * Pins the required-label collection of {@link RequiredLabels}: guard labels
@@ -60,6 +61,34 @@ class RequiredLabelsSpec extends Specification {
         then: 'the action transition is not a Branch Transition, so its guard key is not collected'
         required.guards == ['some guard?']
         required.actions == ['do it']
+    }
+
+    def 'collect gathers the case branch conditions of a switch diagram as guard labels'() {
+        given: 'a switch with two cases (Case Branch conditions) and post-switch actions'
+        def net = new ActivityDiagramParser().parse(switchPuml(['fast', 'slow'], ['quick', 'thorough'], ['done']))
+
+        when:
+        RequiredLabels required = RequiredLabels.collect(net)
+
+        then:
+        required.guards == ['fast', 'slow']
+        required.actions == ['done', 'quick', 'thorough']
+    }
+
+    def 'collect returns empty label lists for a diagram without branch or action transitions'() {
+        given: 'a net with a single structural transition (no guard, no action)'
+        def p0 = new Place(0, 'start')
+        def p1 = new Place(1, 'end')
+        def structural = new Transition(0, 'T_move', null, null)
+        def matrix = new IncidenceMatrix([[1], [0]] as int[][], [[0], [1]] as int[][])
+        def net = new DefaultPetriNet([p0, p1], [structural], matrix, p0, p1)
+
+        when:
+        RequiredLabels required = RequiredLabels.collect(net)
+
+        then:
+        required.guards == []
+        required.actions == []
     }
 
     def 'collect rejects a null net'() {

@@ -50,13 +50,13 @@ class RequiredLabels {
         }
         List<String> guards = net.transitions
             .findAll { Transition t -> isBranch(t) }
-            *.guardKey
+            .collect { Transition t -> t.guardKey }
             .findAll { String key -> !CONSTANT_GUARDS.contains(key) }
             .unique()
             .sort()
         List<String> actions = net.transitions
             .findAll { Transition t -> t.actionKey != null }
-            *.actionKey
+            .collect { Transition t -> t.actionKey }
             .unique()
             .sort()
         return new RequiredLabels(guards, actions)

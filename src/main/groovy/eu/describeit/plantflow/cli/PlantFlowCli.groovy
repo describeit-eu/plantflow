@@ -28,7 +28,8 @@ class PlantFlowCli {
     private static final String DASH_PREFIX = '^--'
 
     static void main(String[] args) {
-        System.exit(execute(args, System.out, System.err))
+        int exitCode = execute(args, System.out, System.err)
+        System.exit(exitCode)
     }
 
     static int execute(String[] args, PrintStream out, PrintStream err) {
@@ -66,8 +67,9 @@ class PlantFlowCli {
     /** Names of the options given on the command line, without leading dashes. */
     private static List<String> givenOptions(OptionAccessor options) {
         List<String> names = []
-        for (CommandLine.Model.OptionSpec spec : options.parseResult.matchedOptions()) {
-            names << spec.longestName().replaceFirst(DASH_PREFIX, '')
+        Iterator<CommandLine.Model.OptionSpec> specs = options.parseResult.matchedOptions().iterator()
+        while (specs.hasNext()) {
+            names << specs.next().longestName().replaceFirst(DASH_PREFIX, '')
         }
         return names
     }
@@ -105,14 +107,13 @@ class PlantFlowCli {
     }
 
     private static int dispatch(String subcommand, String fileArg, boolean json, PrintStream out, PrintStream err) {
-        switch (subcommand) {
-            case CliDefinition.CMD_VALIDATE:
-                return new ValidateCommand().run(Paths.get(fileArg).toFile(), json, out, err)
-            case CliDefinition.CMD_INSPECT:
-                return new InspectCommand().run(Paths.get(fileArg).toFile(), json, out, err)
-            default:
-                return EXIT_USAGE
+        if (subcommand == CliDefinition.CMD_VALIDATE) {
+            return new ValidateCommand().run(Paths.get(fileArg).toFile(), json, out, err)
         }
+        if (subcommand == CliDefinition.CMD_INSPECT) {
+            return new InspectCommand().run(Paths.get(fileArg).toFile(), json, out, err)
+        }
+        return EXIT_USAGE
     }
 
     private static int usageError(CliBuilder cli, PrintStream err, String message) {

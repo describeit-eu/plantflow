@@ -2,11 +2,17 @@ package eu.describeit.plantflow.cli
 
 import eu.describeit.plantflow.DiagramValidator
 import eu.describeit.plantflow.Marshaller
+import eu.describeit.plantflow.engine.DefaultPetriNet
+import eu.describeit.plantflow.engine.IncidenceMatrix
+import eu.describeit.plantflow.engine.PetriNetStructure
+import eu.describeit.plantflow.engine.Place
+import eu.describeit.plantflow.engine.Transition
 import spock.lang.Specification
 import spock.lang.Subject
 import spock.lang.TempDir
 import spock.lang.Unroll
 
+import java.lang.reflect.Method
 import java.nio.file.Path
 
 /**
@@ -63,6 +69,50 @@ class PlantFlowCliInspectSpec extends Specification {
         stdout().contains('Actions: Hello world, groovy goodness')
         and: 'the incidence matrix is left out of the text output'
         !stdout().contains('ncidence')
+    }
+
+    def 'inspect text mode prints the exact full document for a conditional diagram'() {
+        given:
+        File puml = writePuml('conditional.puml', CONDITIONAL_PUML)
+
+        when:
+        int exitCode = runCli('inspect', puml.path)
+
+        then: 'every line of stdout matches exactly: places, transitions, arcs and required labels'
+        exitCode == 0
+        stderr().isEmpty()
+        stdout().readLines() == [
+            'Places:',
+            '  [0] start (Start)',
+            '  [1] end (End)',
+            '  [2] P_if_1_decision (Decision)',
+            '  [3] P_if_1_then (Branch)',
+            '  [4] P_if_1_else (Branch)',
+            '  [5] P_if_1_endif (Merge)',
+            'Transitions:',
+            '  [0] T_if_1_to_decision (Structural)',
+            '  [1] T_if_1_yes (Branch, guard: approved?)',
+            '  [2] T_if_1_no (Branch, guard: !(approved?))',
+            '  [3] approve (Action, action: approve)',
+            '  [4] reject (Action, action: reject)',
+            '  [5] T_if_1_to_end (Structural)',
+            'Arcs:',
+            '  P[0] start -> T[0] T_if_1_to_decision (weight 1)',
+            '  T[5] T_if_1_to_end -> P[1] end (weight 1)',
+            '  T[0] T_if_1_to_decision -> P[2] P_if_1_decision (weight 1)',
+            '  P[2] P_if_1_decision -> T[1] T_if_1_yes (weight 1)',
+            '  P[2] P_if_1_decision -> T[2] T_if_1_no (weight 1)',
+            '  T[1] T_if_1_yes -> P[3] P_if_1_then (weight 1)',
+            '  P[3] P_if_1_then -> T[3] approve (weight 1)',
+            '  T[2] T_if_1_no -> P[4] P_if_1_else (weight 1)',
+            '  P[4] P_if_1_else -> T[4] reject (weight 1)',
+            '  T[3] approve -> P[5] P_if_1_endif (weight 1)',
+            '  T[4] reject -> P[5] P_if_1_endif (weight 1)',
+            '  P[5] P_if_1_endif -> T[5] T_if_1_to_end (weight 1)',
+            'Required labels:',
+            '  Guards: !(approved?), approved?',
+            '  Actions: approve, reject',
+        ]
     }
 
     // --- --json mode: documented shape ----------------------------------------------
@@ -238,8 +288,7 @@ class PlantFlowCliInspectSpec extends Specification {
         if (json) {
             parsedStdout().error.contains(DiagramValidator.ERR_MUST_CONTAIN_END)
         } else {
-            stderr().contains('Validation error')
-            stderr().contains(DiagramValidator.ERR_MUST_CONTAIN_END)
+            stderr() == "Validation error: ${DiagramValidator.ERR_MUST_CONTAIN_END}\n"
         }
 
         where:
@@ -260,12 +309,54 @@ class PlantFlowCliInspectSpec extends Specification {
             parsedStdout().error.contains('Cannot read file')
             parsedStdout().error.contains(missing)
         } else {
-            stderr().contains('Cannot read file')
-            stderr().contains(missing)
+            stderr() == "Cannot read file: '${missing}'\n"
         }
 
         where:
         json << [false, true]
+    }
+
+    def 'inspect exits 1 for a file that exists but cannot be read'() {
+        given:
+        File unreadable = stubFile(tempDir.resolve('secret.puml').toString(), true, false)
+
+        when:
+        int exitCode = new InspectCommand().run(unreadable, false, new PrintStream(outBuffer), new PrintStream(errBuffer))
+
+        then:
+        exitCode == 1
+        stderr().contains('Cannot read file')
+        stderr().contains('secret.puml')
+    }
+
+    def 'inspect exits 1 and reports the I/O error when reading an existing file fails'() {
+        given: 'a File that claims to be readable but whose path does not exist'
+        File gone = stubFile(tempDir.resolve('gone.puml').toString(), true, true)
+
+        when:
+        int exitCode = new InspectCommand().run(gone, false, new PrintStream(outBuffer), new PrintStream(errBuffer))
+
+        then:
+        exitCode == 1
+        stderr().contains('Validation error:')
+        stderr().contains('No such file or directory')
+    }
+
+    def 'roleOf falls back to the generic Place role for a label that matches no role pattern'() {
+        given: 'a net with a place whose label matches no role pattern'
+        Place start = new Place(0, 'start')
+        Place custom = new Place(1, 'custom checkpoint')
+        Place end = new Place(2, 'end')
+        Transition action = new Transition(0, 'T_do', 'do it', null)
+        IncidenceMatrix matrix = new IncidenceMatrix([[1], [0], [0]] as int[][], [[0], [1], [0]] as int[][])
+        PetriNetStructure net = new DefaultPetriNet([start, custom, end], [action], matrix, start, end)
+        Method roleOf = InspectCommand.getDeclaredMethod('roleOf', Place, PetriNetStructure)
+        roleOf.accessible = true
+
+        expect:
+        roleOf.invoke(null, start, net) == 'Start'
+        roleOf.invoke(null, end, net) == 'End'
+        roleOf.invoke(null, custom, net) == 'Place'
     }
 
     // --- usage errors (exit 2) ---------------------------------------------------------
@@ -321,6 +412,21 @@ class PlantFlowCliInspectSpec extends Specification {
         File file = tempDir.resolve(name).toFile()
         file.text = content
         return file
+    }
+
+    /** A File with stubbed isFile()/canRead(), e.g. to simulate an unreadable file. */
+    private static File stubFile(String path, boolean isFile, boolean canRead) {
+        return new File(path) {
+            @Override
+            boolean isFile() {
+                return isFile
+            }
+
+            @Override
+            boolean canRead() {
+                return canRead
+            }
+        }
     }
 
     private String stdout() {
