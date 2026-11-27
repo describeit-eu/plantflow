@@ -26,10 +26,12 @@ final class HandlerProviders {
     }
 
     /**
-     * Discover all providers visible to this class's class loader.
+     * Discover all providers visible to the thread context class loader,
+     * falling back to this class's class loader when the TCCL is null
+     * (spec #63: "without the option, the default class loader is used").
      */
     static List<HandlerProvider> discover() {
-        return discover(HandlerProviders.classLoader)
+        return discover(defaultClassLoader())
     }
 
     /**
@@ -44,10 +46,16 @@ final class HandlerProviders {
     }
 
     /**
-     * Discover all providers visible to this class's class loader and
-     * register each of them into the registry. Returns the registry for chaining.
+     * Discover all providers visible to the thread context class loader
+     * (falling back to this class's class loader when the TCCL is null)
+     * and register each of them into the registry. Returns the registry for chaining.
      */
     static HandlerRegistry registerAll(HandlerRegistry registry) {
-        return registerAll(registry, HandlerProviders.classLoader)
+        return registerAll(registry, defaultClassLoader())
+    }
+
+    private static ClassLoader defaultClassLoader() {
+        ClassLoader tccl = Thread.currentThread().contextClassLoader
+        return tccl != null ? tccl : HandlerProviders.classLoader
     }
 }

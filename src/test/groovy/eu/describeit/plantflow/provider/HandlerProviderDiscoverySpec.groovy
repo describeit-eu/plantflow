@@ -10,6 +10,8 @@ import spock.lang.Subject
 import spock.lang.TempDir
 
 import javax.tools.ToolProvider
+
+import static org.junit.jupiter.api.Assumptions.assumeTrue
 import java.nio.file.Files
 import java.nio.file.Path
 
@@ -62,8 +64,76 @@ class HandlerProviderDiscoverySpec extends Specification {
         registry.hasAction(TestHandlerProvider.ACTION_LABEL)
     }
 
+    def 'no-arg discover uses the thread context class loader when one is set'() {
+        given: 'a TCCL that sees no providers at all'
+        def original = Thread.currentThread().contextClassLoader
+        def emptyLoader = new URLClassLoader([] as URL[], null)
+
+        when: 'discovery runs with that TCCL active'
+        Thread.currentThread().contextClassLoader = emptyLoader
+        List<HandlerProvider> providers = HandlerProviders.discover()
+
+        then: 'nothing is found, proving the TCCL (not HandlerProviders.classLoader) was consulted'
+        providers.isEmpty()
+
+        cleanup:
+        Thread.currentThread().contextClassLoader = original
+    }
+
+    def 'no-arg discover finds the test provider when the TCCL sees it'() {
+        given:
+        def original = Thread.currentThread().contextClassLoader
+
+        when:
+        Thread.currentThread().contextClassLoader = HandlerProviderDiscoverySpec.classLoader
+        List<HandlerProvider> providers = HandlerProviders.discover()
+
+        then:
+        providers*.class.name.contains(TestHandlerProvider.name)
+
+        cleanup:
+        Thread.currentThread().contextClassLoader = original
+    }
+
+    def 'no-arg discover falls back to the HandlerProviders class loader when the TCCL is null'() {
+        given:
+        def original = Thread.currentThread().contextClassLoader
+
+        when:
+        Thread.currentThread().contextClassLoader = null
+        List<HandlerProvider> providers = HandlerProviders.discover()
+
+        then:
+        providers*.class.name.contains(TestHandlerProvider.name)
+
+        cleanup:
+        Thread.currentThread().contextClassLoader = original
+    }
+
+    def 'no-arg registerAll discovers through the thread context class loader'() {
+        given:
+        def original = Thread.currentThread().contextClassLoader
+        def registry = new HandlerRegistry()
+
+        when:
+        Thread.currentThread().contextClassLoader = HandlerProviderDiscoverySpec.classLoader
+        def result = HandlerProviders.registerAll(registry)
+
+        then:
+        result.is(registry)
+        registry.hasGuard(TestHandlerProvider.GUARD_LABEL)
+        registry.hasAction(TestHandlerProvider.ACTION_LABEL)
+
+        cleanup:
+        Thread.currentThread().contextClassLoader = original
+    }
+
     def 'discovers a provider through a child URLClassLoader built from a temp directory'() {
-        given: 'a provider class compiled into the temp dir plus its service file'
+        given: 'a JDK to compile the external provider (clean skip on a JRE-only runtime)'
+        // Spock 2.4 no longer ships assume* helpers; a JUnit assumption aborts the feature cleanly
+        assumeTrue(ToolProvider.systemJavaCompiler != null, 'system Java compiler unavailable on this runtime')
+
+        and: 'a provider class compiled into the temp dir plus its service file'
         compileExternalProvider(tempDir)
         Files.createDirectories(tempDir.resolve('META-INF/services'))
         Files.writeString(tempDir.resolve('META-INF/services/eu.describeit.plantflow.HandlerProvider'),
