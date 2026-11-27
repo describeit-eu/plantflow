@@ -40,6 +40,14 @@ class PlantFlowCli {
             return EXIT_USAGE
         }
         List<String> given = givenOptions(options)
+        // An unknown subcommand is a usage error even when --help/--version is
+        // present; a *missing* subcommand with --help/--version is top-level help.
+        List<String> positionals = options.arguments()
+        String firstPositional = positionals.isEmpty() ? null : positionals[0]
+        if (firstPositional != null && !definition.isSubcommand(firstPositional)) {
+            usageError(cli, err, "Unknown subcommand: '${firstPositional}'")
+            return EXIT_USAGE
+        }
         if (given.contains(CliDefinition.OPT_HELP)) {
             printUsage(cli, out)
             return EXIT_SUCCESS

@@ -41,26 +41,32 @@ class ValidateCommand {
     }
 
     private static void printValid(File file, boolean json, PrintStream out) {
-        if (json) {
-            out.println(Marshaller.toJson([valid: true, errors: []], true))
-        } else {
+        emit([valid: true, errors: []], json, out) {
             out.println("${MSG_VALID}: ${file.name}")
         }
     }
 
     private static void printInvalid(List<String> errors, boolean json, PrintStream out, PrintStream err) {
-        if (json) {
-            out.println(Marshaller.toJson([valid: false, errors: errors], true))
-        } else {
+        emit([valid: false, errors: errors], json, out) {
             errors.each { String error -> err.println("${MSG_INVALID}: ${error}") }
+        }
+    }
+
+    /**
+     * Emits one result: the payload as a pretty-printed JSON document on out in
+     * --json mode, otherwise runs the text fallback.
+     */
+    private static void emit(Map<String, Object> payload, boolean json, PrintStream out, Closure<?> textFallback) {
+        if (json) {
+            out.println(Marshaller.toJson(payload, true))
+        } else {
+            textFallback.call()
         }
     }
 
     private int reportUnreadableFile(File file, boolean json, PrintStream out, PrintStream err) {
         String message = "${ERR_UNREADABLE}: '${file.path}'"
-        if (json) {
-            out.println(Marshaller.toJson([error: message], true))
-        } else {
+        emit([error: message], json, out) {
             err.println(message)
         }
         return PlantFlowCli.EXIT_FAILURE

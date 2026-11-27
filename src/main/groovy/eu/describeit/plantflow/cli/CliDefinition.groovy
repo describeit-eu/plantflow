@@ -26,7 +26,7 @@ class CliDefinition {
 
     private static final String FILE_ARG = '<file.puml>'
     private static final String USAGE_LINE = 'plantflow [options] <command> [file.puml]'
-    private static final String ARG_JSON = 'json'
+    private static final String ARG_JSON_VALUE = 'json'
 
     private final Map<String, Set<String>> subcommandOptions = [:]
 
@@ -69,8 +69,8 @@ class CliDefinition {
             v(longOpt: OPT_VERSION, 'Print the PlantFlow version and exit')
             json(longOpt: OPT_JSON, 'Print output as one pretty-printed JSON document')
             classpath(longOpt: 'classpath', args: 1, argName: 'path', 'Extra classpath entries for handler discovery (run only)')
-            token(longOpt: 'token', args: 1, argName: ARG_JSON, 'Seed Token as inline JSON or @file (run only)')
-            context(longOpt: 'context', args: 1, argName: ARG_JSON, 'Initial Execution Context as inline JSON or @file (run only)')
+            token(longOpt: 'token', args: 1, argName: ARG_JSON_VALUE, 'Seed Token as inline JSON or @file (run only)')
+            context(longOpt: 'context', args: 1, argName: ARG_JSON_VALUE, 'Initial Execution Context as inline JSON or @file (run only)')
             'max-steps'(longOpt: 'max-steps', args: 1, argName: 'N', 'Stop after N firings (run only)')
             trace(longOpt: 'trace', 'Print every Firing (run only)')
         }

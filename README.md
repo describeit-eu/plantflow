@@ -1,8 +1,5 @@
 # plantflow
 
-A workflow engine library based on Petri nets: PlantUML Activity Diagrams are
-parsed, validated and compiled to an executable Petri net.
-
 ## Command line tool
 
 `./gradlew installDist` generates a `plantflow` launcher in

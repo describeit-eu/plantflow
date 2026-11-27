@@ -160,6 +160,26 @@ class PlantFlowCliSpec extends Specification {
         stderr().contains('Usage:')
     }
 
+    def 'an unknown subcommand with --help still exits 2 and prints usage'() {
+        when:
+        int exitCode = runCli('frobnicate', '--help')
+
+        then:
+        exitCode == 2
+        stderr().contains("Unknown subcommand: 'frobnicate'")
+        stderr().contains('Usage:')
+    }
+
+    def 'an unknown subcommand with --version still exits 2 and prints usage'() {
+        when:
+        int exitCode = runCli('frobnicate', 'flow.puml', '--version')
+
+        then:
+        exitCode == 2
+        stderr().contains("Unknown subcommand: 'frobnicate'")
+        stderr().contains('Usage:')
+    }
+
     def 'a missing subcommand exits 2 and prints usage'() {
         when:
         int exitCode = runCli()
