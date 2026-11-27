@@ -1,7 +1,6 @@
 package eu.describeit.plantflow.cli
 
 import eu.describeit.plantflow.ActivityDiagramParser
-import eu.describeit.plantflow.Marshaller
 import groovy.transform.CompileStatic
 
 /**
@@ -12,7 +11,6 @@ import groovy.transform.CompileStatic
 @CompileStatic
 class ValidateCommand {
 
-    private static final String ERR_UNREADABLE = 'Cannot read file'
     private static final String MSG_VALID = 'Diagram is valid'
     private static final String MSG_INVALID = 'Validation error'
 
@@ -26,15 +24,16 @@ class ValidateCommand {
     }
 
     int run(File file, boolean json, PrintStream out, PrintStream err) {
+        CliOutput cli = new CliOutput(json, out, err)
         if (!file.isFile() || !file.canRead()) {
-            return reportUnreadableFile(file, json, out, err)
+            return cli.reportUnreadableFile(file)
         }
         List<String> errors = collectErrors(file)
         if (errors.isEmpty()) {
-            printValid(file, json, out)
+            printValid(file, cli)
             return PlantFlowCli.EXIT_SUCCESS
         }
-        printInvalid(errors, json, out, err)
+        printInvalid(errors, cli)
         return PlantFlowCli.EXIT_FAILURE
     }
 
@@ -49,35 +48,15 @@ class ValidateCommand {
         }
     }
 
-    private static void printValid(File file, boolean json, PrintStream out) {
-        emit([valid: true, errors: []], json, out) {
-            out.println("${MSG_VALID}: ${file.name}")
+    private static void printValid(File file, CliOutput cli) {
+        cli.emit([valid: true, errors: []]) {
+            cli.out.println("${MSG_VALID}: ${file.name}")
         }
     }
 
-    private static void printInvalid(List<String> errors, boolean json, PrintStream out, PrintStream err) {
-        emit([valid: false, errors: errors], json, out) {
-            errors.each { String error -> err.println("${MSG_INVALID}: ${error}") }
+    private static void printInvalid(List<String> errors, CliOutput cli) {
+        cli.emit([valid: false, errors: errors]) {
+            errors.each { String error -> cli.err.println("${MSG_INVALID}: ${error}") }
         }
-    }
-
-    /**
-     * Emits one result: the payload as a pretty-printed JSON document on out in
-     * --json mode, otherwise runs the text fallback.
-     */
-    private static void emit(Map<String, Object> payload, boolean json, PrintStream out, Closure<?> textFallback) {
-        if (json) {
-            out.println(Marshaller.toJson(payload, true))
-        } else {
-            textFallback.call()
-        }
-    }
-
-    private int reportUnreadableFile(File file, boolean json, PrintStream out, PrintStream err) {
-        String message = "${ERR_UNREADABLE}: '${file.path}'"
-        emit([error: message], json, out) {
-            err.println(message)
-        }
-        return PlantFlowCli.EXIT_FAILURE
     }
 }

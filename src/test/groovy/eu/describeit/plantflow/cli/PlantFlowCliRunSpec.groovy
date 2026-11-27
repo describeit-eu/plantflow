@@ -22,6 +22,8 @@ class PlantFlowCliRunSpec extends CliSpecSupport {
     private static final String BOOM_PUML = '@startuml\nstart\n:boom;\nend\n@enduml'
     private static final String EXPLODE_PUML = '@startuml\nstart\nif (explode?) then (yes)\n  :approve;\nelse (no)\n  :reject;\nendif\nend\n@enduml'
     private static final String INFINITE_PUML = '@startuml\nstart\nrepeat\n  :spin;\nrepeat while (true) is (true)\n-[hidden]->\ndetach\nend\n@enduml'
+    private static final String GUARD_AT_LIMIT_PUML = '@startuml\nstart\n:Hello world;\nif (explode?) then (yes)\n  :approve;\nelse (no)\n  :reject;\nendif\nend\n@enduml'
+    private static final String SECOND_BOOM_PUML = '@startuml\nstart\n:Hello world;\n:boom;\nend\n@enduml'
     private static final String INVALID_PUML = '@startuml\nstart\n:do something;\n@enduml'
 
     // --- successful runs: text mode ----------------------------------------------------
@@ -263,6 +265,56 @@ class PlantFlowCliRunSpec extends CliSpecSupport {
         'sequential' | 'seq.puml'     | SEQUENTIAL_PUML  | false
         'sequential' | 'seq.puml'     | SEQUENTIAL_PUML  | true
         'infinite'   | 'infinite.puml'| INFINITE_PUML    | false
+    }
+
+    @Unroll
+    def 'run reports a guard that throws at the step-limit boundary as a handler failure, not as step limit (json: #json)'() {
+        when: 'the two allowed firings move the Token to the decision Place; the boundary enabled-check then hits the throwing guard'
+        int exitCode = runRun('guard-at-limit.puml', GUARD_AT_LIMIT_PUML, *(json ? ['--json'] : []), '--max-steps', '2')
+
+        then: 'exit 1 as a handler failure naming the failing Transition'
+        exitCode == 1
+        if (json) {
+            def doc = parsedStdout()
+            assert doc.error.contains('T_if_1_yes')
+            assert doc.error.contains('guard kaput')
+            assert doc.transition == 'T_if_1_yes'
+        } else {
+            assert stderr().contains("Handler failed on transition 'T_if_1_yes': guard kaput")
+            assert stdout().isEmpty()
+        }
+
+        and: 'never misattributed as the step limit'
+        if (json) {
+            assert parsedStdout().error.contains('Handler failed')
+        } else {
+            assert !stderr().contains('Step limit')
+        }
+
+        where:
+        json << [false, true]
+    }
+
+    @Unroll
+    def 'run reports an action that throws on the Nth (limit) firing as a handler failure (json: #json)'() {
+        when: 'the second of the two allowed firings is the throwing action'
+        int exitCode = runRun('second-boom.puml', SECOND_BOOM_PUML, *(json ? ['--json'] : []), '--max-steps', '2')
+
+        then:
+        exitCode == 1
+        if (json) {
+            def doc = parsedStdout()
+            assert doc.error.contains('boom')
+            assert doc.error.contains('kaput')
+            assert doc.transition == 'boom'
+        } else {
+            assert stderr().contains("Handler failed on transition 'boom': kaput")
+            assert stdout().isEmpty()
+            assert !stderr().contains('Step limit')
+        }
+
+        where:
+        json << [false, true]
     }
 
     def 'run completes with exit 0 when the diagram finishes exactly at --max-steps'() {

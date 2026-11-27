@@ -1,7 +1,6 @@
 package eu.describeit.plantflow.cli
 
 import eu.describeit.plantflow.ActivityDiagramParser
-import eu.describeit.plantflow.Marshaller
 import eu.describeit.plantflow.RequiredLabels
 import eu.describeit.plantflow.engine.IncidenceMatrix
 import eu.describeit.plantflow.engine.PetriNetStructure
@@ -25,8 +24,6 @@ import java.util.regex.Pattern
 @CompileStatic
 class InspectCommand {
 
-    private static final String ERR_UNREADABLE = 'Cannot read file'
-    private static final String MSG_INVALID = 'Validation error'
     private static final String NONE = '(none)'
 
     private static final String ROLE_START = 'Start'
@@ -63,26 +60,25 @@ class InspectCommand {
     ]
 
     int run(File file, boolean json, PrintStream out, PrintStream err) {
+        CliOutput cli = new CliOutput(json, out, err)
         if (!file.isFile() || !file.canRead()) {
-            return reportUnreadableFile(file, json, out, err)
+            return cli.reportUnreadableFile(file)
         }
         PetriNetStructure net
         try {
             net = new ActivityDiagramParser().parse(file)
         } catch (IllegalArgumentException e) {
-            return reportInvalid(e.message, json, out, err)
+            return cli.reportInvalid(e.message)
         } catch (IOException e) {
-            return reportInvalid(ValidateCommand.ioErrorMessage(e), json, out, err)
+            return cli.reportInvalid(ValidateCommand.ioErrorMessage(e))
         }
-        printNet(net, json, out)
+        printNet(net, cli)
         return PlantFlowCli.EXIT_SUCCESS
     }
 
-    private static void printNet(PetriNetStructure net, boolean json, PrintStream out) {
-        if (json) {
-            out.println(Marshaller.toJson(jsonDocument(net), true))
-        } else {
-            printText(net, out)
+    private static void printNet(PetriNetStructure net, CliOutput cli) {
+        cli.emit(jsonDocument(net)) {
+            printText(net, cli.out)
         }
     }
 
@@ -208,32 +204,5 @@ class InspectCommand {
 
     private static String labelList(List<String> labels) {
         return labels.isEmpty() ? NONE : labels.join(', ')
-    }
-
-    private static int reportUnreadableFile(File file, boolean json, PrintStream out, PrintStream err) {
-        String message = "${ERR_UNREADABLE}: '${file.path}'"
-        emit([error: message], json, out) {
-            err.println(message)
-        }
-        return PlantFlowCli.EXIT_FAILURE
-    }
-
-    private static int reportInvalid(String message, boolean json, PrintStream out, PrintStream err) {
-        emit([error: message], json, out) {
-            err.println("${MSG_INVALID}: ${message}")
-        }
-        return PlantFlowCli.EXIT_FAILURE
-    }
-
-    /**
-     * Emits one result: the payload as a pretty-printed JSON document on out in
-     * --json mode, otherwise runs the text fallback.
-     */
-    private static void emit(Map<String, Object> payload, boolean json, PrintStream out, Closure<?> textFallback) {
-        if (json) {
-            out.println(Marshaller.toJson(payload, true))
-        } else {
-            textFallback.call()
-        }
     }
 }
