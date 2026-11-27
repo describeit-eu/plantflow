@@ -27,4 +27,9 @@ class ExecutionContext {
     void putAt(String key, Object value) {
         set(key, value)
     }
+
+    /** Read-only view of the variables, e.g. for CLI result reporting. */
+    Map<String, Object> getVariables() {
+        return Collections.unmodifiableMap(variables)
+    }
 }

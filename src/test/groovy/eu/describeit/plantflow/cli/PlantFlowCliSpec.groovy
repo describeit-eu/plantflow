@@ -363,8 +363,12 @@ class PlantFlowCliSpec extends CliSpecSupport {
     }
 
     def 'dispatch returns the usage exit code for an unknown subcommand'() {
+        given:
+        CliDefinition definition = new CliDefinition()
+        OptionAccessor options = definition.newCli(errStream()).parse(['frobnicate', 'flow.puml'] as String[])
+
         when:
-        int exitCode = invokeCli('dispatch', 'frobnicate', 'flow.puml', false, outStream(), errStream())
+        int exitCode = invokeCli('dispatch', 'frobnicate', 'flow.puml', options, outStream(), errStream())
 
         then:
         exitCode == PlantFlowCli.EXIT_USAGE

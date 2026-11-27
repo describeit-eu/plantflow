@@ -1,0 +1,251 @@
+package eu.describeit.plantflow.cli
+
+import eu.describeit.plantflow.ActivityDiagramParser
+import eu.describeit.plantflow.HandlerProviders
+import eu.describeit.plantflow.HandlerRegistry
+import eu.describeit.plantflow.Marshaller
+import eu.describeit.plantflow.PlantFlow
+import eu.describeit.plantflow.RequiredLabels
+import eu.describeit.plantflow.cli.RunOptionsParser.Params
+import eu.describeit.plantflow.cli.RunOptionsParser.UsageError
+import eu.describeit.plantflow.engine.PetriNetStructure
+import eu.describeit.plantflow.engine.Token
+import eu.describeit.plantflow.engine.Transition
+import groovy.cli.picocli.OptionAccessor
+import groovy.transform.CompileStatic
+
+/**
+ * The {@code run <file.puml>} subcommand: executes an Activity Diagram from the
+ * Start Place to the End Place with every discovered Handler Provider
+ * registered into one {@link HandlerRegistry}. Before anything fires, the
+ * required labels from {@link RequiredLabels} are checked against the registry;
+ * every missing label is reported at once and the run exits 1. The CLI then
+ * calls {@link PlantFlow#step()} itself until no Transition is enabled (or
+ * {@code --max-steps} is reached); {@code runUntilEnd} is not used.
+ *
+ * <p>Text output prints the End Place Token(s) with payload, id and timestamp,
+ * then the final Execution Context variables; {@code --json} emits one document
+ * {@code {endTokens, context}}. Errors exit 1 and are JSON documents in
+ * {@code --json} mode.
+ */
+@CompileStatic
+class RunCommand {
+
+    /** Default firing limit, a safety net against cycling nets (spec #63). */
+    static final int DEFAULT_MAX_STEPS = 10_000
+
+    private static final String ERR_UNREADABLE = 'Cannot read file'
+    private static final String MSG_INVALID = 'Validation error'
+    private static final String ERR_KEY = 'error'
+    private static final String MSG_MISSING = 'Missing handler labels'
+    private static final String PREFIX_GUARD = '  missing guard: '
+    private static final String PREFIX_ACTION = '  missing action: '
+    private static final String MSG_LIMIT = 'Step limit reached'
+    private static final String MSG_PREFIX = 'error: '
+    private static final String NONE = '(none)'
+    private static final String EMPTY = '(empty)'
+
+    static int run(File file, OptionAccessor options, boolean json, PrintStream out, PrintStream err) {
+        Params params
+        try {
+            params = RunOptionsParser.parse(options)
+        } catch (UsageError e) {
+            return reportUsage(e.message, json, out, err)
+        }
+        if (!file.isFile() || !file.canRead()) {
+            return reportUnreadableFile(file, json, out, err)
+        }
+        PetriNetStructure net
+        try {
+            net = new ActivityDiagramParser().parse(file)
+        } catch (IllegalArgumentException e) {
+            return reportInvalid(e.message, json, out, err)
+        } catch (IOException e) {
+            return reportInvalid(ValidateCommand.ioErrorMessage(e), json, out, err)
+        }
+        params.registry = HandlerProviders.registerAll(new HandlerRegistry())
+        RequiredLabels required = RequiredLabels.collect(net)
+        List<String> missingGuards = required.guards.findAll { String label -> !params.registry.hasGuard(label) }
+        List<String> missingActions = required.actions.findAll { String label -> !params.registry.hasAction(label) }
+        if (!missingGuards.isEmpty() || !missingActions.isEmpty()) {
+            return reportMissingLabels(missingGuards, missingActions, json, out, err)
+        }
+        return executeAndReport(net, params, json, out, err)
+    }
+
+    // --- execution ---------------------------------------------------------------------
+
+    private static int executeAndReport(PetriNetStructure net, Params params, boolean json, PrintStream out, PrintStream err) {
+        PlantFlow flow = new PlantFlow(net, params.registry, params.context)
+        flow.seedToken(params.seedToken)
+        try {
+            int steps = runLoop(flow, net, params.maxSteps)
+            if (steps >= params.maxSteps && hasEnabledTransitions(flow)) {
+                return reportStepLimit(params.maxSteps, json, out, err)
+            }
+        } catch (HandlerFailure failure) {
+            return reportHandlerFailure(failure.transition, failure.cause, json, out, err)
+        }
+        printResult(flow, json, out)
+        return PlantFlowCli.EXIT_SUCCESS
+    }
+
+    /**
+     * Calls {@link PlantFlow#step()} until no Transition is enabled or the
+     * firing limit is reached. A handler exception is wrapped in a
+     * {@link HandlerFailure} naming the Transition that was being fired.
+     */
+    @SuppressWarnings(['CatchException', 'IllegalCatch'])
+    private static int runLoop(PlantFlow flow, PetriNetStructure net, int maxSteps) {
+        int steps = 0
+        while (steps < maxSteps) {
+            Transition firing = selectTransition(flow, net)
+            if (firing == null) {
+                return steps
+            }
+            try {
+                flow.step()
+            } catch (Exception e) {
+                throw new HandlerFailure(firing, e)
+            }
+            steps++
+        }
+        return steps
+    }
+
+    /**
+     * The Transition {@code step()} would fire: the first enabled Transition in
+     * net order, mirroring {@code step()}'s selection. A guard that throws is
+     * reported against its own Transition. Returns null when none is enabled.
+     */
+    @SuppressWarnings(['CatchException', 'IllegalCatch'])
+    private static Transition selectTransition(PlantFlow flow, PetriNetStructure net) {
+        for (Transition t : net.transitions) {
+            try {
+                if (flow.isEnabled(t)) {
+                    return t
+                }
+            } catch (Exception e) {
+                throw new HandlerFailure(t, e)
+            }
+        }
+        return null
+    }
+
+    @SuppressWarnings(['CatchException', 'IllegalCatch'])
+    private static boolean hasEnabledTransitions(PlantFlow flow) {
+        try {
+            return !flow.getEnabledTransitions().isEmpty()
+        } catch (Exception e) {
+            return true
+        }
+    }
+
+    // --- output --------------------------------------------------------------------------
+
+    private static void printResult(PlantFlow flow, boolean json, PrintStream out) {
+        List<Token> endTokens = flow.endTokens
+        Map<String, Object> variables = flow.executionContext.variables
+        if (json) {
+            out.println(Marshaller.toJson([endTokens: endTokens.collect { Token t -> tokenDoc(t) }, context: variables], true))
+        } else {
+            printTextResult(endTokens, variables, out)
+        }
+    }
+
+    private static Map<String, Object> tokenDoc(Token token) {
+        return [id: token.id, timestamp: token.timestamp?.toString(), payload: token.payload]
+    }
+
+    private static void printTextResult(List<Token> endTokens, Map<String, Object> variables, PrintStream out) {
+        out.println('End Place Token(s):')
+        if (endTokens.isEmpty()) {
+            out.println("  ${NONE}")
+        }
+        for (Token token : endTokens) {
+            out.println("  - id: ${token.id}")
+            out.println("    timestamp: ${token.timestamp}")
+            out.println("    payload: ${token.payload}")
+        }
+        out.println('Execution Context:')
+        if (variables.isEmpty()) {
+            out.println("  ${EMPTY}")
+        }
+        for (Map.Entry<String, Object> entry : variables.entrySet()) {
+            out.println("  ${entry.key}: ${entry.value}")
+        }
+    }
+
+    // --- error reporting -------------------------------------------------------------------
+
+    private static int reportUsage(String message, boolean json, PrintStream out, PrintStream err) {
+        emit([(ERR_KEY): message], json, out) {
+            err.println("${MSG_PREFIX}${message}")
+        }
+        return PlantFlowCli.EXIT_USAGE
+    }
+
+    private static int reportUnreadableFile(File file, boolean json, PrintStream out, PrintStream err) {
+        String message = "${ERR_UNREADABLE}: '${file.path}'"
+        emit([(ERR_KEY): message], json, out) {
+            err.println(message)
+        }
+        return PlantFlowCli.EXIT_FAILURE
+    }
+
+    private static int reportInvalid(String message, boolean json, PrintStream out, PrintStream err) {
+        emit([(ERR_KEY): message], json, out) {
+            err.println("${MSG_INVALID}: ${message}")
+        }
+        return PlantFlowCli.EXIT_FAILURE
+    }
+
+    private static int reportMissingLabels(List<String> guards, List<String> actions, boolean json, PrintStream out, PrintStream err) {
+        emit([(ERR_KEY): MSG_MISSING, missingGuards: guards, missingActions: actions], json, out) {
+            err.println(MSG_MISSING)
+            guards.each { String label -> err.println("${PREFIX_GUARD}'${label}'") }
+            actions.each { String label -> err.println("${PREFIX_ACTION}'${label}'") }
+        }
+        return PlantFlowCli.EXIT_FAILURE
+    }
+
+    private static int reportHandlerFailure(Transition transition, Throwable cause, boolean json, PrintStream out, PrintStream err) {
+        String detail = cause.message ?: cause.class.simpleName
+        String text = transition != null ? "Handler failed on transition '${transition.label}': ${detail}" : "Handler failed: ${detail}"
+        emit([(ERR_KEY): text, transition: transition?.label], json, out) {
+            err.println(text)
+        }
+        return PlantFlowCli.EXIT_FAILURE
+    }
+
+    private static int reportStepLimit(int maxSteps, boolean json, PrintStream out, PrintStream err) {
+        String text = "${MSG_LIMIT} after ${maxSteps} firings (--${CliDefinition.OPT_MAX_STEPS})"
+        emit([(ERR_KEY): text, maxSteps: maxSteps], json, out) {
+            err.println(text)
+        }
+        return PlantFlowCli.EXIT_FAILURE
+    }
+
+    /**
+     * Emits one result: the payload as a pretty-printed JSON document on out in
+     * --json mode, otherwise runs the text fallback.
+     */
+    private static void emit(Map<String, Object> payload, boolean json, PrintStream out, Closure<?> textFallback) {
+        if (json) {
+            out.println(Marshaller.toJson(payload, true))
+        } else {
+            textFallback.call()
+        }
+    }
+
+    /** A handler exception during the run, naming the Transition that was being fired. */
+    @CompileStatic
+    static class HandlerFailure extends RuntimeException {
+        final Transition transition
+
+        HandlerFailure(Transition transition, Throwable cause) {
+            super(cause)
+            this.transition = transition
+        }
+    }
+}

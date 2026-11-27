@@ -17,13 +17,22 @@ class CliDefinition {
 
     static final String CMD_VALIDATE = 'validate'
     static final String CMD_INSPECT = 'inspect'
+    static final String CMD_RUN = 'run'
 
     static final String OPT_HELP = 'help'
     static final String OPT_VERSION = 'version'
     static final String OPT_JSON = 'json'
+    static final String OPT_CLASSPATH = 'classpath'
+    static final String OPT_TOKEN = 'token'
+    static final String OPT_CONTEXT = 'context'
+    static final String OPT_MAX_STEPS = 'max-steps'
+    static final String OPT_TRACE = 'trace'
 
     /** Options that apply to every subcommand. */
     static final List<String> GLOBAL_OPTIONS = [OPT_HELP, OPT_VERSION, OPT_JSON]
+
+    /** Options that only apply to {@code run} (spec #63). */
+    static final List<String> RUN_ONLY_OPTIONS = [OPT_CLASSPATH, OPT_TOKEN, OPT_CONTEXT, OPT_MAX_STEPS, OPT_TRACE]
 
     private static final String FILE_ARG = '<file.puml>'
     private static final String USAGE_LINE = 'plantflow [options] <command> [file.puml]'
@@ -34,6 +43,7 @@ class CliDefinition {
     CliDefinition() {
         register(CMD_VALIDATE, [])
         register(CMD_INSPECT, [])
+        register(CMD_RUN, RUN_ONLY_OPTIONS)
     }
 
     /**
@@ -60,6 +70,9 @@ class CliDefinition {
     CliBuilder newCli(PrintStream err) {
         CliBuilder cli = new CliBuilder(usage: USAGE_LINE, footer: footerText())
         cli.stopAtNonOption = false
+        // picocli's own @argfile expansion would mangle '--token @file' values;
+        // the CLI reads @files itself (run-only options).
+        cli.expandArgumentFiles = false
         cli.writer = new PrintWriter(err, true)
         return defineOptions(cli)
     }
@@ -75,11 +88,11 @@ class CliDefinition {
             h(longOpt: OPT_HELP, 'Print this usage message and exit')
             v(longOpt: OPT_VERSION, 'Print the PlantFlow version and exit')
             json(longOpt: OPT_JSON, 'Print output as one pretty-printed JSON document')
-            classpath(longOpt: 'classpath', args: 1, argName: 'path', 'Extra classpath entries for handler discovery (run only)')
-            token(longOpt: 'token', args: 1, argName: ARG_JSON_VALUE, 'Seed Token as inline JSON or @file (run only)')
-            context(longOpt: 'context', args: 1, argName: ARG_JSON_VALUE, 'Initial Execution Context as inline JSON or @file (run only)')
-            'max-steps'(longOpt: 'max-steps', args: 1, argName: 'N', 'Stop after N firings (run only)')
-            trace(longOpt: 'trace', 'Print every Firing (run only)')
+            classpath(longOpt: OPT_CLASSPATH, args: 1, argName: 'path', 'Extra classpath entries for handler discovery (run only)')
+            token(longOpt: OPT_TOKEN, args: 1, argName: ARG_JSON_VALUE, 'Seed Token as inline JSON or @file (run only)')
+            context(longOpt: OPT_CONTEXT, args: 1, argName: ARG_JSON_VALUE, 'Initial Execution Context as inline JSON or @file (run only)')
+            'max-steps'(longOpt: OPT_MAX_STEPS, args: 1, argName: 'N', 'Stop after N firings (run only)')
+            trace(longOpt: OPT_TRACE, 'Print every Firing (run only)')
             cli
         }
     }

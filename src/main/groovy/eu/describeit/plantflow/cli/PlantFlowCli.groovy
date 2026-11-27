@@ -61,7 +61,7 @@ class PlantFlowCli {
         if (subcommand == null) {
             return EXIT_USAGE
         }
-        return dispatch(subcommand, options.arguments()[1], given.contains(CliDefinition.OPT_JSON), out, err)
+        return dispatch(subcommand, options.arguments()[1], options, out, err)
     }
 
     /** Names of the options given on the command line, without leading dashes. */
@@ -106,14 +106,19 @@ class PlantFlowCli {
         return subcommand
     }
 
-    private static int dispatch(String subcommand, String fileArg, boolean json, PrintStream out, PrintStream err) {
-        if (subcommand == CliDefinition.CMD_VALIDATE) {
-            return new ValidateCommand().run(Paths.get(fileArg).toFile(), json, out, err)
+    private static int dispatch(String subcommand, String fileArg, OptionAccessor options, PrintStream out, PrintStream err) {
+        boolean json = givenOptions(options).contains(CliDefinition.OPT_JSON)
+        File file = Paths.get(fileArg).toFile()
+        switch (subcommand) {
+            case CliDefinition.CMD_VALIDATE:
+                return new ValidateCommand().run(file, json, out, err)
+            case CliDefinition.CMD_INSPECT:
+                return new InspectCommand().run(file, json, out, err)
+            case CliDefinition.CMD_RUN:
+                return RunCommand.run(file, options, json, out, err)
+            default:
+                return EXIT_USAGE
         }
-        if (subcommand == CliDefinition.CMD_INSPECT) {
-            return new InspectCommand().run(Paths.get(fileArg).toFile(), json, out, err)
-        }
-        return EXIT_USAGE
     }
 
     private static int usageError(CliBuilder cli, PrintStream err, String message) {
