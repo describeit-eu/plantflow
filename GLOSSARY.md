@@ -88,6 +88,10 @@ _Avoid_: Job, task callback, processor
 The central registry mapping diagram expression strings and labels to executable Guard predicates and Action handlers.
 _Avoid_: Script engine, dispatcher
 
+**Handler Provider**:
+A pluggable supplier that populates the Handler Registry with Guards and Action Handlers for one or more Activity Diagrams.
+_Avoid_: Plugin, handler module
+
 **Fork**:
 A control structure that creates parallel execution branches in an activity diagram, enabling concurrent workflow paths.
 _Avoid_: Parallel split, concurrent node, thread
