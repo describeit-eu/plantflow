@@ -33,12 +33,12 @@ class InspectCommand {
     private static final String ROLE_END = 'End'
     private static final String ROLE_PLACE = 'Place'
     private static final String ROLE_DECISION = 'Decision'
-    private static final String ROLE_LOOP = 'Loop'
+    private static final String ROLE_LOOP = 'Repeat Loop'
     private static final String ROLE_BRANCH = 'Branch'
     private static final String ROLE_MERGE = 'Merge'
     private static final String ROLE_ENDSWITCH_MERGE = 'Endswitch Merge'
     private static final String ROLE_FORK_BRANCH_END = 'Fork Branch End'
-    private static final String ROLE_FORK_BRANCH = 'Fork Branch'
+    private static final String ROLE_FORK_BRANCH = 'Parallel Branch'
     private static final String ROLE_JOIN = 'Join'
     private static final String ROLE_INTERMEDIATE = 'Intermediate'
 
@@ -109,12 +109,12 @@ class InspectCommand {
             for (Transition t : net.transitions) {
                 int inputWeight = matrix.getInputWeight(p.index, t.index)
                 if (inputWeight > 0) {
-                    Map<String, Object> arc = [from: "P${p.index}".toString(), to: "T${t.index}".toString(), weight: inputWeight]
+                    Map<String, Object> arc = [from: "P${p.index}".toString(), fromLabel: p.label, to: "T${t.index}".toString(), toLabel: t.label, weight: inputWeight]
                     arcs << arc
                 }
                 int outputWeight = matrix.getOutputWeight(p.index, t.index)
                 if (outputWeight > 0) {
-                    Map<String, Object> arc = [from: "T${t.index}".toString(), to: "P${p.index}".toString(), weight: outputWeight]
+                    Map<String, Object> arc = [from: "T${t.index}".toString(), fromLabel: t.label, to: "P${p.index}".toString(), toLabel: p.label, weight: outputWeight]
                     arcs << arc
                 }
             }

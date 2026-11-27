@@ -11,8 +11,14 @@ import groovy.util.logging.Slf4j
 @CompileStatic
 class DefaultPetriNetEngine implements PetriNetEngine {
 
-    private static final String CONSTANT_GUARD_TRUE = 'true'
-    private static final String CONSTANT_GUARD_FALSE = 'false'
+    /**
+     * Guard keys the engine short-circuits without a {@link HandlerRegistry}
+     * lookup (see {@link #isGuardSatisfied}). Public so that
+     * {@link eu.describeit.plantflow.RequiredLabels} can exclude exactly these
+     * constants instead of re-declaring them.
+     */
+    static final String CONSTANT_GUARD_TRUE = 'true'
+    static final String CONSTANT_GUARD_FALSE = 'false'
 
     @Override
     boolean isEnabled(PetriNetStructure net, Transition transition, Marking marking, HandlerRegistry handlerRegistry, ExecutionContext executionContext) {

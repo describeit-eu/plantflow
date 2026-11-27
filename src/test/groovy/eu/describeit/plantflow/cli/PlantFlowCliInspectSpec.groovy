@@ -22,6 +22,7 @@ class PlantFlowCliInspectSpec extends Specification {
     private static final String FORK_JOIN_PUML = '@startuml\nstart\nfork\n  :branch a;\nfork again\n  :branch b;\nend fork\n:after join;\nend\n@enduml'
     private static final String REPEAT_PUML = '@startuml\nstart\nrepeat\n  :iterate;\nrepeat while (more?) is (yes) not (no)\n:done;\nend\n@enduml'
     private static final String INFINITE_PUML = '@startuml\nstart\nrepeat\n  :spin;\nrepeat while (true) is (true)\n-[hidden]->\ndetach\nend\n@enduml'
+    private static final String REPEAT_FALSE_PUML = '@startuml\nstart\nrepeat\n  :iterate;\nrepeat while (false) is (yes) not (no)\n:done;\nend\n@enduml'
     private static final String SWITCH_PUML = '@startuml\nstart\nswitch (mode?)\ncase (fast)\n  :quick;\ncase (slow)\n  :thorough;\nendswitch\nend\n@enduml'
     private static final String INVALID_PUML = '@startuml\nstart\n:do something;\n@enduml'
 
@@ -83,7 +84,8 @@ class PlantFlowCliInspectSpec extends Specification {
         doc.transitions*.kind == ['Action', 'Action']
         doc.transitions*.actionKey == ['Hello world', 'groovy goodness']
         doc.arcs.size() == 4
-        doc.arcs.every { it.from && it.to && it.weight == 1 }
+        doc.arcs.every { it.from && it.to && it.fromLabel && it.toLabel && it.weight == 1 }
+        doc.arcs[0] == [from: 'P0', fromLabel: 'start', to: 'T0', toLabel: 'Hello world', weight: 1]
         doc.requiredGuards == []
         doc.requiredActions == ['Hello world', 'groovy goodness']
         doc.incidenceMatrix.inputMatrix == [[1, 0], [0, 1], [0, 0]]
@@ -134,7 +136,7 @@ class PlantFlowCliInspectSpec extends Specification {
         then:
         exitCode == 0
         def doc = parsedStdout()
-        doc.places*.role.containsAll(['Fork Branch', 'Fork Branch End', 'Join'])
+        doc.places*.role.containsAll(['Parallel Branch', 'Fork Branch End', 'Join'])
         doc.requiredGuards == []
         doc.requiredActions == ['after join', 'branch a', 'branch b']
     }
@@ -151,7 +153,32 @@ class PlantFlowCliInspectSpec extends Specification {
         def doc = parsedStdout()
         doc.requiredGuards == ['!(more?)', 'more?']
         doc.requiredActions == ['done', 'iterate']
-        doc.places*.role.contains('Loop')
+        doc.places*.role.contains('Repeat Loop')
+    }
+
+    def 'inspect does not report the constant-false guard of a repeat-while-false loop'() {
+        given:
+        File puml = writePuml('repeat-false.puml', REPEAT_FALSE_PUML)
+
+        when: 'text mode'
+        int exitText = runCli('inspect', puml.path)
+
+        then: 'the loop-back branch transition still shows its constant-false guard'
+        exitText == 0
+        stdout().contains('(Branch, guard: false)')
+        and: 'but only the negated guard is reported as required, not the constant "false"'
+        stdout().readLines().any { it.trim() == 'Guards: !(false)' }
+
+        when: 'json mode'
+        outBuffer.reset()
+        errBuffer.reset()
+        int exitJson = runCli('inspect', puml.path, '--json')
+
+        then:
+        exitJson == 0
+        def doc = parsedStdout()
+        doc.requiredGuards == ['!(false)']
+        doc.requiredActions == ['done', 'iterate']
     }
 
     def 'inspect does not report the constant-true guard of an infinite loop'() {
