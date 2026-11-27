@@ -2,12 +2,17 @@ package eu.describeit.plantflow.cli
 
 import eu.describeit.plantflow.DiagramValidator
 import eu.describeit.plantflow.Marshaller
+import groovy.cli.picocli.CliBuilder
+import groovy.cli.picocli.OptionAccessor
 import spock.lang.Specification
 import spock.lang.Subject
 import spock.lang.TempDir
 import spock.lang.Unroll
 
+import java.lang.management.ManagementFactory
+import java.lang.reflect.Method
 import java.nio.file.Path
+import java.util.concurrent.TimeUnit
 
 /**
  * Behavioural spec for the plantflow CLI. Drives the primary test seam
@@ -258,6 +263,134 @@ class PlantFlowCliSpec extends Specification {
         stdout().contains('1.0-SNAPSHOT')
     }
 
+    // --- several matched options at once ----------------------------------------------
+
+    def '--help together with another option still exits 0 and prints usage'() {
+        when:
+        int exitCode = runCli('--json', '--help')
+
+        then:
+        exitCode == 0
+        stdout().contains('Usage: plantflow')
+    }
+
+    // --- validate: unreadable / unreadable-at-read-time files --------------------------
+
+    def 'run exits 1 for a file that exists but cannot be read'() {
+        given:
+        File unreadable = stubFile(tempDir.resolve('secret.puml').toString(), true, false)
+
+        when:
+        int exitCode = new ValidateCommand().run(unreadable, false, outStream(), errStream())
+
+        then:
+        exitCode == 1
+        stderr().contains('Cannot read file')
+        stderr().contains('secret.puml')
+    }
+
+    def 'run exits 1 and reports the I/O error message when reading an existing file fails'() {
+        given: 'a File that claims to be readable but whose path does not exist'
+        File broken = stubFile(tempDir.resolve('gone.puml').toString(), true, true)
+
+        when:
+        int exitCode = new ValidateCommand().run(broken, false, outStream(), errStream())
+
+        then:
+        exitCode == 1
+        stderr().contains('Validation error:')
+        stderr().contains('No such file or directory')
+    }
+
+    def 'ioErrorMessage falls back to the exception class name when the I/O error has no message'() {
+        expect:
+        ValidateCommand.ioErrorMessage(new IOException('boom')) == 'boom'
+        ValidateCommand.ioErrorMessage(new IOException()) == 'IOException'
+    }
+
+    // --- CliDefinition registry ---------------------------------------------------------
+
+    def 'applicableOptions falls back to the global options for an unregistered subcommand'() {
+        expect:
+        new CliDefinition().applicableOptions('no-such-command') == (CliDefinition.GLOBAL_OPTIONS as Set)
+    }
+
+    def 'register makes a subcommand known together with its own and the global options'() {
+        given:
+        CliDefinition definition = new CliDefinition()
+
+        when:
+        definition.register('run', ['trace'])
+
+        then:
+        definition.isSubcommand('run')
+        definition.subcommands().containsAll(['validate', 'run'])
+        definition.applicableOptions('run') == (CliDefinition.GLOBAL_OPTIONS + 'trace') as Set
+    }
+
+    // --- validation paths unreachable through execute() (private seams via reflection) ---
+
+    def 'requireValidInvocation rejects an unknown subcommand with a usage error'() {
+        given:
+        CliDefinition definition = new CliDefinition()
+        CliBuilder cli = definition.newCli(errStream())
+        OptionAccessor options = cli.parse(['frobnicate'] as String[])
+
+        when:
+        String result = invokeCli('requireValidInvocation', definition, options, [], cli, errStream())
+
+        then:
+        result == null
+        stderr().contains("Unknown subcommand: 'frobnicate'")
+        stderr().contains('Usage:')
+    }
+
+    def 'dispatch returns the usage exit code for an unknown subcommand'() {
+        when:
+        int exitCode = invokeCli('dispatch', 'frobnicate', 'flow.puml', false, outStream(), errStream())
+
+        then:
+        exitCode == PlantFlowCli.EXIT_USAGE
+    }
+
+    def 'givenOptions returns the dash-less long names of all matched options'() {
+        given:
+        CliDefinition definition = new CliDefinition()
+        CliBuilder cli = definition.newCli(errStream())
+        OptionAccessor options = cli.parse(['--json', '--version'] as String[])
+
+        when:
+        List<String> names = invokeCli('givenOptions', options)
+
+        then:
+        names == ['json', 'version']
+    }
+
+    // --- main() in a forked JVM (System.exit cannot run in-process) ---------------------
+
+    def 'main exits 0 for --version and prints the fallback version when the version resource is absent'() {
+        given: 'a classpath without the processed resources, so plantflow-version.properties is missing'
+        String javaBin = System.getProperty('java.home') + '/bin/java'
+        String agentArg = ManagementFactory.runtimeMXBean.inputArguments.find { String arg -> arg.startsWith('-javaagent:') }
+        assert agentArg != null: 'test JVM must run with the JaCoCo agent so the forked run is recorded'
+        String classpath = System.getProperty('java.class.path').split(File.pathSeparator)
+                .findAll { String entry -> !entry.replace('\\', '/').contains('/resources/main') }
+                .join(File.pathSeparator)
+
+        when: 'the CLI main class runs in a forked JVM reusing the JaCoCo agent (appends to test.exec)'
+        Process process = new ProcessBuilder(javaBin, agentArg, '-cp', classpath,
+                'eu.describeit.plantflow.cli.PlantFlowCli', '--version')
+                .redirectErrorStream(true)
+                .start()
+        String output = process.inputStream.getText('UTF-8')
+        boolean finished = process.waitFor(60, TimeUnit.SECONDS)
+
+        then:
+        finished
+        process.exitValue() == 0
+        output.contains('plantflow unknown')
+    }
+
     // --- helpers ---------------------------------------------------------------------
 
     private int runCli(String... args) {
@@ -276,5 +409,36 @@ class PlantFlowCliSpec extends Specification {
         File file = tempDir.resolve(name).toFile()
         file.text = content
         return file
+    }
+
+    private PrintStream outStream() {
+        new PrintStream(outBuffer)
+    }
+
+    private PrintStream errStream() {
+        new PrintStream(errBuffer)
+    }
+
+    /** A File with stubbed isFile()/canRead(), e.g. to simulate an unreadable file. */
+    private static File stubFile(String path, boolean isFile, boolean canRead) {
+        return new File(path) {
+            @Override
+            boolean isFile() {
+                return isFile
+            }
+
+            @Override
+            boolean canRead() {
+                return canRead
+            }
+        }
+    }
+
+    /** Invokes a private static method of {@link PlantFlowCli} via reflection. */
+    private static Object invokeCli(String name, Object... args) {
+        Method method = PlantFlowCli.getDeclaredMethods().find { Method m -> m.name == name && m.parameterCount == args.length }
+        assert method != null: "no private static method '${name}' with ${args.length} parameters on PlantFlowCli"
+        method.accessible = true
+        return method.invoke(null, args as Object[])
     }
 }

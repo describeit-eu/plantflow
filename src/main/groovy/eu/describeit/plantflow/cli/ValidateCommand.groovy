@@ -36,8 +36,17 @@ class ValidateCommand {
         } catch (IllegalArgumentException e) {
             return [e.message]
         } catch (IOException e) {
-            return [e.message ?: e.class.simpleName]
+            return [ioErrorMessage(e)]
         }
+    }
+
+    /**
+     * The message of an I/O error, falling back to the exception class name
+     * when the error carries no message. Package-private so specs can cover
+     * the fallback directly (JDK file APIs never throw a messageless IOException).
+     */
+    static String ioErrorMessage(IOException e) {
+        return e.message ?: e.class.simpleName
     }
 
     private static void printValid(File file, boolean json, PrintStream out) {
