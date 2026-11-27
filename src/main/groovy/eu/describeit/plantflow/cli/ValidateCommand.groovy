@@ -16,6 +16,15 @@ class ValidateCommand {
     private static final String MSG_VALID = 'Diagram is valid'
     private static final String MSG_INVALID = 'Validation error'
 
+    /**
+     * The message of an I/O error, falling back to the exception class name
+     * when the error carries no message. Package-private so specs can cover
+     * the fallback directly (JDK file APIs never throw a messageless IOException).
+     */
+    static String ioErrorMessage(IOException e) {
+        return e.message ?: e.class.simpleName
+    }
+
     int run(File file, boolean json, PrintStream out, PrintStream err) {
         if (!file.isFile() || !file.canRead()) {
             return reportUnreadableFile(file, json, out, err)
@@ -38,15 +47,6 @@ class ValidateCommand {
         } catch (IOException e) {
             return [ioErrorMessage(e)]
         }
-    }
-
-    /**
-     * The message of an I/O error, falling back to the exception class name
-     * when the error carries no message. Package-private so specs can cover
-     * the fallback directly (JDK file APIs never throw a messageless IOException).
-     */
-    static String ioErrorMessage(IOException e) {
-        return e.message ?: e.class.simpleName
     }
 
     private static void printValid(File file, boolean json, PrintStream out) {

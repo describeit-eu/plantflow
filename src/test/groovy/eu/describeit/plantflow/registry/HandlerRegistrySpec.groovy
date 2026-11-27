@@ -200,4 +200,58 @@ class HandlerRegistrySpec extends Specification {
         registry.getAction('action2') != null
         registry.getGuard('guard1') != null
     }
+
+    def 'hasAction and hasGuard report registration without throwing'() {
+        given:
+        def registry = new HandlerRegistry()
+        registry.registerAction('known action') { ctx, tok -> tok }
+        registry.registerGuard('known guard') { ctx, tok -> true }
+
+        expect:
+        registry.hasAction('known action')
+        registry.hasGuard('known guard')
+        !registry.hasAction('unknown action')
+        !registry.hasGuard('unknown guard')
+        !registry.hasAction(null)
+        !registry.hasGuard(null)
+    }
+
+    def 'getAction and getGuard still throw for unregistered labels when has* is false'() {
+        given:
+        def registry = new HandlerRegistry()
+
+        expect:
+        !registry.hasAction('missing action')
+        !registry.hasGuard('missing guard')
+
+        when:
+        registry.getAction('missing action')
+
+        then:
+        thrown(UnregisteredHandlerException)
+
+        when:
+        registry.getGuard('missing guard')
+
+        then:
+        thrown(UnregisteredHandlerException)
+    }
+
+    def 're-registering the same label overwrites silently'() {
+        given:
+        def registry = new HandlerRegistry()
+        def context = new ExecutionContext([count: 0])
+        def token = Token.of([:])
+        registry.registerAction('act') { ctx, tok -> ctx['count'] = 1; return tok }
+        registry.registerGuard('grd') { ctx, tok -> false }
+
+        when: 'the same labels are registered again'
+        registry.registerAction('act') { ctx, tok -> ctx['count'] = 2; return tok }
+        registry.registerGuard('grd') { ctx, tok -> true }
+
+        then: 'no exception and the latest handler wins'
+        registry.getAction('act').execute(context, token)
+        context['count'] == 2
+        registry.getGuard('grd').evaluate(context, token)
+    }
 }

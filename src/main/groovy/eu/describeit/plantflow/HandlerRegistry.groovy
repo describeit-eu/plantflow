@@ -66,4 +66,12 @@ class HandlerRegistry {
         }
         return predicate
     }
+
+    boolean hasAction(String label) {
+        return label != null && actions.containsKey(label)
+    }
+
+    boolean hasGuard(String label) {
+        return label != null && guards.containsKey(label)
+    }
 }
