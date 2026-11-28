@@ -8,15 +8,17 @@ import eu.describeit.plantflow.engine.Token
 import groovy.cli.picocli.OptionAccessor
 import groovy.transform.CompileStatic
 
+import java.nio.file.Files
 import java.nio.file.Paths
+import java.util.regex.Pattern
 
 /**
  * Interprets the run-only options of {@code run}: {@code --token} and
  * {@code --context} (inline JSON or {@code @file}, parsed through the
- * {@link Marshaller}), {@code --max-steps} and {@code --trace}. Malformed
- * input raises a {@link UsageError} (exit 2). {@code --classpath} is accepted
- * by the CLI's applicability registry but inert here (its behaviour belongs to
- * a later ticket of spec #63).
+ * {@link Marshaller}), {@code --max-steps}, {@code --trace} and
+ * {@code --classpath} (split on the platform path separator; every entry must
+ * exist, otherwise a {@link UsageError} is raised — exit 2). Malformed input
+ * raises a {@link UsageError} (exit 2) as well.
  */
 @CompileStatic
 final class RunOptionsParser {
@@ -33,7 +35,24 @@ final class RunOptionsParser {
         params.context = parseContext(optionValue(options, CliDefinition.OPT_CONTEXT))
         params.maxSteps = parseMaxSteps(optionValue(options, CliDefinition.OPT_MAX_STEPS))
         params.trace = options.parseResult.hasMatchedOption(CliDefinition.OPT_TRACE)
+        params.classpathEntries = parseClasspath(optionValue(options, CliDefinition.OPT_CLASSPATH))
         return params
+    }
+
+    /**
+     * Splits {@code --classpath} on the platform path separator. Every entry
+     * must exist, otherwise a {@link UsageError} names the offending entry.
+     */
+    private static List<String> parseClasspath(String raw) {
+        if (raw == null) {
+            return []
+        }
+        List<String> entries = raw.split(Pattern.quote(File.pathSeparator)).toList()
+        String missing = entries.find { String entry -> !Files.exists(Paths.get(entry)) }
+        if (missing != null) {
+            throw new UsageError("--${CliDefinition.OPT_CLASSPATH} entry does not exist: '${missing}'")
+        }
+        return entries
     }
 
     private static String optionValue(OptionAccessor options, String name) {
@@ -127,5 +146,7 @@ final class RunOptionsParser {
         ExecutionContext context = new ExecutionContext()
         long maxSteps = RunCommand.DEFAULT_MAX_STEPS
         boolean trace = false
+        /** Validated {@code --classpath} entries; empty when the option was not given. */
+        List<String> classpathEntries = []
     }
 }

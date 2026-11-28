@@ -8,6 +8,7 @@
 ```bash
 plantflow validate flow.puml        # validate an Activity Diagram
 plantflow validate flow.puml --json # machine-readable JSON output
+plantflow run flow.puml --classpath providers.jar:libs # discover Handler Providers off the launcher classpath
 plantflow --help                    # usage: subcommands and options
 plantflow --version                 # PlantFlow version
 ```

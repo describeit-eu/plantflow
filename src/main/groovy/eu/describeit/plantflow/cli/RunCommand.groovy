@@ -17,6 +17,8 @@ import eu.describeit.plantflow.engine.Transition
 import groovy.cli.picocli.OptionAccessor
 import groovy.transform.CompileStatic
 
+import java.nio.file.Paths
+
 /**
  * The {@code run <file.puml>} subcommand: executes an Activity Diagram from the
  * Start Place to the End Place with every discovered Handler Provider
@@ -67,7 +69,7 @@ class RunCommand {
         } catch (IOException e) {
             return cli.reportInvalid(ValidateCommand.ioErrorMessage(e))
         }
-        params.registry = HandlerProviders.registerAll(new HandlerRegistry())
+        params.registry = registerProviders(params)
         RequiredLabels required = RequiredLabels.collect(net)
         List<String> missingGuards = required.guards.findAll { String label -> !params.registry.hasGuard(label) }
         List<String> missingActions = required.actions.findAll { String label -> !params.registry.hasAction(label) }
@@ -75,6 +77,32 @@ class RunCommand {
             return reportMissingLabels(missingGuards, missingActions, cli)
         }
         return executeAndReport(net, params, cli)
+    }
+
+    // --- provider discovery (ticket #71: --classpath) --------------------------------------
+
+    /**
+     * Registers every discovered Handler Provider into a fresh registry. With
+     * {@code --classpath} entries, discovery runs against a child
+     * {@link URLClassLoader} whose parent is the CLI's class loader, so the
+     * entries' {@code META-INF/services} files are found in addition to the
+     * default class path; without the option the default class loader is used
+     * (unchanged behaviour). The child loader is deliberately not closed: the
+     * registered handlers may still load classes from it during the run.
+     */
+    private static HandlerRegistry registerProviders(Params params) {
+        ClassLoader providerLoader = classpathClassLoader(params.classpathEntries)
+        HandlerRegistry registry = new HandlerRegistry()
+        return providerLoader != null ? HandlerProviders.registerAll(registry, providerLoader) : HandlerProviders.registerAll(registry)
+    }
+
+    /** A child {@link URLClassLoader} over the {@code --classpath} entries, or null when none were given. */
+    private static ClassLoader classpathClassLoader(List<String> entries) {
+        if (entries.isEmpty()) {
+            return null
+        }
+        URL[] urls = entries.collect { String entry -> Paths.get(entry).toUri().toURL() }
+        return new URLClassLoader(urls, RunCommand.classLoader)
     }
 
     // --- execution ---------------------------------------------------------------------
