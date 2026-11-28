@@ -138,6 +138,42 @@ class PlantFlowCliRunTraceSpec extends CliSpecSupport {
         doc.firings.last().produced[0].id == doc.endTokens[0].id
     }
 
+    // --- empty consumed/produced (detach) -------------------------------------------------
+
+    private static final String DETACH_PUML = '@startuml\nstart\nrepeat\n  :iterate;\nrepeat while (more?) is (yes)\n-[hidden]->\ndetach\nend\n@enduml'
+
+    def 'run --trace on a detach loop prints (none) for the produced Tokens of the detach Firing'() {
+        when: 'more? is false, so the unguarded detach Transition fires instead of the loop-back'
+        int exitCode = runPuml('run', 'detach.puml', DETACH_PUML, '--trace')
+
+        then:
+        exitCode == 0
+        stderr().isEmpty()
+        def lines = stdout().readLines()
+        lines[0] == 'Firings:'
+        and: 'the detach Firing consumed the loop Token but produced none'
+        lines.count { String line -> line ==~ /  \[\d+] .+/ } == 4
+        lines.findAll { String line -> line ==~ /  \[\d+] .+/ }.last() == '  [4] T_repeat_1_detach'
+        lines.count { String line -> line == '      produced: (none)' } == 1
+        and: 'the run ends with no End Place Token'
+        lines.contains('End Place Token(s):')
+        lines.contains('  (none)')
+    }
+
+    def 'run --json --trace on a detach loop records the detach Firing with an empty produced list'() {
+        when:
+        int exitCode = runPuml('run', 'detach.puml', DETACH_PUML, '--json', '--trace')
+
+        then:
+        exitCode == 0
+        def doc = parsedStdout()
+        def detach = doc.firings.last()
+        detach.transition == 'T_repeat_1_detach'
+        detach.consumed.size() == 1
+        detach.produced == []
+        doc.endTokens == []
+    }
+
     // --- option applicability ------------------------------------------------------------
 
     @Unroll
