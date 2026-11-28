@@ -31,25 +31,29 @@ class FiringTrace {
     static Map<String, Object> record(Transition transition, Marking before, Marking after, List<Place> places) {
         List<Map<String, Object>> consumed = []
         List<Map<String, Object>> produced = []
-        for (Place place : places) {
+        Iterator<Place> placeIterator = places.iterator()
+        while (placeIterator.hasNext()) {
+            Place place = placeIterator.next()
             List<Token> beforeTokens = before.getTokens(place)
             List<Token> afterTokens = after.getTokens(place)
-            removedTokens(beforeTokens, afterTokens).each { Token token -> consumed.add(tokenDoc(token)) }
-            removedTokens(afterTokens, beforeTokens).each { Token token -> produced.add(tokenDoc(token)) }
+            addTokenDocs(removedTokens(beforeTokens, afterTokens), consumed)
+            addTokenDocs(removedTokens(afterTokens, beforeTokens), produced)
         }
         return [transition: transition.label, consumed: consumed, produced: produced]
     }
 
     /** The JSON/text document of one Token, the same shape as the End Place Tokens. */
     static Map<String, Object> tokenDoc(Token token) {
-        return [id: token.id, timestamp: token.timestamp?.toString(), payload: token.payload]
+        return [id: token.id, timestamp: token.timestamp.toString(), payload: token.payload]
     }
 
     /** Prints the recorded Firings in execution order, one block per Firing. */
     static void printText(List<Map<String, Object>> firings, PrintStream out) {
         out.println('Firings:')
         int number = 1
-        for (Map<String, Object> firing : firings) {
+        Iterator<Map<String, Object>> firingIterator = firings.iterator()
+        while (firingIterator.hasNext()) {
+            Map<String, Object> firing = firingIterator.next()
             out.println("  [${number++}] ${firing.transition}")
             printTokenLines('consumed', firing.consumed as List<Map<String, Object>>, out)
             printTokenLines('produced', firing.produced as List<Map<String, Object>>, out)
@@ -62,10 +66,19 @@ class FiringTrace {
             return
         }
         out.println("      ${role}:")
-        for (Map<String, Object> token : tokens) {
+        Iterator<Map<String, Object>> tokenIterator = tokens.iterator()
+        while (tokenIterator.hasNext()) {
+            Map<String, Object> token = tokenIterator.next()
             out.println("        - id: ${token.id}")
             out.println("          timestamp: ${token.timestamp}")
             out.println("          payload: ${token.payload}")
+        }
+    }
+
+    private static void addTokenDocs(List<Token> tokens, List<Map<String, Object>> docs) {
+        Iterator<Token> tokenIterator = tokens.iterator()
+        while (tokenIterator.hasNext()) {
+            docs.add(tokenDoc(tokenIterator.next()))
         }
     }
 
@@ -73,7 +86,9 @@ class FiringTrace {
     private static List<Token> removedTokens(List<Token> before, List<Token> after) {
         List<Token> remaining = new ArrayList<Token>(after)
         List<Token> removed = []
-        for (Token token : before) {
+        Iterator<Token> beforeIterator = before.iterator()
+        while (beforeIterator.hasNext()) {
+            Token token = beforeIterator.next()
             int index = identityIndexOf(remaining, token)
             if (index >= 0) {
                 remaining.remove(index)
@@ -85,10 +100,12 @@ class FiringTrace {
     }
 
     private static int identityIndexOf(List<Token> tokens, Token target) {
-        for (int i = 0; i < tokens.size(); i++) {
+        int i = 0
+        while (i < tokens.size()) {
             if (tokens.get(i).is(target)) {
                 return i
             }
+            i++
         }
         return -1
     }
