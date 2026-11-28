@@ -24,6 +24,8 @@ class PlantFlowCliRunSpec extends CliSpecSupport {
     private static final String ONLY_MISSING_GUARD_PUML = '@startuml\nstart\nif (unknown guard?) then (yes)\n  :approve;\nelse (no)\n  :reject;\nendif\nend\n@enduml'
     private static final String STUCK_PUML = '@startuml\nstart\nif (stuck?) then (yes)\n  :approve;\nelse (no)\n  :reject;\nendif\nend\n@enduml'
     private static final String SILENT_BOOM_PUML = '@startuml\nstart\n:silent boom;\nend\n@enduml'
+    private static final String SEED_PUML = '@startuml\nstart\nif (has seed?) then (yes)\n  :record seed;\nelse (no)\n  :reject;\nendif\nend\n@enduml'
+    private static final String MODE_PUML = '@startuml\nstart\nif (mode fast?) then (yes)\n  :echo mode;\nelse (no)\n  :other mode;\nendif\nend\n@enduml'
 
     // --- successful runs: text mode ----------------------------------------------------
 
@@ -232,6 +234,104 @@ class PlantFlowCliRunSpec extends CliSpecSupport {
         parsedStdout().endTokens[0].payload == [seed: 'inline']
     }
 
+    // --- --token / --context input (ticket #68) -------------------------------------------
+
+    @Unroll
+    def 'run --token inline payload reaches guards and actions and appears in the End Token (json: #json)'() {
+        when: 'the guard reads the seed payload and the action records it into the context'
+        int exitCode = runPuml('run', 'seed.puml', SEED_PUML, *jsonArgs(json), '--token', '{"seed":"inline"}')
+
+        then:
+        exitCode == 0
+        assertDual(json,
+            { def doc = parsedStdout()
+              assert doc.endTokens[0].payload == [seed: 'inline']
+              assert doc.context.seenSeed == 'inline' },
+            { assert stdout().contains('payload: [seed:inline]')
+              assert stdout().contains('  seenSeed: inline') })
+
+        where:
+        json << [false, true]
+    }
+
+    @Unroll
+    def 'run --token @file seeds the Token payload from the file (json: #json)'() {
+        given:
+        File payloadFile = tempDir.resolve('payload.json').toFile()
+        payloadFile.text = '{"seed":"fromFile"}'
+
+        when:
+        int exitCode = runPuml('run', 'seed.puml', SEED_PUML, *jsonArgs(json), '--token', "@${payloadFile.path}")
+
+        then: 'the payload reaches the guard/action and the End Token'
+        exitCode == 0
+        assertDual(json,
+            { def doc = parsedStdout()
+              assert doc.endTokens[0].payload == [seed: 'fromFile']
+              assert doc.context.seenSeed == 'fromFile' },
+            { assert stdout().contains('payload: [seed:fromFile]')
+              assert stdout().contains('  seenSeed: fromFile') })
+
+        where:
+        json << [false, true]
+    }
+
+    def 'run without --token uses the default seed Token and the guard sees its empty payload'() {
+        when:
+        int exitCode = runPuml('run', 'seed.puml', SEED_PUML, '--json')
+
+        then: 'the !(has seed?) branch fires, proving the guard observed the empty default payload'
+        exitCode == 0
+        def doc = parsedStdout()
+        doc.endTokens[0].payload == [:]
+        doc.context.decision == 'rejected'
+        !doc.context.containsKey('seenSeed')
+    }
+
+    @Unroll
+    def 'run --context inline variable is visible to guards and actions and appears in the final context (json: #json)'() {
+        when: 'the guard branches on the context variable and the action echoes it back'
+        int exitCode = runPuml('run', 'mode.puml', MODE_PUML, *jsonArgs(json), '--context', '{"mode":"fast"}')
+
+        then:
+        exitCode == 0
+        assertDual(json,
+            { def doc = parsedStdout()
+              assert doc.context.mode == 'fast'
+              assert doc.context.echoed == 'fast' },
+            { assert stdout().contains('  mode: fast')
+              assert stdout().contains('  echoed: fast') })
+
+        where:
+        json << [false, true]
+    }
+
+    def 'run --context @file sets the initial Execution Context variables from the file'() {
+        given:
+        File contextFile = tempDir.resolve('context.json').toFile()
+        contextFile.text = '{"mode":"fast"}'
+
+        when:
+        int exitCode = runPuml('run', 'mode.puml', MODE_PUML, '--json', '--context', "@${contextFile.path}")
+
+        then: 'the guard saw the variable (fast branch) and it appears in the final context output'
+        exitCode == 0
+        def doc = parsedStdout()
+        doc.context.mode == 'fast'
+        doc.context.echoed == 'fast'
+    }
+
+    def 'run without --context uses an empty Execution Context and guards see no variables'() {
+        when:
+        int exitCode = runPuml('run', 'mode.puml', MODE_PUML, '--json')
+
+        then: 'the !(mode fast?) branch fires, proving the guard observed the empty default context'
+        exitCode == 0
+        def doc = parsedStdout()
+        doc.context.echoed == 'other'
+        !doc.context.containsKey('mode')
+    }
+
     @Unroll
     def 'run with malformed option input exits 2 (args: #args)'() {
         given:
@@ -251,6 +351,7 @@ class PlantFlowCliRunSpec extends CliSpecSupport {
             ['--token', '[1,2]'],
             ['--context', '"text"'],
             ['--token', '@no-such-file.json'],
+            ['--context', '@no-such-file.json'],
             ['--max-steps', 'abc'],
             ['--max-steps', '0'],
             ['--max-steps', '-3'],
@@ -398,7 +499,26 @@ class PlantFlowCliRunSpec extends CliSpecSupport {
         assert stderr().contains('Unexpected character')
     }
 
-    def 'run-only options given to validate or inspect exit 2'() {
+    @Unroll
+    def 'run-only options given to validate or inspect exit 2 (#subcommand #option)'() {
+        given:
+        File puml = writePuml('sequential.puml', SEQUENTIAL_PUML)
+
+        when:
+        int exitCode = runCli(subcommand, puml.path, option, '{"a":1}')
+
+        then:
+        assertUsageError(exitCode, "Option '${option}' is not applicable to subcommand '${subcommand}'")
+
+        where:
+        subcommand | option
+        'validate' | '--token'
+        'validate' | '--context'
+        'inspect'  | '--token'
+        'inspect'  | '--context'
+    }
+
+    def 'run-only option --trace given to validate exits 2'() {
         given:
         File puml = writePuml('sequential.puml', SEQUENTIAL_PUML)
 

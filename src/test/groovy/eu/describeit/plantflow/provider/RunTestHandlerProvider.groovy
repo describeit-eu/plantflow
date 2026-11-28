@@ -10,7 +10,10 @@ import eu.describeit.plantflow.engine.Token
  * {@code src/test/resources/META-INF/services/eu.describeit.plantflow.HandlerProvider}.
  * Supplies every guard and action label the run-spec diagrams need, including a
  * throwing action ({@code boom}) and a throwing guard ({@code explode?}) for
- * the handler-failure scenarios.
+ * the handler-failure scenarios. The {@code has seed?}/{@code mode fast?}
+ * guards and the {@code record seed}/{@code echo mode} actions observe the
+ * seed Token payload and the Execution Context variables, so the specs can
+ * prove that {@code --token}/{@code --context} input actually reaches handlers.
  */
 class RunTestHandlerProvider implements HandlerProvider {
 
@@ -28,6 +31,12 @@ class RunTestHandlerProvider implements HandlerProvider {
         // the decision Place and the run ends with no End Place Token
         registry.registerGuard('stuck?') { ExecutionContext ctx, Token tok -> false }
         registry.registerGuard('!(stuck?)') { ExecutionContext ctx, Token tok -> false }
+        // guards that observe the seed Token payload supplied via --token
+        registry.registerGuard('has seed?') { ExecutionContext ctx, Token tok -> tok.payload['seed'] != null }
+        registry.registerGuard('!(has seed?)') { ExecutionContext ctx, Token tok -> tok.payload['seed'] == null }
+        // guards that observe an Execution Context variable supplied via --context
+        registry.registerGuard('mode fast?') { ExecutionContext ctx, Token tok -> ctx.get('mode') == 'fast' }
+        registry.registerGuard('!(mode fast?)') { ExecutionContext ctx, Token tok -> ctx.get('mode') != 'fast' }
 
         registry.registerAction('Hello world') { ExecutionContext ctx, Token tok -> ctx.set('greeting', 'Hello world'); return tok }
         registry.registerAction('groovy goodness') { ExecutionContext ctx, Token tok -> return tok }
@@ -43,6 +52,10 @@ class RunTestHandlerProvider implements HandlerProvider {
         registry.registerAction('spin') { ExecutionContext ctx, Token tok -> return tok }
         registry.registerAction('boom') { ExecutionContext ctx, Token tok -> throw new RuntimeException('kaput') }
         registry.registerAction('silent boom') { ExecutionContext ctx, Token tok -> throw new RuntimeException() }
+        // actions that observe the seed Token payload / context variable and record them
+        registry.registerAction('record seed') { ExecutionContext ctx, Token tok -> ctx.set('seenSeed', tok.payload['seed']); return tok }
+        registry.registerAction('echo mode') { ExecutionContext ctx, Token tok -> ctx.set('echoed', ctx.get('mode')); return tok }
+        registry.registerAction('other mode') { ExecutionContext ctx, Token tok -> ctx.set('echoed', 'other'); return tok }
     }
 
     private static int loops(ExecutionContext ctx) {
