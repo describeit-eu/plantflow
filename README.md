@@ -79,8 +79,9 @@ plantflow inspect flow.puml --json
 #   }, ... ],
 #   "transitions" : [ ... ],
 #   "arcs" : [ ... ],
-#   "incidenceMatrix" : [ ... ],
-#   "requiredLabels" : { ... }
+#   "requiredGuards" : [ "!(actions['process all'])", "actions['process all']" ],
+#   "requiredActions" : [ "process all", "process none" ],
+#   "incidenceMatrix" : { ... }
 # }
 ```
 
@@ -123,7 +124,7 @@ plantflow run flow.puml --token '{"all": false}' --json
 
 | Option | Description |
 | ------ | ----------- |
-| `--classpath <path[:path...]>` | Extra jars/directories added to the class loader before Handler Provider discovery, so providers off the launcher's classpath are still found. |
+| `--classpath <path[:path...]>` | Extra jars/directories added to the class loader before Handler Provider discovery, so providers off the launcher's classpath are still found. Multiple entries are separated by the platform path separator: `:` on Unix, `;` on Windows. |
 | `--token <json>` | Seed Token payload as inline JSON or `@payload.json` to read it from a file. Default: an empty-payload seed Token. |
 | `--context <json>` | Initial Execution Context variables as inline JSON or `@context.json`. Default: an empty Execution Context. |
 | `--max-steps <N>` | Stop after `N` Firings (default 10 000), print the current Marking and exit `1`, so an Infinite Loop cannot hang the terminal. |
