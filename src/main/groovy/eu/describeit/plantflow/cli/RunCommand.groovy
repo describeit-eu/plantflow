@@ -81,7 +81,7 @@ class RunCommand {
         PlantFlow flow = new PlantFlow(net, params.registry, params.context)
         flow.seedToken(params.seedToken)
         try {
-            int steps = runLoop(flow, net, params.maxSteps)
+            long steps = runLoop(flow, net, params.maxSteps)
             if (steps >= params.maxSteps && selectTransition(flow, net) != null) {
                 return reportStepLimit(params.maxSteps, flow, net, cli)
             }
@@ -105,8 +105,8 @@ class RunCommand {
      * effects, or the two evaluations could disagree.
      */
     @SuppressWarnings(['CatchException', 'IllegalCatch'])
-    private static int runLoop(PlantFlow flow, PetriNetStructure net, int maxSteps) {
-        int steps = 0
+    private static long runLoop(PlantFlow flow, PetriNetStructure net, long maxSteps) {
+        long steps = 0
         while (steps < maxSteps) {
             Transition firing = selectTransition(flow, net)
             if (firing == null) {
@@ -216,7 +216,7 @@ class RunCommand {
      * serialized like in the marshaller specs ({@code tokens}, …); in text mode
      * the Marking is printed place by place on err.
      */
-    private static int reportStepLimit(int maxSteps, PlantFlow flow, PetriNetStructure net, CliOutput cli) {
+    private static int reportStepLimit(long maxSteps, PlantFlow flow, PetriNetStructure net, CliOutput cli) {
         String text = "${MSG_LIMIT} after ${maxSteps} firings (--${CliDefinition.OPT_MAX_STEPS})"
         Marking marking = flow.petriNet.marking
         cli.emit([(ERR_KEY): text, maxSteps: maxSteps, marking: marking]) {

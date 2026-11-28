@@ -22,7 +22,7 @@ import java.nio.file.Paths
 final class RunOptionsParser {
 
     private static final String AT_PREFIX = '@'
-    private static final String DIGITS_1_TO_9 = /\d{1,9}/
+    private static final String DIGITS_ONLY = /\d+/
 
     private RunOptionsParser() {
     }
@@ -65,13 +65,20 @@ final class RunOptionsParser {
         return new ExecutionContext(asStringMap(parsed))
     }
 
-    private static int parseMaxSteps(String raw) {
+    private static long parseMaxSteps(String raw) {
         if (raw == null) {
             return RunCommand.DEFAULT_MAX_STEPS
         }
         String trimmed = raw.trim()
-        if (trimmed ==~ DIGITS_1_TO_9 && trimmed.toInteger() > 0) {
-            return trimmed.toInteger()
+        if (trimmed ==~ DIGITS_ONLY) {
+            try {
+                long value = Long.parseLong(trimmed)
+                if (value > 0) {
+                    return value
+                }
+            } catch (NumberFormatException ignored) {
+                // digits beyond the long range: fall through to the usage error
+            }
         }
         throw new UsageError("--${CliDefinition.OPT_MAX_STEPS} must be a positive integer, got '${raw}'")
     }
@@ -117,6 +124,6 @@ final class RunOptionsParser {
         HandlerRegistry registry = new HandlerRegistry()
         Token seedToken = Token.of()
         ExecutionContext context = new ExecutionContext()
-        int maxSteps = RunCommand.DEFAULT_MAX_STEPS
+        long maxSteps = RunCommand.DEFAULT_MAX_STEPS
     }
 }

@@ -324,6 +324,7 @@ class PlantFlowCliRunSpec extends CliSpecSupport {
             ['--max-steps', 'abc'],
             ['--max-steps', '0'],
             ['--max-steps', '-3'],
+            ['--max-steps', '99999999999999999999'],
         ]
     }
 
@@ -463,6 +464,25 @@ class PlantFlowCliRunSpec extends CliSpecSupport {
     }
 
     @Unroll
+    def 'run accepts a large --max-steps within long range and exits 0 (value: #value, json: #json)'() {
+        when: 'the sequential diagram needs 2 firings, far below the huge limit'
+        int exitCode = runPuml('run', 'sequential.puml', SEQUENTIAL_PUML, *jsonArgs(json), '--max-steps', value)
+
+        then:
+        exitCode == 0
+        assertDual(json,
+            { assert parsedStdout().endTokens.size() == 1 },
+            { assert stdout().contains('End Place Token(s):') })
+
+        where:
+        value             | json
+        '1000000000'      | false
+        '1000000000'      | true
+        '9223372036854775807' | false
+        '9223372036854775807' | true
+    }
+
+    @Unroll
     def 'run with an invalid --max-steps value exits 2 with a JSON error document in --json mode (value: #value)'() {
         given:
         File puml = writePuml('sequential.puml', SEQUENTIAL_PUML)
@@ -478,7 +498,7 @@ class PlantFlowCliRunSpec extends CliSpecSupport {
         assert doc.error.contains(value)
 
         where:
-        value << ['abc', '0', '-3', '1.5', '']
+        value << ['abc', '0', '-3', '1.5', '', '9223372036854775808', '99999999999999999999']
     }
 
     @Unroll
