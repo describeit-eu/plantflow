@@ -44,6 +44,10 @@ codenarc {
 
 pitest {
   junit5PluginVersion.set("1.2.3")
+  // main() only delegates to execute() and calls System.exit, which cannot be
+  // intercepted in-process on JDK 25 (SecurityManager is permanently disabled);
+  // its behaviour is covered by the forked-JVM test in PlantFlowCliSpec.
+  excludedMethods.set(listOf("main"))
   targetClasses.set(listOf("eu.describeit.plantflow.*"))
   targetTests.set(listOf("eu.describeit.plantflow.*"))
   threads.set(Runtime.getRuntime().availableProcessors().coerceAtLeast(2))
@@ -74,6 +78,9 @@ dependencies {
   testRuntimeOnly("org.junit.platform:junit-platform-launcher")
   testImplementation(platform("org.spockframework:spock-bom:$spockVersion"))
   testImplementation("org.spockframework:spock-core")
+  // enable Spock class mocking (Stub/Mock of concrete classes such as picocli's ParseResult)
+  testImplementation("net.bytebuddy:byte-buddy:1.15.11")
+  testRuntimeOnly("org.objenesis:objenesis:3.3")
 }
 
 // Expose the project version to the CLI at runtime (--version)

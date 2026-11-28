@@ -52,6 +52,15 @@ class RunOptionsParserSpec extends CliSpecSupport {
         invokeParser('optionValue', options, CliDefinition.OPT_TOKEN) == null
     }
 
+    def 'parseSeedToken without --token returns a fresh default Token, not null'() {
+        when:
+        Object token = invokeParser('parseSeedToken', (Object) null)
+
+        then:
+        token instanceof eu.describeit.plantflow.engine.Token
+        (token as eu.describeit.plantflow.engine.Token).payload == [:]
+    }
+
     def 'an @file that exists but cannot be read is a usage error (exit 2)'() {
         given:
         File puml = writePuml('sequential.puml', VALID_PUML)

@@ -132,6 +132,7 @@ class PlantFlowCliRunSpec extends CliSpecSupport {
 
         then:
         exitCode == 1
+        stderr().contains('Missing handler labels')
         stderr().contains("missing guard: 'unknown guard?'")
         stderr().contains("missing guard: '!(unknown guard?)'")
         stderr().contains("missing action: 'unknown action'")

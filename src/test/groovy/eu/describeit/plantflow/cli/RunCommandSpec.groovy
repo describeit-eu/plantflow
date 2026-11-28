@@ -49,6 +49,14 @@ class RunCommandSpec extends CliSpecSupport {
         stderr().contains('Handler failed: RuntimeException')
     }
 
+    def 'printTextResult prints the (none) and (empty) placeholders for an empty result'() {
+        when: 'printTextResult is invoked directly with no End Place Tokens and no context variables'
+        invokeRun('printTextResult', [], [:], outStream())
+
+        then: 'every line of the text result is printed, including both placeholders'
+        stdout() == 'End Place Token(s):\n  (none)\nExecution Context:\n  (empty)\n'
+    }
+
     def 'selectTransition returns null when the net exposes no transitions list'() {
         given: 'a structure whose transitions list is null, so the for-loop is skipped entirely'
         PetriNetStructure net = Stub(PetriNetStructure) {

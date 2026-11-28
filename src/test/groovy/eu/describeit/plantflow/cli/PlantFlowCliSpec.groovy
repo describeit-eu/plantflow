@@ -7,6 +7,7 @@ import spock.lang.Subject
 import spock.lang.Unroll
 
 import java.lang.management.ManagementFactory
+import java.lang.reflect.InvocationTargetException
 import java.lang.reflect.Method
 import java.util.concurrent.TimeUnit
 
@@ -360,6 +361,17 @@ class PlantFlowCliSpec extends CliSpecSupport {
         then: 'the empty result is an ArrayList, not Collections.emptyList()'
         result instanceof ArrayList
         (result as List).isEmpty()
+    }
+
+    def 'dispatch propagates an exception thrown before the subcommand switch through its catch-all'() {
+        given: 'a null OptionAccessor, so givenOptions fails with an NPE inside dispatch'
+
+        when:
+        invokeCli('dispatch', 'run', 'flow.puml', null, outStream(), errStream())
+
+        then:
+        InvocationTargetException e = thrown()
+        e.cause instanceof NullPointerException
     }
 
     def 'dispatch returns the usage exit code for an unknown subcommand'() {
