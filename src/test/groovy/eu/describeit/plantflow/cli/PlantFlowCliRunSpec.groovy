@@ -500,6 +500,28 @@ class PlantFlowCliRunSpec extends CliSpecSupport {
     }
 
     @Unroll
+    def 'run with an @file that exists but cannot be read exits 2 (#option)'() {
+        given:
+        File puml = writePuml('sequential.puml', SEQUENTIAL_PUML)
+        File secret = tempDir.resolve('secret.json').toFile()
+        secret.text = '{"a":1}'
+        assert secret.setReadable(false)
+
+        when:
+        int exitCode = runCli('run', puml.path, option, "@${secret.path}")
+
+        then:
+        exitCode == PlantFlowCli.EXIT_USAGE
+        stderr().contains("${option} file cannot be read: '${secret.path}'")
+
+        cleanup:
+        secret?.setReadable(true)
+
+        where:
+        option << ['--token', '--context']
+    }
+
+    @Unroll
     def 'run-only options given to validate or inspect exit 2 (#subcommand #option)'() {
         given:
         File puml = writePuml('sequential.puml', SEQUENTIAL_PUML)
