@@ -321,10 +321,6 @@ class PlantFlowCliRunSpec extends CliSpecSupport {
             ['--context', '"text"'],
             ['--token', '@no-such-file.json'],
             ['--context', '@no-such-file.json'],
-            ['--max-steps', 'abc'],
-            ['--max-steps', '0'],
-            ['--max-steps', '-3'],
-            ['--max-steps', '99999999999999999999'],
         ]
     }
 
@@ -346,9 +342,7 @@ class PlantFlowCliRunSpec extends CliSpecSupport {
         int exitCode = runPuml('run', fileName, content, *jsonArgs(json), '--max-steps', '1')
 
         then:
-        assertFailureOutput(json, exitCode,
-            { assert parsedStdout().error.contains('Step limit') },
-            { assert stderr().contains('Step limit') })
+        assertStepLimit(json, exitCode, 1, 1)
 
         where:
         name         | fileName       | content          | json
@@ -362,13 +356,9 @@ class PlantFlowCliRunSpec extends CliSpecSupport {
         when: 'the two allowed firings move the Token to the decision Place; the boundary enabled-check then hits the throwing guard'
         int exitCode = runPuml('run', 'guard-at-limit.puml', GUARD_AT_LIMIT_PUML, *jsonArgs(json), '--max-steps', '2')
 
-        then: 'exit 1 as a handler failure naming the failing Transition'
+        then: 'exit 1 as a handler failure naming the failing Transition, never misattributed as the step limit'
         assertHandlerFailure(json, exitCode, 'T_if_1_yes', 'guard kaput')
-
-        and: 'never misattributed as the step limit'
-        assertDual(json,
-            { assert parsedStdout().error.contains('Handler failed') },
-            { assert !stderr().contains('Step limit') })
+        assertNotStepLimit(json)
 
         where:
         json << [false, true]
@@ -381,9 +371,7 @@ class PlantFlowCliRunSpec extends CliSpecSupport {
 
         then:
         assertHandlerFailure(json, exitCode, 'boom', 'kaput')
-        assertDual(json,
-            { assert parsedStdout().error.contains('Handler failed') },
-            { assert !stderr().contains('Step limit') })
+        assertNotStepLimit(json)
 
         where:
         json << [false, true]
@@ -406,25 +394,8 @@ class PlantFlowCliRunSpec extends CliSpecSupport {
         int exitCode = runPuml('run', 'infinite.puml', INFINITE_PUML, *jsonArgs(json), '--max-steps', '5')
 
         then:
-        assert exitCode == PlantFlowCli.EXIT_FAILURE
-        if (json) {
-            def doc = parsedStdout()
-            assert doc.error == 'Step limit reached after 5 firings (--max-steps)'
-            assert doc.maxSteps == 5
-            assert doc.marking.containsKey('tokens')
-            def occupied = doc.marking.tokens.findAll { List tokens -> !tokens.isEmpty() }
-            assert occupied.size() == 1
-            assert occupied[0].size() == 1
-            assert occupied[0][0].id
-            assert occupied[0][0].payload == [:]
-        } else {
-            def errLines = stderr().readLines()
-            assert errLines[0] == 'Step limit reached after 5 firings (--max-steps)'
-            assert errLines[1] == 'Current Marking:'
-            assert errLines.count { String line -> line ==~ /  \[\d+] .+: 1 token\(s\)/ } == 1
-            assert errLines.count { String line -> line ==~ /  \[\d+] .+: 0 token\(s\)/ } >= 1
-            assert errLines.count { String line -> line ==~ /    - id: [0-9a-f-]{36}/ } == 1
-        }
+        assertStepLimit(json, exitCode, 5, 1,
+            { doc -> assert doc.marking.tokens.findAll { List tokens -> !tokens.isEmpty() }[0][0].payload == [:] })
 
         where:
         json << [false, true]
@@ -435,12 +406,8 @@ class PlantFlowCliRunSpec extends CliSpecSupport {
         int exitCode = runPuml('run', 'infinite.puml', INFINITE_PUML, '--json')
 
         then: 'the run stops at exactly 10000 firings, exit 1, with the Marking in the error document'
-        exitCode == PlantFlowCli.EXIT_FAILURE
         RunCommand.DEFAULT_MAX_STEPS == 10_000
-        def doc = parsedStdout()
-        assert doc.error == 'Step limit reached after 10000 firings (--max-steps)'
-        assert doc.maxSteps == 10_000
-        assert doc.marking.tokens.findAll { List tokens -> !tokens.isEmpty() }.size() == 1
+        assertStepLimit(true, exitCode, 10_000, 1)
     }
 
     def 'run of a cycling repeat-loop net that finishes within the default limit is unaffected'() {
@@ -489,43 +456,43 @@ class PlantFlowCliRunSpec extends CliSpecSupport {
         int exitCode = runPuml('run', 'forkjoin-limit.puml', FORK_JOIN_PUML, *jsonArgs(json), '--max-steps', '3')
 
         then:
-        assert exitCode == PlantFlowCli.EXIT_FAILURE
-        if (json) {
-            def doc = parsedStdout()
-            assert doc.error == 'Step limit reached after 3 firings (--max-steps)'
-            assert doc.maxSteps == 3
-            def occupied = doc.marking.tokens.findAll { List tokens -> !tokens.isEmpty() }
-            assert occupied.size() == 2
-            assert occupied.every { List tokens -> tokens.size() == 1 && tokens[0].id }
-        } else {
-            def errLines = stderr().readLines()
-            assert errLines[0] == 'Step limit reached after 3 firings (--max-steps)'
-            assert errLines[1] == 'Current Marking:'
-            assert errLines.count { String line -> line ==~ /  \[\d+] .+: 1 token\(s\)/ } == 2
-            assert errLines.count { String line -> line ==~ /    - id: [0-9a-f-]{36}/ } == 2
-        }
+        assertStepLimit(json, exitCode, 3, 2)
 
         where:
         json << [false, true]
     }
 
     @Unroll
-    def 'run with an invalid --max-steps value exits 2 with a JSON error document in --json mode (value: #value)'() {
-        given:
-        File puml = writePuml('sequential.puml', SEQUENTIAL_PUML)
-
+    def 'run with an invalid --max-steps value exits 2 (value: #value, json: #json)'() {
         when:
-        int exitCode = runCli('run', puml.path, '--json', '--max-steps', value)
+        int exitCode = runPuml('run', 'sequential.puml', SEQUENTIAL_PUML, *jsonArgs(json), '--max-steps', value)
 
         then:
-        exitCode == PlantFlowCli.EXIT_USAGE
-        def doc = parsedStdout()
-        assert doc.error.contains('--max-steps')
-        assert doc.error.contains('positive integer')
-        assert doc.error.contains(value)
+        assert exitCode == PlantFlowCli.EXIT_USAGE
+        assertDual(json,
+            { def doc = parsedStdout()
+              assert doc.error.contains('--max-steps')
+              assert doc.error.contains('positive integer')
+              assert doc.error.contains(value) },
+            { assert stderr().contains('error:')
+              assert stderr().contains('--max-steps') })
 
         where:
-        value << ['abc', '0', '-3', '1.5', '', '9223372036854775808', '99999999999999999999']
+        value                              | json
+        'abc'                              | false
+        'abc'                              | true
+        '0'                                | false
+        '0'                                | true
+        '-3'                               | false
+        '-3'                               | true
+        '1.5'                              | false
+        '1.5'                              | true
+        ''                                 | false
+        ''                                 | true
+        '9223372036854775808'              | false
+        '9223372036854775808'              | true
+        '99999999999999999999'             | false
+        '99999999999999999999'             | true
     }
 
     @Unroll

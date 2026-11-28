@@ -142,6 +142,49 @@ abstract class CliSpecSupport extends Specification {
         assertDual(json, jsonAssertions, textAssertions)
     }
 
+    // --- --max-steps helpers (ticket #69) -------------------------------------------------
+
+    /**
+     * Asserts the step-limit failure: exit 1, the exact limit message, {@code maxSteps} and the
+     * current Marking — as a JSON error document in --json mode or as stderr lines in text mode.
+     * {@code occupiedPlaces} is the expected number of non-empty Places in the Marking.
+     * Optional extra closures receive the parsed JSON document / the stderr lines.
+     */
+    protected void assertStepLimit(boolean json, int exitCode, int steps, int occupiedPlaces, Closure<?> jsonExtra = null, Closure<?> textExtra = null) {
+        assert exitCode == PlantFlowCli.EXIT_FAILURE
+        String message = "Step limit reached after ${steps} firings (--max-steps)"
+        if (json) {
+            def doc = parsedStdout()
+            assert doc.error == message
+            assert doc.maxSteps == steps
+            assertOccupiedMarking(doc.marking, occupiedPlaces)
+            jsonExtra?.call(doc)
+        } else {
+            def errLines = stderr().readLines()
+            assert errLines[0] == message
+            assert errLines[1] == 'Current Marking:'
+            assert errLines.count { String line -> line ==~ /  \[\d+] .+: 1 token\(s\)/ } == occupiedPlaces
+            assert errLines.count { String line -> line ==~ /  \[\d+] .+: 0 token\(s\)/ } >= 1
+            assert errLines.count { String line -> line ==~ /    - id: [0-9a-f-]{36}/ } == occupiedPlaces
+            textExtra?.call(errLines)
+        }
+    }
+
+    /** Asserts the --json Marking holds exactly {@code occupiedPlaces} non-empty Places, each with a single Token that has an id. */
+    protected static void assertOccupiedMarking(Map marking, int occupiedPlaces) {
+        assert marking.containsKey('tokens')
+        def occupied = marking.tokens.findAll { List tokens -> !tokens.isEmpty() }
+        assert occupied.size() == occupiedPlaces
+        assert occupied.every { List tokens -> tokens.size() == 1 && tokens[0].id }
+    }
+
+    /** Asserts the failure output is NOT attributed to the step limit, in --json or text mode. */
+    protected void assertNotStepLimit(boolean json) {
+        assertDual(json,
+            { assert !parsedStdout().error.contains('Step limit') },
+            { assert !stderr().contains('Step limit') })
+    }
+
     /** Asserts the handler-failure report (exit 1) naming the failing Transition, in --json or text mode. */
     protected void assertHandlerFailure(boolean json, int exitCode, String transition, String detail) {
         assert exitCode == PlantFlowCli.EXIT_FAILURE
