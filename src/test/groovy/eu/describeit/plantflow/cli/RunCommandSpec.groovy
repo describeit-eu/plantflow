@@ -1,8 +1,11 @@
 package eu.describeit.plantflow.cli
 
+import eu.describeit.plantflow.HandlerRegistry
+import eu.describeit.plantflow.PlantFlow
 import eu.describeit.plantflow.engine.Marking
 import eu.describeit.plantflow.engine.PetriNetStructure
 import eu.describeit.plantflow.engine.Place
+import eu.describeit.plantflow.provider.RunTestHandlerProvider
 import spock.lang.Subject
 import spock.lang.Unroll
 
@@ -71,6 +74,21 @@ class RunCommandSpec extends CliSpecSupport {
 
         then: 'the (empty) placeholder is printed and the loop body never runs'
         stdout() == 'End Place Token(s):\n  (none)\nExecution Context:\n  (empty)\n'
+    }
+
+    def 'runLoop returns the actual number of firings when the net runs to completion'() {
+        given: 'a seeded flow over the sequential diagram with the standard test provider registered'
+        HandlerRegistry registry = new HandlerRegistry()
+        new RunTestHandlerProvider().register(registry)
+        PlantFlow flow = new PlantFlow(SEQUENTIAL_PUML, registry)
+        flow.seedToken()
+
+        when: 'runLoop runs until no Transition is enabled anymore'
+        Object steps = invokeStatic(RunCommand, 'runLoop', flow, flow.petriNet.structure,
+            RunCommand.DEFAULT_MAX_STEPS as long, null)
+
+        then: 'the real step count is returned, not a hard-coded 0'
+        steps == 2L
     }
 
     def 'selectTransition returns null when the net exposes no transitions list'() {
