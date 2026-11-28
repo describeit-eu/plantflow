@@ -1,6 +1,8 @@
 package eu.describeit.plantflow.cli
 
+import eu.describeit.plantflow.engine.Marking
 import eu.describeit.plantflow.engine.PetriNetStructure
+import eu.describeit.plantflow.engine.Place
 import spock.lang.Subject
 import spock.lang.Unroll
 
@@ -82,5 +84,37 @@ class RunCommandSpec extends CliSpecSupport {
 
         then:
         result == null
+    }
+
+    def 'printMarkingText skips the Place loop when the net exposes no places list'() {
+        given: 'a structure whose places list is null and an empty Marking'
+        PetriNetStructure net = Stub(PetriNetStructure) {
+            getPlaces() >> null
+        }
+        Marking marking = new Marking(0)
+
+        when:
+        invokeStatic(RunCommand, 'printMarkingText', marking, net, errStream())
+
+        then: 'only the heading is printed, no place lines'
+        stderr() == 'Current Marking:\n'
+    }
+
+    def 'printMarkingText skips the Token loop when the Marking exposes no token list for a Place'() {
+        given: 'one Place whose token list is null, so the inner for-loop null-guard takes the skip path'
+        Place place = new Place(0, 'P_start')
+        PetriNetStructure net = Stub(PetriNetStructure) {
+            getPlaces() >> [place]
+        }
+        Marking marking = Stub(Marking) {
+            getTokenCount(place) >> 1
+            getTokens(place) >> null
+        }
+
+        when:
+        invokeStatic(RunCommand, 'printMarkingText', marking, net, errStream())
+
+        then: 'the place line is printed with its count, but no token id lines'
+        stderr() == 'Current Marking:\n  [0] P_start: 1 token(s)\n'
     }
 }

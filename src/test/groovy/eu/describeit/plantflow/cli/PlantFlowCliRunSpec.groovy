@@ -483,6 +483,33 @@ class PlantFlowCliRunSpec extends CliSpecSupport {
     }
 
     @Unroll
+    def 'run of a fork/join diagram stopped at --max-steps reports a Marking with a Token in each branch (json: #json)'() {
+        given: 'three firings move one Token into each fork-branch end Place and enable the merge'
+        when:
+        int exitCode = runPuml('run', 'forkjoin-limit.puml', FORK_JOIN_PUML, *jsonArgs(json), '--max-steps', '3')
+
+        then:
+        assert exitCode == PlantFlowCli.EXIT_FAILURE
+        if (json) {
+            def doc = parsedStdout()
+            assert doc.error == 'Step limit reached after 3 firings (--max-steps)'
+            assert doc.maxSteps == 3
+            def occupied = doc.marking.tokens.findAll { List tokens -> !tokens.isEmpty() }
+            assert occupied.size() == 2
+            assert occupied.every { List tokens -> tokens.size() == 1 && tokens[0].id }
+        } else {
+            def errLines = stderr().readLines()
+            assert errLines[0] == 'Step limit reached after 3 firings (--max-steps)'
+            assert errLines[1] == 'Current Marking:'
+            assert errLines.count { String line -> line ==~ /  \[\d+] .+: 1 token\(s\)/ } == 2
+            assert errLines.count { String line -> line ==~ /    - id: [0-9a-f-]{36}/ } == 2
+        }
+
+        where:
+        json << [false, true]
+    }
+
+    @Unroll
     def 'run with an invalid --max-steps value exits 2 with a JSON error document in --json mode (value: #value)'() {
         given:
         File puml = writePuml('sequential.puml', SEQUENTIAL_PUML)
