@@ -145,6 +145,27 @@ abstract class CliSpecSupport extends Specification {
         assertDual(json, jsonAssertions, textAssertions)
     }
 
+    // --- duplicate-label helpers (ticket #72) ----------------------------------------------
+
+    /**
+     * Asserts the duplicate-label failure (exit 1) for {@code label} of {@code kind} registered
+     * by two different providers: in --json mode the error document names the label, the kind and
+     * both provider class names; in text mode the stderr message does and stdout stays empty.
+     */
+    protected void assertDuplicateLabel(boolean json, int exitCode, String label, String kind, Collection<String> providers) {
+        assertFailureOutput(json, exitCode,
+            { def doc = parsedStdout()
+              assert doc.error.contains(label)
+              assert doc.error.contains(kind)
+              providers.each { String provider -> assert doc.error.contains(provider) }
+              assert doc.label == label
+              assert doc.kind == kind
+              assert (doc.providers as List).toSet() == providers.toSet() },
+            { assert stderr().contains("Duplicate ${kind} label '${label}'")
+              providers.each { String provider -> assert stderr().contains(provider) }
+              assert stdout().isEmpty() })
+    }
+
     // --- --max-steps helpers (ticket #69) -------------------------------------------------
 
     /**

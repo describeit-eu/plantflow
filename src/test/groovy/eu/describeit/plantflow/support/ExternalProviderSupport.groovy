@@ -23,30 +23,10 @@ class ExternalProviderSupport {
      * writes the {@code META-INF/services} file and returns the provider directory.
      */
     static Path writeExternalProvider(Path baseDir, String dirName, String className, String actionLabel, String guardLabel = null) {
-        Path dir = Files.createDirectories(baseDir.resolve(dirName))
         String guardRegistration = guardLabel == null ? '' :
             "        registry.registerGuard(\"${guardLabel}\", (ctx, tok) -> true);\n"
-        Path source = dir.resolve("${className}.java")
-        Files.writeString(source, """package external;
-
-import eu.describeit.plantflow.HandlerProvider;
-import eu.describeit.plantflow.HandlerRegistry;
-
-public class ${className} implements HandlerProvider {
-    @Override
-    public void register(HandlerRegistry registry) {
-${guardRegistration}        registry.registerAction("${actionLabel}", (ctx, tok) -> tok);
-    }
-}
-""")
-        int exitCode = ToolProvider.systemJavaCompiler.run(
-            null, null, null,
-            '-classpath', System.getProperty('java.class.path'),
-            '-d', dir.toString(),
-            source.toString())
-        assert exitCode == 0: "external provider ${className} must compile"
-        writeServiceFile(dir, "external.${className}")
-        return dir
+        String registerBody = "${guardRegistration}        registry.registerAction(\"${actionLabel}\", (ctx, tok) -> tok);\n"
+        return compileProvider(baseDir, dirName, className, registerBody)
     }
 
     /**
@@ -57,7 +37,6 @@ ${guardRegistration}        registry.registerAction("${actionLabel}", (ctx, tok)
      * return of the registry is exercised too.
      */
     static Path writeChainingExternalProvider(Path baseDir, String dirName, String className, String guardLabel, String... actionLabels) {
-        Path dir = Files.createDirectories(baseDir.resolve(dirName))
         assert actionLabels.length >= 1: 'at least one action label is required'
         StringBuilder chain = new StringBuilder('        registry')
         if (guardLabel != null) {
@@ -68,6 +47,16 @@ ${guardRegistration}        registry.registerAction("${actionLabel}", (ctx, tok)
             chain.append("registerAction(\"${actionLabel}\", (ctx, tok) -> tok)")
             chain.append(i == actionLabels.length - 1 ? ';\n' : '\n')
         }
+        return compileProvider(baseDir, dirName, className, chain.toString())
+    }
+
+    /**
+     * Compiles {@code external.<className>} with the given {@code registerBody} into
+     * {@code baseDir/<dirName>}, writes the {@code META-INF/services} file and returns
+     * the provider directory.
+     */
+    private static Path compileProvider(Path baseDir, String dirName, String className, String registerBody) {
+        Path dir = Files.createDirectories(baseDir.resolve(dirName))
         Path source = dir.resolve("${className}.java")
         Files.writeString(source, """package external;
 
@@ -77,7 +66,7 @@ import eu.describeit.plantflow.HandlerRegistry;
 public class ${className} implements HandlerProvider {
     @Override
     public void register(HandlerRegistry registry) {
-${chain}    }
+${registerBody}    }
 }
 """)
         int exitCode = ToolProvider.systemJavaCompiler.run(

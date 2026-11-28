@@ -44,19 +44,7 @@ class PlantFlowCliDuplicateLabelSpec extends CliSpecSupport {
         int exitCode = runWithClasspath(puml, json, classpath)
 
         then: 'the run fails before anything fires; the error names label, kind and both provider class names'
-        assertFailureOutput(json, exitCode,
-            { def doc = parsedStdout()
-              assert doc.error.contains('shared action')
-              assert doc.error.contains('action')
-              assert doc.error.contains('external.AlphaProvider')
-              assert doc.error.contains('external.BetaProvider')
-              assert doc.label == 'shared action'
-              assert doc.kind == 'action'
-              assert (doc.providers as List).toSet() == ['external.AlphaProvider', 'external.BetaProvider'].toSet() },
-            { assert stderr().contains("Duplicate action label 'shared action'")
-              assert stderr().contains('external.AlphaProvider')
-              assert stderr().contains('external.BetaProvider')
-              assert stdout().isEmpty() })
+        assertDuplicateLabel(json, exitCode, 'shared action', 'action', ['external.AlphaProvider', 'external.BetaProvider'])
 
         where:
         json << [false, true]
@@ -76,19 +64,7 @@ class PlantFlowCliDuplicateLabelSpec extends CliSpecSupport {
         int exitCode = runWithClasspath(puml, json, classpath)
 
         then: 'the run fails before anything fires; the error names label, kind and both provider class names'
-        assertFailureOutput(json, exitCode,
-            { def doc = parsedStdout()
-              assert doc.error.contains('shared guard?')
-              assert doc.error.contains('guard')
-              assert doc.error.contains('external.AlphaProvider')
-              assert doc.error.contains('external.BetaProvider')
-              assert doc.label == 'shared guard?'
-              assert doc.kind == 'guard'
-              assert (doc.providers as List).toSet() == ['external.AlphaProvider', 'external.BetaProvider'].toSet() },
-            { assert stderr().contains("Duplicate guard label 'shared guard?'")
-              assert stderr().contains('external.AlphaProvider')
-              assert stderr().contains('external.BetaProvider')
-              assert stdout().isEmpty() })
+        assertDuplicateLabel(json, exitCode, 'shared guard?', 'guard', ['external.AlphaProvider', 'external.BetaProvider'])
 
         where:
         json << [false, true]
@@ -106,15 +82,8 @@ class PlantFlowCliDuplicateLabelSpec extends CliSpecSupport {
         int exitCode = runWithClasspath(puml, json, dirA.toString())
 
         then:
-        assertFailureOutput(json, exitCode,
-            { def doc = parsedStdout()
-              assert doc.label == 'Hello world'
-              assert doc.kind == 'action'
-              assert (doc.providers as List).toSet() == ['eu.describeit.plantflow.provider.RunTestHandlerProvider', 'external.ConflictingProvider'].toSet() },
-            { assert stderr().contains("Duplicate action label 'Hello world'")
-              assert stderr().contains('eu.describeit.plantflow.provider.RunTestHandlerProvider')
-              assert stderr().contains('external.ConflictingProvider')
-              assert stdout().isEmpty() })
+        assertDuplicateLabel(json, exitCode, 'Hello world', 'action',
+            ['eu.describeit.plantflow.provider.RunTestHandlerProvider', 'external.ConflictingProvider'])
 
         where:
         json << [false, true]
@@ -130,15 +99,8 @@ class PlantFlowCliDuplicateLabelSpec extends CliSpecSupport {
         int exitCode = runWithClasspath(puml, json, dirA.toString())
 
         then:
-        assertFailureOutput(json, exitCode,
-            { def doc = parsedStdout()
-              assert doc.label == 'approved?'
-              assert doc.kind == 'guard'
-              assert (doc.providers as List).toSet() == ['eu.describeit.plantflow.provider.RunTestHandlerProvider', 'external.ConflictingGuardProvider'].toSet() },
-            { assert stderr().contains("Duplicate guard label 'approved?'")
-              assert stderr().contains('eu.describeit.plantflow.provider.RunTestHandlerProvider')
-              assert stderr().contains('external.ConflictingGuardProvider')
-              assert stdout().isEmpty() })
+        assertDuplicateLabel(json, exitCode, 'approved?', 'guard',
+            ['eu.describeit.plantflow.provider.RunTestHandlerProvider', 'external.ConflictingGuardProvider'])
 
         where:
         json << [false, true]
