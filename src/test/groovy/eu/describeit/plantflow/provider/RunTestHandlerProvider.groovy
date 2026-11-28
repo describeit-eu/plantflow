@@ -24,6 +24,10 @@ class RunTestHandlerProvider implements HandlerProvider {
         registry.registerGuard('!(explode?)') { ExecutionContext ctx, Token tok -> false }
         registry.registerGuard('fast') { ExecutionContext ctx, Token tok -> true }
         registry.registerGuard('slow') { ExecutionContext ctx, Token tok -> false }
+        // both a guard and its negation can be false: the Token then stalls at
+        // the decision Place and the run ends with no End Place Token
+        registry.registerGuard('stuck?') { ExecutionContext ctx, Token tok -> false }
+        registry.registerGuard('!(stuck?)') { ExecutionContext ctx, Token tok -> false }
 
         registry.registerAction('Hello world') { ExecutionContext ctx, Token tok -> ctx.set('greeting', 'Hello world'); return tok }
         registry.registerAction('groovy goodness') { ExecutionContext ctx, Token tok -> return tok }
@@ -38,6 +42,7 @@ class RunTestHandlerProvider implements HandlerProvider {
         registry.registerAction('thorough') { ExecutionContext ctx, Token tok -> ctx.set('path', 'slow'); return tok }
         registry.registerAction('spin') { ExecutionContext ctx, Token tok -> return tok }
         registry.registerAction('boom') { ExecutionContext ctx, Token tok -> throw new RuntimeException('kaput') }
+        registry.registerAction('silent boom') { ExecutionContext ctx, Token tok -> throw new RuntimeException() }
     }
 
     private static int loops(ExecutionContext ctx) {

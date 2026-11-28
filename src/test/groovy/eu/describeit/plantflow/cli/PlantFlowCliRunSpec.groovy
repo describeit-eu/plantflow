@@ -1,6 +1,7 @@
 package eu.describeit.plantflow.cli
 
 import eu.describeit.plantflow.DiagramValidator
+import eu.describeit.plantflow.engine.Transition
 import spock.lang.Subject
 import spock.lang.Unroll
 
@@ -25,6 +26,10 @@ class PlantFlowCliRunSpec extends CliSpecSupport {
     private static final String GUARD_AT_LIMIT_PUML = '@startuml\nstart\n:Hello world;\nif (explode?) then (yes)\n  :approve;\nelse (no)\n  :reject;\nendif\nend\n@enduml'
     private static final String SECOND_BOOM_PUML = '@startuml\nstart\n:Hello world;\n:boom;\nend\n@enduml'
     private static final String INVALID_PUML = '@startuml\nstart\n:do something;\n@enduml'
+    private static final String ONLY_MISSING_ACTION_PUML = '@startuml\nstart\n:unknown action;\nend\n@enduml'
+    private static final String ONLY_MISSING_GUARD_PUML = '@startuml\nstart\nif (unknown guard?) then (yes)\n  :approve;\nelse (no)\n  :reject;\nendif\nend\n@enduml'
+    private static final String STUCK_PUML = '@startuml\nstart\nif (stuck?) then (yes)\n  :approve;\nelse (no)\n  :reject;\nendif\nend\n@enduml'
+    private static final String SILENT_BOOM_PUML = '@startuml\nstart\n:silent boom;\nend\n@enduml'
 
     // --- successful runs: text mode ----------------------------------------------------
 
@@ -146,6 +151,47 @@ class PlantFlowCliRunSpec extends CliSpecSupport {
         doc.missingGuards == ['!(unknown guard?)', 'unknown guard?']
         doc.missingActions == ['also unknown', 'unknown action']
         !doc.containsKey('endTokens')
+    }
+
+    @Unroll
+    def 'run reports only the missing action labels when every guard is registered (json: #json)'() {
+        when:
+        int exitCode = runRun('only-action.puml', ONLY_MISSING_ACTION_PUML, *(json ? ['--json'] : []))
+
+        then:
+        exitCode == 1
+        if (json) {
+            def doc = parsedStdout()
+            assert doc.missingGuards == []
+            assert doc.missingActions == ['unknown action']
+        } else {
+            assert stderr().contains("missing action: 'unknown action'")
+            assert !stderr().contains('missing guard:')
+            assert stdout().isEmpty()
+        }
+
+        where:
+        json << [false, true]
+    }
+
+    @Unroll
+    def 'run reports only the missing guard labels when every action is registered (json: #json)'() {
+        when:
+        int exitCode = runRun('only-guard.puml', ONLY_MISSING_GUARD_PUML, *(json ? ['--json'] : []))
+
+        then:
+        exitCode == 1
+        if (json) {
+            def doc = parsedStdout()
+            assert doc.missingGuards == ['!(unknown guard?)', 'unknown guard?']
+            assert doc.missingActions == []
+        } else {
+            assert stderr().contains("missing guard: 'unknown guard?'")
+            assert !stderr().contains('missing action:')
+        }
+
+        where:
+        json << [false, true]
     }
 
     // --- handler failures during the run -------------------------------------------------
@@ -324,6 +370,61 @@ class PlantFlowCliRunSpec extends CliSpecSupport {
         then: 'the limit was reached but nothing was left enabled, so this is a success'
         exitCode == 0
         parsedStdout().endTokens.size() == 1
+    }
+
+    @Unroll
+    def 'run prints (none) for the End Place Token(s) when the Token stalls before the End Place (json: #json)'() {
+        given: 'both the guard and its negation are registered but false, so no Transition is ever enabled'
+        when:
+        int exitCode = runRun('stuck.puml', STUCK_PUML, *(json ? ['--json'] : []))
+
+        then:
+        exitCode == 0
+        if (json) {
+            assert parsedStdout().endTokens == []
+        } else {
+            def lines = stdout().readLines()
+            lines[0] == 'End Place Token(s):'
+            lines[1] == '  (none)'
+        }
+
+        where:
+        json << [false, true]
+    }
+
+    @Unroll
+    def 'run names the exception class when a handler throws without a message (json: #json)'() {
+        when:
+        int exitCode = runRun('silent-boom.puml', SILENT_BOOM_PUML, *(json ? ['--json'] : []))
+
+        then:
+        exitCode == 1
+        if (json) {
+            def doc = parsedStdout()
+            assert doc.error == "Handler failed on transition 'silent boom': RuntimeException"
+            assert doc.transition == 'silent boom'
+        } else {
+            assert stderr().contains("Handler failed on transition 'silent boom': RuntimeException")
+            assert stdout().isEmpty()
+        }
+
+        where:
+        json << [false, true]
+    }
+
+    def 'run on a file that exists but cannot be read exits 1 with a clear message'() {
+        given:
+        File unreadable = stubFile(tempDir.resolve('secret.puml').toString(), true, false)
+        CliDefinition definition = new CliDefinition()
+        def options = definition.newCli(errStream()).parse(['run', unreadable.path] as String[])
+
+        when:
+        int exitCode = RunCommand.run(unreadable, options, false, outStream(), errStream())
+
+        then:
+        exitCode == 1
+        assert stderr().contains('Cannot read file')
+        assert stderr().contains('secret.puml')
     }
 
     def 'run prints (empty) for an Execution Context without variables'() {
