@@ -1,0 +1,454 @@
+package eu.describeit.plantflow.cli
+
+import eu.describeit.plantflow.DiagramValidator
+import groovy.cli.picocli.CliBuilder
+import groovy.cli.picocli.OptionAccessor
+import spock.lang.Subject
+import spock.lang.Unroll
+
+import java.lang.management.ManagementFactory
+import java.lang.reflect.InvocationTargetException
+import java.lang.reflect.Method
+import java.util.concurrent.TimeUnit
+
+/**
+ * Behavioural spec for the plantflow CLI. Drives the primary test seam
+ * {@code PlantFlowCli.execute(args, out, err)} with .puml files in a temp
+ * directory and asserts on exit code, stdout and stderr (text and --json).
+ */
+@Subject(PlantFlowCli)
+class PlantFlowCliSpec extends CliSpecSupport {
+
+    private static final String VALID_PUML = '@startuml\nstart\n:Hello world;\n:groovy goodness;\nend\n@enduml'
+    private static final String MISSING_END_PUML = '@startuml\nstart\n:do something;\n@enduml'
+    private static final String MISSING_ELSE_PUML = '@startuml\nstart\nif (g) then (yes)\n  :A;\nendif\nend\n@enduml'
+    private static final String UNSUPPORTED_PUML = '@startuml\nstart\nif (g) then (yes)\n  :A;\nelseif (g2) then (yes)\n  :B;\nelse (no)\n  :C;\nendif\nend\n@enduml'
+
+    // --- validate: valid diagram -------------------------------------------------
+
+    @Unroll
+    def 'validate exits 0 and prints a success report for a valid diagram (json: #json)'() {
+        given:
+        File puml = writePuml('valid.puml', VALID_PUML)
+
+        when:
+        int exitCode = runCli('validate', puml.path, *jsonArgs(json))
+
+        then:
+        exitCode == 0
+        stderr().isEmpty()
+        if (json) {
+            stdout().contains('\n')
+            parsedStdout().valid == true
+            parsedStdout().errors == []
+        } else {
+            stdout().contains('valid')
+        }
+
+        where:
+        json << [false, true]
+    }
+
+    // --- validate: invalid diagram -------------------------------------------------
+
+    @Unroll
+    def 'validate exits 1 and reports the DiagramValidator message "#expectedMessage" for an invalid diagram'() {
+        when:
+        int exitCode = runValidate('invalid.puml', content)
+
+        then:
+        exitCode == 1
+        stderr().contains(expectedMessage)
+
+        where:
+        content           | expectedMessage
+        MISSING_END_PUML  | DiagramValidator.ERR_MUST_CONTAIN_END
+        MISSING_ELSE_PUML | DiagramValidator.ERR_NO_ELSE
+    }
+
+    def 'validate exits 1 and reports unsupported syntax as a diagram error'() {
+        when:
+        int exitCode = runValidate('unsupported.puml', UNSUPPORTED_PUML)
+
+        then:
+        exitCode == 1
+        stderr().contains('Unsupported control syntax')
+    }
+
+    def 'validate --json exits 1 and reports the same DiagramValidator messages as a JSON document'() {
+        when:
+        int exitCode = runValidate('invalid.puml', MISSING_END_PUML, '--json')
+
+        then:
+        exitCode == 1
+        def doc = parsedStdout()
+        doc.valid == false
+        doc.errors == [DiagramValidator.ERR_MUST_CONTAIN_END]
+    }
+
+    // --- validate: file problems ---------------------------------------------------
+
+    @Unroll
+    def 'validate exits 1 with a clear message for a missing file (json: #json)'() {
+        given:
+        String missing = tempDir.resolve('no-such-file.puml').toString()
+
+        when:
+        int exitCode = runCli('validate', missing, *jsonArgs(json))
+
+        then:
+        exitCode == 1
+        if (json) {
+            parsedStdout().error.contains('Cannot read file')
+            parsedStdout().error.contains(missing)
+        } else {
+            stderr().contains('Cannot read file')
+            stderr().contains(missing)
+        }
+
+        where:
+        json << [false, true]
+    }
+
+    def 'validate exits 1 when the argument is a directory, not a .puml file'() {
+        when:
+        int exitCode = runCli('validate', tempDir.toString())
+
+        then:
+        exitCode == 1
+        stderr().contains('Cannot read file')
+    }
+
+    // --- usage errors (exit 2) ------------------------------------------------------
+
+    @Unroll
+    def 'an unknown subcommand exits 2 and prints usage (args: #extraArgs)'() {
+        when:
+        int exitCode = runCli('frobnicate', *extraArgs)
+
+        then:
+        assertUsageError(exitCode, "Unknown subcommand: 'frobnicate'")
+
+        where:
+        extraArgs << [['flow.puml'], ['--help'], ['flow.puml', '--version']]
+    }
+
+    def 'a missing subcommand exits 2 and prints usage'() {
+        when:
+        int exitCode = runCli()
+
+        then:
+        assertUsageError(exitCode, 'Missing subcommand')
+    }
+
+    def 'validate without a .puml argument exits 2 and prints usage'() {
+        when:
+        int exitCode = runCli('validate')
+
+        then:
+        assertUsageError(exitCode, 'Missing <file.puml>')
+    }
+
+    def 'an unexpected extra argument exits 2 and prints usage'() {
+        given:
+        File puml = writePuml('valid.puml', VALID_PUML)
+
+        when:
+        int exitCode = runCli('validate', puml.path, 'extra.puml')
+
+        then:
+        assertUsageError(exitCode, 'Unexpected argument')
+    }
+
+    def 'an unknown option exits 2 and prints usage'() {
+        when:
+        int exitCode = runCli('--bogus')
+
+        then:
+        assertUsageError(exitCode, 'Unknown option')
+    }
+
+    def 'an option that does not apply to validate exits 2'() {
+        when:
+        int exitCode = runValidate('valid.puml', VALID_PUML, '--token', '{}')
+
+        then:
+        assertUsageError(exitCode, "Option '--token' is not applicable to subcommand 'validate'")
+    }
+
+    // --- top-level --help and --version ---------------------------------------------
+
+    def '--help exits 0 and lists the subcommands and options'() {
+        when:
+        int exitCode = runCli('--help')
+
+        then:
+        exitCode == 0
+        stdout().contains('Usage: plantflow')
+        stdout().contains('validate')
+        stdout().contains('--json')
+    }
+
+    def '--version exits 0 and prints the PlantFlow version'() {
+        when:
+        int exitCode = runCli('--version')
+
+        then:
+        exitCode == 0
+        stdout().contains('1.0-SNAPSHOT')
+    }
+
+    // --- several matched options at once ----------------------------------------------
+
+    def '--help together with another option still exits 0 and prints usage'() {
+        when:
+        int exitCode = runCli('--json', '--help')
+
+        then:
+        exitCode == 0
+        stdout().contains('Usage: plantflow')
+    }
+
+    // --- validate: unreadable / unreadable-at-read-time files --------------------------
+
+    def 'run exits 1 for a file that exists but cannot be read'() {
+        given:
+        File unreadable = stubFile(tempDir.resolve('secret.puml').toString(), true, false)
+
+        when:
+        int exitCode = new ValidateCommand().run(unreadable, false, outStream(), errStream())
+
+        then:
+        exitCode == 1
+        stderr().contains('Cannot read file')
+        stderr().contains('secret.puml')
+    }
+
+    def 'run exits 1 and reports the I/O error message when reading an existing file fails'() {
+        given: 'a File that claims to be readable but whose path does not exist'
+        File broken = stubFile(tempDir.resolve('gone.puml').toString(), true, true)
+
+        when:
+        int exitCode = new ValidateCommand().run(broken, false, outStream(), errStream())
+
+        then:
+        exitCode == 1
+        stderr().contains('Validation error:')
+        stderr().contains('No such file or directory')
+    }
+
+    def 'ioErrorMessage falls back to the exception class name when the I/O error has no message'() {
+        expect:
+        ValidateCommand.ioErrorMessage(new IOException('boom')) == 'boom'
+        ValidateCommand.ioErrorMessage(new IOException()) == 'IOException'
+    }
+
+    // --- CliDefinition registry ---------------------------------------------------------
+
+    def 'applicableOptions falls back to the global options for an unregistered subcommand'() {
+        expect:
+        new CliDefinition().applicableOptions('no-such-command') == (CliDefinition.GLOBAL_OPTIONS as Set)
+    }
+
+    def 'register makes a subcommand known together with its own and the global options'() {
+        given:
+        CliDefinition definition = new CliDefinition()
+
+        when:
+        definition.register('run', ['trace'])
+
+        then:
+        definition.isSubcommand('run')
+        definition.subcommands().containsAll(['validate', 'run'])
+        definition.applicableOptions('run') == (CliDefinition.GLOBAL_OPTIONS + 'trace') as Set
+    }
+
+    // --- validation paths unreachable through execute() (private seams via reflection) ---
+
+    def 'requireValidInvocation rejects an unknown subcommand with a usage error'() {
+        when:
+        String result = invokeRequireValidInvocation('frobnicate')
+
+        then:
+        result == null
+        stderr().contains("Unknown subcommand: 'frobnicate'")
+        stderr().contains('Usage:')
+    }
+
+    def 'requireValidInvocation returns null for a missing subcommand'() {
+        when:
+        String result = invokeRequireValidInvocation()
+
+        then:
+        result == null
+        stderr().contains('Missing subcommand')
+    }
+
+    def 'requireValidInvocation returns null for an option that does not apply to the subcommand'() {
+        when:
+        String result = invokeRequireValidInvocation('validate', 'flow.puml', '--token', '{}')
+
+        then:
+        result == null
+        stderr().contains("Option '--token' is not applicable to subcommand 'validate'")
+    }
+
+    def 'requireValidInvocation returns null for a missing <file.puml> argument'() {
+        when:
+        String result = invokeRequireValidInvocation('validate')
+
+        then:
+        result == null
+        stderr().contains('Missing <file.puml>')
+    }
+
+    def 'requireValidInvocation returns null for an unexpected extra argument'() {
+        when:
+        String result = invokeRequireValidInvocation('validate', 'a.puml', 'b.puml')
+
+        then:
+        result == null
+        stderr().contains("Unexpected argument: 'b.puml'")
+    }
+
+    def 'usageError reports the error and returns the usage exit code'() {
+        given:
+        CliDefinition definition = new CliDefinition()
+        CliBuilder cli = definition.newCli(errStream())
+
+        when:
+        int exitCode = invokeCli('usageError', cli, errStream(), 'boom')
+
+        then:
+        exitCode == PlantFlowCli.EXIT_USAGE
+        stderr().contains('error: boom')
+        stderr().contains('Usage:')
+    }
+
+    def 'loadVersion falls back to "unknown" when the version resource is absent from the classpath'() {
+        given: 'a class loader that hides plantflow-version.properties and loads its own copy of the CLI'
+        URL[] urls = System.getProperty('java.class.path').split(File.pathSeparator)
+                .collect { String entry -> new File(entry).toURI().toURL() }
+        URLClassLoader loader = new URLClassLoader(urls, ClassLoader.platformClassLoader) {
+            @Override
+            URL getResource(String name) {
+                return name.endsWith('plantflow-version.properties') ? null : super.getResource(name)
+            }
+        }
+
+        when:
+        Class<?> cliClass = Class.forName('eu.describeit.plantflow.cli.PlantFlowCli', true, loader)
+        Method loadVersion = cliClass.getDeclaredMethod('loadVersion')
+        loadVersion.accessible = true
+        Object version = loadVersion.invoke(null)
+
+        then:
+        version == 'unknown'
+
+        cleanup:
+        loader.close()
+    }
+
+    def 'collectErrors returns a regular list for a valid diagram'() {
+        given:
+        File puml = writePuml('valid.puml', VALID_PUML)
+        Method collectErrors = ValidateCommand.getDeclaredMethod('collectErrors', File)
+        collectErrors.accessible = true
+
+        when:
+        Object result = collectErrors.invoke(null, puml)
+
+        then: 'the empty result is an ArrayList, not Collections.emptyList()'
+        result instanceof ArrayList
+        (result as List).isEmpty()
+    }
+
+    def 'dispatch propagates an exception thrown before the subcommand switch through its catch-all'() {
+        given: 'a null OptionAccessor, so givenOptions fails with an NPE inside dispatch'
+
+        when:
+        invokeCli('dispatch', 'run', 'flow.puml', null, outStream(), errStream())
+
+        then:
+        InvocationTargetException e = thrown()
+        e.cause instanceof NullPointerException
+    }
+
+    def 'dispatch returns the usage exit code for an unknown subcommand'() {
+        given:
+        CliDefinition definition = new CliDefinition()
+        OptionAccessor options = definition.newCli(errStream()).parse(['frobnicate', 'flow.puml'] as String[])
+
+        when:
+        int exitCode = invokeCli('dispatch', 'frobnicate', 'flow.puml', options, outStream(), errStream())
+
+        then:
+        exitCode == PlantFlowCli.EXIT_USAGE
+    }
+
+    def 'givenOptions returns the dash-less long names of all matched options'() {
+        given:
+        CliDefinition definition = new CliDefinition()
+        CliBuilder cli = definition.newCli(errStream())
+        OptionAccessor options = cli.parse(['--json', '--version'] as String[])
+
+        when:
+        List<String> names = invokeCli('givenOptions', options)
+
+        then:
+        names == ['json', 'version']
+    }
+
+    // --- main() in a forked JVM (System.exit cannot run in-process) ---------------------
+
+    def 'main exits 0 for --version and prints the fallback version when the version resource is absent'() {
+        given: 'a classpath without the processed resources, so plantflow-version.properties is missing'
+        String javaBin = System.getProperty('java.home') + '/bin/java'
+        String agentArg = ManagementFactory.runtimeMXBean.inputArguments.find { String arg -> arg.startsWith('-javaagent:') }
+        assert agentArg != null: 'test JVM must run with the JaCoCo agent so the forked run is recorded'
+        String classpath = System.getProperty('java.class.path').split(File.pathSeparator)
+                .findAll { String entry -> !entry.replace('\\', '/').contains('/resources/main') }
+                .join(File.pathSeparator)
+
+        when: 'the CLI main class runs in a forked JVM reusing the JaCoCo agent (appends to test.exec)'
+        Process process = new ProcessBuilder(javaBin, agentArg, '-cp', classpath,
+                'eu.describeit.plantflow.cli.PlantFlowCli', '--version')
+                .redirectErrorStream(true)
+                .start()
+        String output = process.inputStream.getText('UTF-8')
+        boolean finished = process.waitFor(60, TimeUnit.SECONDS)
+
+        then:
+        finished
+        process.exitValue() == 0
+        output.contains('plantflow unknown')
+    }
+
+    // --- helpers ---------------------------------------------------------------------
+
+    /** Writes {@code content} to a .puml file in the temp dir and runs {@code validate} on it. */
+    private int runValidate(String fileName, String content, String... extraArgs) {
+        File puml = writePuml(fileName, content)
+        return runCli('validate', puml.path, *extraArgs)
+    }
+
+    /**
+     * Parses {@code args} with a fresh {@link CliDefinition} and invokes the private
+     * {@code requireValidInvocation} seam, returning its result (null on usage error).
+     */
+    private String invokeRequireValidInvocation(String... args) {
+        CliDefinition definition = new CliDefinition()
+        CliBuilder cli = definition.newCli(errStream())
+        OptionAccessor options = cli.parse(args as String[])
+        List<String> given = invokeCli('givenOptions', options)
+        return invokeCli('requireValidInvocation', definition, options, given, cli, errStream()) as String
+    }
+
+    /** Invokes a private static method of {@link PlantFlowCli} via reflection. */
+    private static Object invokeCli(String name, Object... args) {
+        Method method = PlantFlowCli.getDeclaredMethods().find { Method m -> m.name == name && m.parameterCount == args.length }
+        assert method != null: "no private static method '${name}' with ${args.length} parameters on PlantFlowCli"
+        method.accessible = true
+        return method.invoke(null, args as Object[])
+    }
+}

@@ -1,1 +1,207 @@
 # plantflow
+
+## Command line tool
+
+`./gradlew installDist` builds the `plantflow` CLI and generates a launcher
+script in `build/install/plantflow/bin` (`plantflow` on Linux/macOS,
+`plantflow.bat` on Windows). Add that `bin` directory to your `PATH`, or call
+the launcher by its full path.
+
+```bash
+./gradlew installDist
+build/install/plantflow/bin/plantflow --help     # usage: subcommands and options
+build/install/plantflow/bin/plantflow --version  # prints "plantflow <version>"
+```
+
+Every subcommand takes an Activity Diagram file (`<file.puml>`) and accepts
+`--json` to print one pretty-printed JSON document instead of text (this also
+applies to error output).
+
+### `validate <file.puml>`
+
+Parses and validates the Activity Diagram and reports structural errors.
+
+```bash
+plantflow validate flow.puml
+# Diagram is valid: flow.puml        (exit code 0)
+
+plantflow validate flow.puml --json
+# {
+#   "valid" : true,
+#   "errors" : [ ]
+# }
+```
+
+An invalid diagram exits `1` and lists the errors, in text and JSON alike:
+
+```bash
+plantflow validate broken.puml
+# Validation error: Diagram must contain 'end' or 'stop'   (exit code 1)
+
+plantflow validate broken.puml --json
+# {
+#   "valid" : false,
+#   "errors" : [ "Diagram must contain 'end' or 'stop'" ]
+# }
+```
+
+### `inspect <file.puml>`
+
+Prints the compiled net: every Place with its role (Start, End, Decision,
+Branch, Merge, ...), every Transition with its kind (Structural, Branch,
+Action) and its Guard or action label, the Arcs, and finally the Guard and
+action labels the diagram requires. Text output omits the Incidence Matrix;
+`--json` includes it for algebraic analysis (ADR-0001).
+
+```bash
+plantflow inspect flow.puml
+# Places:
+#   [0] start (Start)
+#   [1] end (End)
+#   [2] P_if_1_decision (Decision)
+#   ...
+# Transitions:
+#   [0] T_if_1_to_decision (Structural)
+#   [1] T_if_1_yes (Branch, guard: actions['process all'])
+#   ...
+# Required labels:
+#   Guards: !(actions['process all']), actions['process all']
+#   Actions: process all, process none
+```
+
+```bash
+plantflow inspect flow.puml --json
+# {
+#   "places" : [ {
+#     "index" : 0,
+#     "label" : "start",
+#     "role" : "Start"
+#   }, ... ],
+#   "transitions" : [ ... ],
+#   "arcs" : [ ... ],
+#   "requiredGuards" : [ "!(actions['process all'])", "actions['process all']" ],
+#   "requiredActions" : [ "process all", "process none" ],
+#   "incidenceMatrix" : { ... }
+# }
+```
+
+### `run <file.puml>`
+
+Executes the diagram from the Start Place to the End Place. Guards and Action
+Handlers are supplied by Handler Providers (see below), discovered through
+`java.util.ServiceLoader`. Before anything fires, `run` checks every required
+Guard and action label against the Handler Registry and reports all missing
+labels at once (exit `1`). It then prints the End Place Token(s) — payload,
+id and timestamp — and the final Execution Context variables.
+
+```bash
+plantflow run flow.puml --classpath providers.jar:libs --token '{"all": true}'
+# End Place Token(s):
+#   - id: 30ea56e6-44fb-48bc-9e6c-6671d313d3e9
+#     timestamp: 2026-11-28T18:27:12.004068241Z
+#     payload: [all:true]
+# Execution Context:
+#   processed: all
+```
+
+```bash
+plantflow run flow.puml --token '{"all": false}' --json
+# {
+#   "endTokens" : [ {
+#     "id" : "7f8bfa9e-336f-4dad-9eb1-ca409743625b",
+#     "timestamp" : "2026-11-28T18:27:17.684291292Z",
+#     "payload" : {
+#       "all" : false
+#     }
+#   } ],
+#   "context" : {
+#     "processed" : "none"
+#   }
+# }
+```
+
+`run` options:
+
+| Option | Description |
+| ------ | ----------- |
+| `--classpath <path[:path...]>` | Extra jars/directories added to the class loader before Handler Provider discovery, so providers off the launcher's classpath are still found. Multiple entries are separated by the platform path separator: `:` on Unix, `;` on Windows. |
+| `--token <json>` | Seed Token payload as inline JSON or `@payload.json` to read it from a file. Default: an empty-payload seed Token. |
+| `--context <json>` | Initial Execution Context variables as inline JSON or `@context.json`. Default: an empty Execution Context. |
+| `--max-steps <N>` | Stop after `N` Firings (default 10 000), print the current Marking and exit `1`, so an Infinite Loop cannot hang the terminal. |
+| `--trace` | Print every Firing in order: the Transition name and the consumed and produced Tokens. With `--json`, the Firings are emitted as a list of records. |
+
+```bash
+plantflow run flow.puml --trace
+# Firings:
+#   [1] T_if_1_to_decision
+#       consumed:
+#         - id: fd284fa4-d06f-4f50-a7c4-03c193a058bf
+#           timestamp: 2026-11-28T18:27:13.086467656Z
+#           payload: [all:true]
+#       produced:
+#         - id: fd284fa4-d06f-4f50-a7c4-03c193a058bf
+#           ...
+#   [2] T_if_1_yes
+#   ...
+# End Place Token(s):
+#   ...
+```
+
+### Writing a Handler Provider
+
+Handlers come from a **Handler Provider**: an implementation of
+`eu.describeit.plantflow.HandlerProvider` with a single
+`register(HandlerRegistry)` method that populates the Handler Registry with
+Guards and Action Handlers (see
+[ADR-0012](docs/adr/0012-handler-discovery-via-service-loader.md) and the
+[glossary](GLOSSARY.md)).
+
+```groovy
+import eu.describeit.plantflow.ExecutionContext
+import eu.describeit.plantflow.HandlerProvider
+import eu.describeit.plantflow.HandlerRegistry
+import eu.describeit.plantflow.engine.Token
+
+class DemoProvider implements HandlerProvider {
+    @Override
+    void register(HandlerRegistry registry) {
+        registry.registerGuard("actions['process all']") { ExecutionContext ctx, Token tok ->
+            tok.payload['all'] == true
+        }.registerAction('process all') { ExecutionContext ctx, Token tok ->
+            ctx.set('processed', 'all')
+            return tok
+        }
+    }
+}
+```
+
+Package the class in a jar (or directory) together with a ServiceLoader
+registration file named exactly:
+
+```
+META-INF/services/eu.describeit.plantflow.HandlerProvider
+```
+
+containing one provider class name per line:
+
+```
+demo.DemoProvider
+```
+
+Then make it visible to the CLI:
+
+```bash
+plantflow run flow.puml --classpath path/to/providers.jar
+```
+
+All discovered providers are registered; if two providers register the same
+Guard or action label, `run` fails fast (exit `1`) naming the label and both
+providers.
+
+### Exit codes
+
+| Code | Meaning |
+| ---- | ------- |
+| `0` | Success |
+| `1` | Invalid diagram, unreadable file, missing or duplicate handler labels, handler failure, or step limit reached |
+| `2` | Usage error: unknown or missing subcommand, missing `<file.puml>` argument, an option that does not apply to the subcommand, or malformed `--token`/`--context` JSON |
