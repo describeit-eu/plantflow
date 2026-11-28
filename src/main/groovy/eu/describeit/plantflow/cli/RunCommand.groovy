@@ -9,7 +9,9 @@ import eu.describeit.plantflow.PlantFlow
 import eu.describeit.plantflow.RequiredLabels
 import eu.describeit.plantflow.cli.RunOptionsParser.Params
 import eu.describeit.plantflow.cli.RunOptionsParser.UsageError
+import eu.describeit.plantflow.engine.Marking
 import eu.describeit.plantflow.engine.PetriNetStructure
+import eu.describeit.plantflow.engine.Place
 import eu.describeit.plantflow.engine.Token
 import eu.describeit.plantflow.engine.Transition
 import groovy.cli.picocli.OptionAccessor
@@ -22,7 +24,8 @@ import groovy.transform.CompileStatic
  * required labels from {@link RequiredLabels} are checked against the registry;
  * every missing label is reported at once and the run exits 1. The CLI then
  * calls {@link PlantFlow#step()} itself until no Transition is enabled (or
- * {@code --max-steps} is reached); {@code runUntilEnd} is not used.
+ * {@code --max-steps} is reached, reported with the current Marking);
+ * {@code runUntilEnd} is not used.
  *
  * <p>Text output prints the End Place Token(s) with payload, id and timestamp,
  * then the final Execution Context variables; {@code --json} emits one document
@@ -80,7 +83,7 @@ class RunCommand {
         try {
             int steps = runLoop(flow, net, params.maxSteps)
             if (steps >= params.maxSteps && selectTransition(flow, net) != null) {
-                return reportStepLimit(params.maxSteps, cli)
+                return reportStepLimit(params.maxSteps, flow, net, cli)
             }
         } catch (HandlerFailure failure) {
             return reportHandlerFailure(failure.transition, failure.cause, cli)
@@ -207,12 +210,31 @@ class RunCommand {
         return PlantFlowCli.EXIT_FAILURE
     }
 
-    private static int reportStepLimit(int maxSteps, CliOutput cli) {
+    /**
+     * Reports the step limit: exit 1 with the limit message plus the current
+     * Marking. In {@code --json} mode the error document carries the Marking
+     * serialized like in the marshaller specs ({@code tokens}, …); in text mode
+     * the Marking is printed place by place on err.
+     */
+    private static int reportStepLimit(int maxSteps, PlantFlow flow, PetriNetStructure net, CliOutput cli) {
         String text = "${MSG_LIMIT} after ${maxSteps} firings (--${CliDefinition.OPT_MAX_STEPS})"
-        cli.emit([(ERR_KEY): text, maxSteps: maxSteps]) {
+        Marking marking = flow.petriNet.marking
+        cli.emit([(ERR_KEY): text, maxSteps: maxSteps, marking: marking]) {
             cli.err.println(text)
+            printMarkingText(marking, net, cli.err)
         }
         return PlantFlowCli.EXIT_FAILURE
+    }
+
+    private static void printMarkingText(Marking marking, PetriNetStructure net, PrintStream err) {
+        err.println('Current Marking:')
+        for (Place place : net.places) {
+            int count = marking.getTokenCount(place)
+            err.println("  [${place.index}] ${place.label}: ${count} token(s)")
+            for (Token token : marking.getTokens(place)) {
+                err.println("    - id: ${token.id}")
+            }
+        }
     }
 
     /** A handler exception during the run, naming the Transition that was being fired. */

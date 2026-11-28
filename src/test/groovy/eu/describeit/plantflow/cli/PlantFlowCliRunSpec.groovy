@@ -397,6 +397,105 @@ class PlantFlowCliRunSpec extends CliSpecSupport {
         parsedStdout().endTokens.size() == 1
     }
 
+    // --- --max-steps runaway protection with the current Marking (ticket #69) -----------
+
+    @Unroll
+    def 'run on an Infinite Loop with a small --max-steps exits 1 and prints the current Marking (json: #json)'() {
+        when:
+        int exitCode = runPuml('run', 'infinite.puml', INFINITE_PUML, *jsonArgs(json), '--max-steps', '5')
+
+        then:
+        assert exitCode == PlantFlowCli.EXIT_FAILURE
+        if (json) {
+            def doc = parsedStdout()
+            assert doc.error == 'Step limit reached after 5 firings (--max-steps)'
+            assert doc.maxSteps == 5
+            assert doc.marking.containsKey('tokens')
+            def occupied = doc.marking.tokens.findAll { List tokens -> !tokens.isEmpty() }
+            assert occupied.size() == 1
+            assert occupied[0].size() == 1
+            assert occupied[0][0].id
+            assert occupied[0][0].payload == [:]
+        } else {
+            def errLines = stderr().readLines()
+            assert errLines[0] == 'Step limit reached after 5 firings (--max-steps)'
+            assert errLines[1] == 'Current Marking:'
+            assert errLines.count { String line -> line ==~ /  \[\d+] .+: 1 token\(s\)/ } == 1
+            assert errLines.count { String line -> line ==~ /  \[\d+] .+: 0 token\(s\)/ } >= 1
+            assert errLines.count { String line -> line ==~ /    - id: [0-9a-f-]{36}/ } == 1
+        }
+
+        where:
+        json << [false, true]
+    }
+
+    def 'run without --max-steps applies the default limit of 10000 to an Infinite Loop'() {
+        when: 'the Infinite Loop cycles under the default limit'
+        int exitCode = runPuml('run', 'infinite.puml', INFINITE_PUML, '--json')
+
+        then: 'the run stops at exactly 10000 firings, exit 1, with the Marking in the error document'
+        exitCode == PlantFlowCli.EXIT_FAILURE
+        RunCommand.DEFAULT_MAX_STEPS == 10_000
+        def doc = parsedStdout()
+        assert doc.error == 'Step limit reached after 10000 firings (--max-steps)'
+        assert doc.maxSteps == 10_000
+        assert doc.marking.tokens.findAll { List tokens -> !tokens.isEmpty() }.size() == 1
+    }
+
+    def 'run of a cycling repeat-loop net that finishes within the default limit is unaffected'() {
+        when: 'the repeat loop fires its back edge once and then exits, well under 10000 firings'
+        int exitCode = runPuml('run', 'repeat.puml', REPEAT_PUML, '--json')
+
+        then:
+        exitCode == 0
+        parsedStdout().context.loops == 2
+        parsedStdout().endTokens.size() == 1
+    }
+
+    def 'run of a normal diagram that finishes within a small --max-steps exits 0'() {
+        when: 'the sequential diagram needs 2 firings and --max-steps allows 100'
+        int exitCode = runPuml('run', 'sequential.puml', SEQUENTIAL_PUML, '--json', '--max-steps', '100')
+
+        then:
+        exitCode == 0
+        parsedStdout().endTokens.size() == 1
+        parsedStdout().context.greeting == 'Hello world'
+    }
+
+    @Unroll
+    def 'run with an invalid --max-steps value exits 2 with a JSON error document in --json mode (value: #value)'() {
+        given:
+        File puml = writePuml('sequential.puml', SEQUENTIAL_PUML)
+
+        when:
+        int exitCode = runCli('run', puml.path, '--json', '--max-steps', value)
+
+        then:
+        exitCode == PlantFlowCli.EXIT_USAGE
+        def doc = parsedStdout()
+        assert doc.error.contains('--max-steps')
+        assert doc.error.contains('positive integer')
+        assert doc.error.contains(value)
+
+        where:
+        value << ['abc', '0', '-3', '1.5', '']
+    }
+
+    @Unroll
+    def 'run-only option --max-steps given to #subcommand exits 2'() {
+        given:
+        File puml = writePuml('sequential.puml', SEQUENTIAL_PUML)
+
+        when:
+        int exitCode = runCli(subcommand, puml.path, '--max-steps', '5')
+
+        then:
+        assertUsageError(exitCode, "Option '--max-steps' is not applicable to subcommand '${subcommand}'")
+
+        where:
+        subcommand << ['validate', 'inspect']
+    }
+
     @Unroll
     def 'run prints (none) for the End Place Token(s) when the Token stalls before the End Place (json: #json)'() {
         given: 'both the guard and its negation are registered but false, so no Transition is ever enabled'
