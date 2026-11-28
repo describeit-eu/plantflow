@@ -14,14 +14,7 @@ import spock.lang.Unroll
 @Subject(PlantFlowCli)
 class PlantFlowCliInspectSpec extends CliSpecSupport {
 
-    private static final String SEQUENTIAL_PUML = '@startuml\nstart\n:Hello world;\n:groovy goodness;\nend\n@enduml'
-    private static final String CONDITIONAL_PUML = '@startuml\nstart\nif (approved?) then (yes)\n  :approve;\nelse (no)\n  :reject;\nendif\nend\n@enduml'
-    private static final String FORK_JOIN_PUML = '@startuml\nstart\nfork\n  :branch a;\nfork again\n  :branch b;\nend fork\n:after join;\nend\n@enduml'
-    private static final String REPEAT_PUML = '@startuml\nstart\nrepeat\n  :iterate;\nrepeat while (more?) is (yes) not (no)\n:done;\nend\n@enduml'
-    private static final String INFINITE_PUML = '@startuml\nstart\nrepeat\n  :spin;\nrepeat while (true) is (true)\n-[hidden]->\ndetach\nend\n@enduml'
     private static final String REPEAT_FALSE_PUML = '@startuml\nstart\nrepeat\n  :iterate;\nrepeat while (false) is (yes) not (no)\n:done;\nend\n@enduml'
-    private static final String SWITCH_PUML = '@startuml\nstart\nswitch (mode?)\ncase (fast)\n  :quick;\ncase (slow)\n  :thorough;\nendswitch\nend\n@enduml'
-    private static final String INVALID_PUML = '@startuml\nstart\n:do something;\n@enduml'
 
     // --- text mode: sequential diagram ---------------------------------------------
 
@@ -118,7 +111,7 @@ class PlantFlowCliInspectSpec extends CliSpecSupport {
     @Unroll
     def 'inspect reports the branch guard labels of a conditional diagram (json: #json)'() {
         when:
-        int exitCode = runInspect('conditional.puml', CONDITIONAL_PUML, *(json ? ['--json'] : []))
+        int exitCode = runInspect('conditional.puml', CONDITIONAL_PUML, *jsonArgs(json))
 
         then:
         exitCode == 0
@@ -220,7 +213,7 @@ class PlantFlowCliInspectSpec extends CliSpecSupport {
     @Unroll
     def 'inspect on an invalid diagram exits 1 like validate (json: #json)'() {
         when:
-        int exitCode = runInspect('invalid.puml', INVALID_PUML, *(json ? ['--json'] : []))
+        int exitCode = runInspect('invalid.puml', INVALID_PUML, *jsonArgs(json))
 
         then:
         assertErrorOutput(json, exitCode, { doc ->
@@ -237,7 +230,7 @@ class PlantFlowCliInspectSpec extends CliSpecSupport {
         String missing = tempDir.resolve('no-such-file.puml').toString()
 
         when:
-        int exitCode = runCli('inspect', missing, *(json ? ['--json'] : []))
+        int exitCode = runCli('inspect', missing, *jsonArgs(json))
 
         then:
         assertErrorOutput(json, exitCode, { doc ->
@@ -302,8 +295,7 @@ class PlantFlowCliInspectSpec extends CliSpecSupport {
 
     /** Writes {@code content} to a .puml file in the temp dir and runs {@code inspect} on it. */
     private int runInspect(String fileName, String content, String... extraArgs) {
-        File puml = writePuml(fileName, content)
-        return runCli('inspect', puml.path, *extraArgs)
+        return runPuml('inspect', fileName, content, *extraArgs)
     }
 
     /** Asserts the required guard/action labels in --json mode (doc) or text mode. */
@@ -320,15 +312,5 @@ class PlantFlowCliInspectSpec extends CliSpecSupport {
     private static void assertJsonLabels(Map doc, List<String> guards, List<String> actions) {
         assert doc.requiredGuards == guards
         assert doc.requiredActions == actions
-    }
-
-    /** Asserts exit 1 plus the error payload in --json mode or the exact stderr line in text mode. */
-    private void assertErrorOutput(boolean json, int exitCode, Closure<?> jsonAssertions, String expectedTextLine) {
-        assert exitCode == PlantFlowCli.EXIT_FAILURE
-        if (json) {
-            jsonAssertions.call(parsedStdout())
-        } else {
-            assert stderr() == expectedTextLine
-        }
     }
 }

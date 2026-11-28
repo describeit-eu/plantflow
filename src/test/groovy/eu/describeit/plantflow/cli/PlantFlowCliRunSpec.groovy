@@ -1,7 +1,6 @@
 package eu.describeit.plantflow.cli
 
 import eu.describeit.plantflow.DiagramValidator
-import eu.describeit.plantflow.engine.Transition
 import spock.lang.Subject
 import spock.lang.Unroll
 
@@ -14,18 +13,13 @@ import spock.lang.Unroll
 @Subject(PlantFlowCli)
 class PlantFlowCliRunSpec extends CliSpecSupport {
 
-    private static final String SEQUENTIAL_PUML = '@startuml\nstart\n:Hello world;\n:groovy goodness;\nend\n@enduml'
-    private static final String CONDITIONAL_PUML = '@startuml\nstart\nif (approved?) then (yes)\n  :approve;\nelse (no)\n  :reject;\nendif\nend\n@enduml'
-    private static final String FORK_JOIN_PUML = '@startuml\nstart\nfork\n  :branch a;\nfork again\n  :branch b;\nend fork\n:after join;\nend\n@enduml'
-    private static final String REPEAT_PUML = '@startuml\nstart\nrepeat\n  :iterate;\nrepeat while (more?) is (yes) not (no)\n:done;\nend\n@enduml'
-    private static final String SWITCH_PUML = '@startuml\nstart\nswitch (mode?)\ncase (fast)\n  :quick;\ncase (slow)\n  :thorough;\nendswitch\nend\n@enduml'
+    // diagram fixtures shared with the other CLI specs live in CliSpecSupport;
+    // the ones below are specific to the run scenarios
     private static final String MISSING_PUML = '@startuml\nstart\nif (unknown guard?) then (yes)\n  :unknown action;\nelse (no)\n  :also unknown;\nendif\nend\n@enduml'
     private static final String BOOM_PUML = '@startuml\nstart\n:boom;\nend\n@enduml'
     private static final String EXPLODE_PUML = '@startuml\nstart\nif (explode?) then (yes)\n  :approve;\nelse (no)\n  :reject;\nendif\nend\n@enduml'
-    private static final String INFINITE_PUML = '@startuml\nstart\nrepeat\n  :spin;\nrepeat while (true) is (true)\n-[hidden]->\ndetach\nend\n@enduml'
     private static final String GUARD_AT_LIMIT_PUML = '@startuml\nstart\n:Hello world;\nif (explode?) then (yes)\n  :approve;\nelse (no)\n  :reject;\nendif\nend\n@enduml'
     private static final String SECOND_BOOM_PUML = '@startuml\nstart\n:Hello world;\n:boom;\nend\n@enduml'
-    private static final String INVALID_PUML = '@startuml\nstart\n:do something;\n@enduml'
     private static final String ONLY_MISSING_ACTION_PUML = '@startuml\nstart\n:unknown action;\nend\n@enduml'
     private static final String ONLY_MISSING_GUARD_PUML = '@startuml\nstart\nif (unknown guard?) then (yes)\n  :approve;\nelse (no)\n  :reject;\nendif\nend\n@enduml'
     private static final String STUCK_PUML = '@startuml\nstart\nif (stuck?) then (yes)\n  :approve;\nelse (no)\n  :reject;\nendif\nend\n@enduml'
@@ -35,7 +29,7 @@ class PlantFlowCliRunSpec extends CliSpecSupport {
 
     def 'run exits 0 and prints the End Place Token(s) and the Execution Context in text mode'() {
         when:
-        int exitCode = runRun('sequential.puml', SEQUENTIAL_PUML)
+        int exitCode = runPuml('run', 'sequential.puml', SEQUENTIAL_PUML)
 
         then:
         exitCode == 0
@@ -52,7 +46,7 @@ class PlantFlowCliRunSpec extends CliSpecSupport {
 
     def 'run of a conditional diagram takes the branch whose guard holds'() {
         when:
-        int exitCode = runRun('conditional.puml', CONDITIONAL_PUML)
+        int exitCode = runPuml('run', 'conditional.puml', CONDITIONAL_PUML)
 
         then:
         exitCode == 0
@@ -62,7 +56,7 @@ class PlantFlowCliRunSpec extends CliSpecSupport {
 
     def 'run of a fork/join diagram ends with a single End Place Token'() {
         when:
-        int exitCode = runRun('forkjoin.puml', FORK_JOIN_PUML, '--json')
+        int exitCode = runPuml('run', 'forkjoin.puml', FORK_JOIN_PUML, '--json')
 
         then:
         exitCode == 0
@@ -71,7 +65,7 @@ class PlantFlowCliRunSpec extends CliSpecSupport {
 
     def 'run of a repeat-loop diagram fires the loop-back edge until the guard fails'() {
         when:
-        int exitCode = runRun('repeat.puml', REPEAT_PUML, '--json')
+        int exitCode = runPuml('run', 'repeat.puml', REPEAT_PUML, '--json')
 
         then: 'iterate ran twice (loops counter proves the back edge fired once)'
         exitCode == 0
@@ -81,7 +75,7 @@ class PlantFlowCliRunSpec extends CliSpecSupport {
 
     def 'run of a switch diagram takes the matching case'() {
         when:
-        int exitCode = runRun('switch.puml', SWITCH_PUML, '--json')
+        int exitCode = runPuml('run', 'switch.puml', SWITCH_PUML, '--json')
 
         then:
         exitCode == 0
@@ -93,7 +87,7 @@ class PlantFlowCliRunSpec extends CliSpecSupport {
 
     def 'run --json exits 0 and emits one document {endTokens, context}'() {
         when:
-        int exitCode = runRun('sequential.puml', SEQUENTIAL_PUML, '--json')
+        int exitCode = runPuml('run', 'sequential.puml', SEQUENTIAL_PUML, '--json')
 
         then:
         exitCode == 0
@@ -110,15 +104,13 @@ class PlantFlowCliRunSpec extends CliSpecSupport {
     @Unroll
     def 'run of a conditional diagram reports the context in --json (json: #json)'() {
         when:
-        int exitCode = runRun('conditional.puml', CONDITIONAL_PUML, *(json ? ['--json'] : []))
+        int exitCode = runPuml('run', 'conditional.puml', CONDITIONAL_PUML, *jsonArgs(json))
 
         then:
         exitCode == 0
-        if (json) {
-            assert parsedStdout().context == [decision: 'approved']
-        } else {
-            assert stdout().contains('  decision: approved')
-        }
+        assertDual(json,
+            { assert parsedStdout().context == [decision: 'approved'] },
+            { assert stdout().contains('  decision: approved') })
 
         where:
         json << [false, true]
@@ -128,7 +120,7 @@ class PlantFlowCliRunSpec extends CliSpecSupport {
 
     def 'run reports ALL missing guard and action labels at once and exits 1 without firing anything'() {
         when:
-        int exitCode = runRun('missing.puml', MISSING_PUML)
+        int exitCode = runPuml('run', 'missing.puml', MISSING_PUML)
 
         then:
         exitCode == 1
@@ -143,7 +135,7 @@ class PlantFlowCliRunSpec extends CliSpecSupport {
 
     def 'run --json reports all missing labels in one JSON document and exits 1'() {
         when:
-        int exitCode = runRun('missing.puml', MISSING_PUML, '--json')
+        int exitCode = runPuml('run', 'missing.puml', MISSING_PUML, '--json')
 
         then:
         exitCode == 1
@@ -157,19 +149,16 @@ class PlantFlowCliRunSpec extends CliSpecSupport {
     @Unroll
     def 'run reports only the missing action labels when every guard is registered (json: #json)'() {
         when:
-        int exitCode = runRun('only-action.puml', ONLY_MISSING_ACTION_PUML, *(json ? ['--json'] : []))
+        int exitCode = runPuml('run', 'only-action.puml', ONLY_MISSING_ACTION_PUML, *jsonArgs(json))
 
         then:
-        exitCode == 1
-        if (json) {
-            def doc = parsedStdout()
-            assert doc.missingGuards == []
-            assert doc.missingActions == ['unknown action']
-        } else {
-            assert stderr().contains("missing action: 'unknown action'")
-            assert !stderr().contains('missing guard:')
-            assert stdout().isEmpty()
-        }
+        assertFailureOutput(json, exitCode,
+            { def doc = parsedStdout()
+              assert doc.missingGuards == []
+              assert doc.missingActions == ['unknown action'] },
+            { assert stderr().contains("missing action: 'unknown action'")
+              assert !stderr().contains('missing guard:')
+              assert stdout().isEmpty() })
 
         where:
         json << [false, true]
@@ -178,18 +167,15 @@ class PlantFlowCliRunSpec extends CliSpecSupport {
     @Unroll
     def 'run reports only the missing guard labels when every action is registered (json: #json)'() {
         when:
-        int exitCode = runRun('only-guard.puml', ONLY_MISSING_GUARD_PUML, *(json ? ['--json'] : []))
+        int exitCode = runPuml('run', 'only-guard.puml', ONLY_MISSING_GUARD_PUML, *jsonArgs(json))
 
         then:
-        exitCode == 1
-        if (json) {
-            def doc = parsedStdout()
-            assert doc.missingGuards == ['!(unknown guard?)', 'unknown guard?']
-            assert doc.missingActions == []
-        } else {
-            assert stderr().contains("missing guard: 'unknown guard?'")
-            assert !stderr().contains('missing action:')
-        }
+        assertFailureOutput(json, exitCode,
+            { def doc = parsedStdout()
+              assert doc.missingGuards == ['!(unknown guard?)', 'unknown guard?']
+              assert doc.missingActions == [] },
+            { assert stderr().contains("missing guard: 'unknown guard?'")
+              assert !stderr().contains('missing action:') })
 
         where:
         json << [false, true]
@@ -200,19 +186,10 @@ class PlantFlowCliRunSpec extends CliSpecSupport {
     @Unroll
     def 'run exits 1 and names the failing Transition when an action throws (json: #json)'() {
         when:
-        int exitCode = runRun('boom.puml', BOOM_PUML, *(json ? ['--json'] : []))
+        int exitCode = runPuml('run', 'boom.puml', BOOM_PUML, *jsonArgs(json))
 
         then:
-        exitCode == 1
-        if (json) {
-            def doc = parsedStdout()
-            assert doc.error.contains('boom')
-            assert doc.error.contains('kaput')
-            assert doc.transition == 'boom'
-        } else {
-            assert stderr().contains("Handler failed on transition 'boom': kaput")
-            assert stdout().isEmpty()
-        }
+        assertHandlerFailure(json, exitCode, 'boom', 'kaput')
 
         where:
         json << [false, true]
@@ -220,12 +197,10 @@ class PlantFlowCliRunSpec extends CliSpecSupport {
 
     def 'run exits 1 and names the Transition whose guard throws'() {
         when:
-        int exitCode = runRun('explode.puml', EXPLODE_PUML)
+        int exitCode = runPuml('run', 'explode.puml', EXPLODE_PUML)
 
         then:
-        exitCode == 1
-        stderr().contains('T_if_1_yes')
-        stderr().contains('guard kaput')
+        assertHandlerFailure(false, exitCode, 'T_if_1_yes', 'guard kaput')
     }
 
     // --- run-only options -----------------------------------------------------------------
@@ -236,7 +211,7 @@ class PlantFlowCliRunSpec extends CliSpecSupport {
         payloadFile.text = '{"seed":"yes"}'
 
         when: 'all run-only options are given at once'
-        int exitCode = runRun('sequential.puml', SEQUENTIAL_PUML, '--json',
+        int exitCode = runPuml('run', 'sequential.puml', SEQUENTIAL_PUML, '--json',
             '--token', "@${payloadFile.path}", '--context', '{"start":1}',
             '--max-steps', '100', '--trace', '--classpath', tempDir.toString())
 
@@ -250,7 +225,7 @@ class PlantFlowCliRunSpec extends CliSpecSupport {
 
     def 'run accepts an inline JSON seed token with --token'() {
         when:
-        int exitCode = runRun('sequential.puml', SEQUENTIAL_PUML, '--json', '--token', '{"seed":"inline"}')
+        int exitCode = runPuml('run', 'sequential.puml', SEQUENTIAL_PUML, '--json', '--token', '{"seed":"inline"}')
 
         then:
         exitCode == 0
@@ -297,15 +272,12 @@ class PlantFlowCliRunSpec extends CliSpecSupport {
     @Unroll
     def 'run stops after --max-steps firings and exits 1 (diagram: #name)'() {
         when:
-        int exitCode = runRun(fileName, content, *(json ? ['--json'] : []), '--max-steps', '1')
+        int exitCode = runPuml('run', fileName, content, *jsonArgs(json), '--max-steps', '1')
 
         then:
-        exitCode == 1
-        if (json) {
-            assert parsedStdout().error.contains('Step limit')
-        } else {
-            assert stderr().contains('Step limit')
-        }
+        assertFailureOutput(json, exitCode,
+            { assert parsedStdout().error.contains('Step limit') },
+            { assert stderr().contains('Step limit') })
 
         where:
         name         | fileName       | content          | json
@@ -317,26 +289,15 @@ class PlantFlowCliRunSpec extends CliSpecSupport {
     @Unroll
     def 'run reports a guard that throws at the step-limit boundary as a handler failure, not as step limit (json: #json)'() {
         when: 'the two allowed firings move the Token to the decision Place; the boundary enabled-check then hits the throwing guard'
-        int exitCode = runRun('guard-at-limit.puml', GUARD_AT_LIMIT_PUML, *(json ? ['--json'] : []), '--max-steps', '2')
+        int exitCode = runPuml('run', 'guard-at-limit.puml', GUARD_AT_LIMIT_PUML, *jsonArgs(json), '--max-steps', '2')
 
         then: 'exit 1 as a handler failure naming the failing Transition'
-        exitCode == 1
-        if (json) {
-            def doc = parsedStdout()
-            assert doc.error.contains('T_if_1_yes')
-            assert doc.error.contains('guard kaput')
-            assert doc.transition == 'T_if_1_yes'
-        } else {
-            assert stderr().contains("Handler failed on transition 'T_if_1_yes': guard kaput")
-            assert stdout().isEmpty()
-        }
+        assertHandlerFailure(json, exitCode, 'T_if_1_yes', 'guard kaput')
 
         and: 'never misattributed as the step limit'
-        if (json) {
-            assert parsedStdout().error.contains('Handler failed')
-        } else {
-            assert !stderr().contains('Step limit')
-        }
+        assertDual(json,
+            { assert parsedStdout().error.contains('Handler failed') },
+            { assert !stderr().contains('Step limit') })
 
         where:
         json << [false, true]
@@ -345,20 +306,13 @@ class PlantFlowCliRunSpec extends CliSpecSupport {
     @Unroll
     def 'run reports an action that throws on the Nth (limit) firing as a handler failure (json: #json)'() {
         when: 'the second of the two allowed firings is the throwing action'
-        int exitCode = runRun('second-boom.puml', SECOND_BOOM_PUML, *(json ? ['--json'] : []), '--max-steps', '2')
+        int exitCode = runPuml('run', 'second-boom.puml', SECOND_BOOM_PUML, *jsonArgs(json), '--max-steps', '2')
 
         then:
-        exitCode == 1
-        if (json) {
-            def doc = parsedStdout()
-            assert doc.error.contains('boom')
-            assert doc.error.contains('kaput')
-            assert doc.transition == 'boom'
-        } else {
-            assert stderr().contains("Handler failed on transition 'boom': kaput")
-            assert stdout().isEmpty()
-            assert !stderr().contains('Step limit')
-        }
+        assertHandlerFailure(json, exitCode, 'boom', 'kaput')
+        assertDual(json,
+            { assert parsedStdout().error.contains('Handler failed') },
+            { assert !stderr().contains('Step limit') })
 
         where:
         json << [false, true]
@@ -366,7 +320,7 @@ class PlantFlowCliRunSpec extends CliSpecSupport {
 
     def 'run completes with exit 0 when the diagram finishes exactly at --max-steps'() {
         when: 'the sequential diagram needs exactly 2 firings and --max-steps is 2'
-        int exitCode = runRun('sequential.puml', SEQUENTIAL_PUML, '--json', '--max-steps', '2')
+        int exitCode = runPuml('run', 'sequential.puml', SEQUENTIAL_PUML, '--json', '--max-steps', '2')
 
         then: 'the limit was reached but nothing was left enabled, so this is a success'
         exitCode == 0
@@ -377,17 +331,15 @@ class PlantFlowCliRunSpec extends CliSpecSupport {
     def 'run prints (none) for the End Place Token(s) when the Token stalls before the End Place (json: #json)'() {
         given: 'both the guard and its negation are registered but false, so no Transition is ever enabled'
         when:
-        int exitCode = runRun('stuck.puml', STUCK_PUML, *(json ? ['--json'] : []))
+        int exitCode = runPuml('run', 'stuck.puml', STUCK_PUML, *jsonArgs(json))
 
         then:
         exitCode == 0
-        if (json) {
-            assert parsedStdout().endTokens == []
-        } else {
-            def lines = stdout().readLines()
-            lines[0] == 'End Place Token(s):'
-            lines[1] == '  (none)'
-        }
+        assertDual(json,
+            { assert parsedStdout().endTokens == [] },
+            { def lines = stdout().readLines()
+              assert lines[0] == 'End Place Token(s):'
+              assert lines[1] == '  (none)' })
 
         where:
         json << [false, true]
@@ -396,18 +348,10 @@ class PlantFlowCliRunSpec extends CliSpecSupport {
     @Unroll
     def 'run names the exception class when a handler throws without a message (json: #json)'() {
         when:
-        int exitCode = runRun('silent-boom.puml', SILENT_BOOM_PUML, *(json ? ['--json'] : []))
+        int exitCode = runPuml('run', 'silent-boom.puml', SILENT_BOOM_PUML, *jsonArgs(json))
 
         then:
-        exitCode == 1
-        if (json) {
-            def doc = parsedStdout()
-            assert doc.error == "Handler failed on transition 'silent boom': RuntimeException"
-            assert doc.transition == 'silent boom'
-        } else {
-            assert stderr().contains("Handler failed on transition 'silent boom': RuntimeException")
-            assert stdout().isEmpty()
-        }
+        assertHandlerFailure(json, exitCode, 'silent boom', 'RuntimeException')
 
         where:
         json << [false, true]
@@ -416,8 +360,7 @@ class PlantFlowCliRunSpec extends CliSpecSupport {
     def 'run on a file that exists but cannot be read exits 1 with a clear message'() {
         given:
         File unreadable = stubFile(tempDir.resolve('secret.puml').toString(), true, false)
-        CliDefinition definition = new CliDefinition()
-        def options = definition.newCli(errStream()).parse(['run', unreadable.path] as String[])
+        def options = parseArgs('run', unreadable.path)
 
         when:
         int exitCode = RunCommand.run(unreadable, options, false, outStream(), errStream())
@@ -474,16 +417,13 @@ class PlantFlowCliRunSpec extends CliSpecSupport {
         String missing = tempDir.resolve('no-such-file.puml').toString()
 
         when:
-        int exitCode = runCli('run', missing, *(json ? ['--json'] : []))
+        int exitCode = runCli('run', missing, *jsonArgs(json))
 
         then:
-        exitCode == 1
-        if (json) {
-            assert parsedStdout().error.contains('Cannot read file')
-        } else {
-            assert stderr().contains('Cannot read file')
-            assert stderr().contains(missing)
-        }
+        assertFailureOutput(json, exitCode,
+            { assert parsedStdout().error.contains('Cannot read file') },
+            { assert stderr().contains('Cannot read file')
+              assert stderr().contains(missing) })
 
         where:
         json << [false, true]
@@ -492,15 +432,12 @@ class PlantFlowCliRunSpec extends CliSpecSupport {
     @Unroll
     def 'run on an invalid diagram exits 1 like validate (json: #json)'() {
         when:
-        int exitCode = runRun('invalid.puml', INVALID_PUML, *(json ? ['--json'] : []))
+        int exitCode = runPuml('run', 'invalid.puml', INVALID_PUML, *jsonArgs(json))
 
         then:
-        exitCode == 1
-        if (json) {
-            assert parsedStdout().error.contains(DiagramValidator.ERR_MUST_CONTAIN_END)
-        } else {
-            assert stderr().contains("Validation error: ${DiagramValidator.ERR_MUST_CONTAIN_END}")
-        }
+        assertFailureOutput(json, exitCode,
+            { assert parsedStdout().error.contains(DiagramValidator.ERR_MUST_CONTAIN_END) },
+            { assert stderr().contains("Validation error: ${DiagramValidator.ERR_MUST_CONTAIN_END}") })
 
         where:
         json << [false, true]
@@ -509,8 +446,7 @@ class PlantFlowCliRunSpec extends CliSpecSupport {
     def 'run exits 1 with the I/O error message when reading an existing file fails'() {
         given: 'a File that claims to be readable but whose path does not exist'
         File broken = stubFile(tempDir.resolve('gone.puml').toString(), true, true)
-        CliDefinition definition = new CliDefinition()
-        def options = definition.newCli(errStream()).parse(['run', broken.path] as String[])
+        def options = parseArgs('run', broken.path)
 
         when:
         int exitCode = RunCommand.run(broken, options, false, outStream(), errStream())
@@ -536,13 +472,5 @@ class PlantFlowCliRunSpec extends CliSpecSupport {
         then:
         exitCode == 0
         stdout().contains('run')
-    }
-
-    // --- helpers ---------------------------------------------------------------------------
-
-    /** Writes {@code content} to a .puml file in the temp dir and runs {@code run} on it. */
-    private int runRun(String fileName, String content, String... extraArgs) {
-        File puml = writePuml(fileName, content)
-        return runCli('run', puml.path, *extraArgs)
     }
 }

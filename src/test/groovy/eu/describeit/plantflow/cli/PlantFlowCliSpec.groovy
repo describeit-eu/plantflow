@@ -32,7 +32,7 @@ class PlantFlowCliSpec extends CliSpecSupport {
         File puml = writePuml('valid.puml', VALID_PUML)
 
         when:
-        int exitCode = runCli('validate', puml.path, *(json ? ['--json'] : []))
+        int exitCode = runCli('validate', puml.path, *jsonArgs(json))
 
         then:
         exitCode == 0
@@ -94,7 +94,7 @@ class PlantFlowCliSpec extends CliSpecSupport {
         String missing = tempDir.resolve('no-such-file.puml').toString()
 
         when:
-        int exitCode = runCli('validate', missing, *(json ? ['--json'] : []))
+        int exitCode = runCli('validate', missing, *jsonArgs(json))
 
         then:
         exitCode == 1

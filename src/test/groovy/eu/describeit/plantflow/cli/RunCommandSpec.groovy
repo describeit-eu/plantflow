@@ -4,8 +4,6 @@ import eu.describeit.plantflow.engine.PetriNetStructure
 import spock.lang.Subject
 import spock.lang.Unroll
 
-import java.lang.reflect.Method
-
 /**
  * Unit spec for the private reporting seams of {@link RunCommand} that no
  * behavioural run can reach: a {@link RunCommand.HandlerFailure} always
@@ -21,7 +19,7 @@ class RunCommandSpec extends CliSpecSupport {
         CliOutput cli = new CliOutput(json, outStream(), errStream())
 
         when:
-        int exitCode = invokeRun('reportHandlerFailure', null, new RuntimeException('kaput'), cli) as int
+        int exitCode = invokeStatic(RunCommand, 'reportHandlerFailure', null, new RuntimeException('kaput'), cli) as int
 
         then:
         exitCode == PlantFlowCli.EXIT_FAILURE
@@ -42,7 +40,7 @@ class RunCommandSpec extends CliSpecSupport {
         CliOutput cli = new CliOutput(false, outStream(), errStream())
 
         when:
-        int exitCode = invokeRun('reportHandlerFailure', null, new RuntimeException(), cli) as int
+        int exitCode = invokeStatic(RunCommand, 'reportHandlerFailure', null, new RuntimeException(), cli) as int
 
         then:
         exitCode == PlantFlowCli.EXIT_FAILURE
@@ -51,7 +49,7 @@ class RunCommandSpec extends CliSpecSupport {
 
     def 'printTextResult prints the (none) and (empty) placeholders for an empty result'() {
         when: 'printTextResult is invoked directly with no End Place Tokens and no context variables'
-        invokeRun('printTextResult', [], [:], outStream())
+        invokeStatic(RunCommand, 'printTextResult', [], [:], outStream())
 
         then: 'every line of the text result is printed, including both placeholders'
         stdout() == 'End Place Token(s):\n  (none)\nExecution Context:\n  (empty)\n'
@@ -67,7 +65,7 @@ class RunCommandSpec extends CliSpecSupport {
         }
 
         when:
-        invokeRun('printTextResult', [], noEntries, outStream())
+        invokeStatic(RunCommand, 'printTextResult', [], noEntries, outStream())
 
         then: 'the (empty) placeholder is printed and the loop body never runs'
         stdout() == 'End Place Token(s):\n  (none)\nExecution Context:\n  (empty)\n'
@@ -80,19 +78,9 @@ class RunCommandSpec extends CliSpecSupport {
         }
 
         when: 'flow is never touched: the loop body would be the only user'
-        Object result = invokeRun('selectTransition', null, net)
+        Object result = invokeStatic(RunCommand, 'selectTransition', null, net)
 
         then:
         result == null
-    }
-
-    // --- helpers ---------------------------------------------------------------------------
-
-    /** Invokes a private static method of {@link RunCommand} via reflection. */
-    private static Object invokeRun(String name, Object... args) {
-        Method method = RunCommand.getDeclaredMethods().find { Method m -> m.name == name && m.parameterCount == args.length }
-        assert method != null: "no private static method '${name}' with ${args.length} parameters on RunCommand"
-        method.accessible = true
-        return method.invoke(null, args as Object[])
     }
 }

@@ -1,17 +1,31 @@
 package eu.describeit.plantflow.cli
 
 import eu.describeit.plantflow.Marshaller
+import groovy.cli.picocli.OptionAccessor
 import spock.lang.Specification
 import spock.lang.TempDir
 
+import java.lang.reflect.InvocationTargetException
+import java.lang.reflect.Method
 import java.nio.file.Path
 
 /**
  * Shared base for the CLI behavioural specs. Drives the primary test seam
  * {@code PlantFlowCli.execute(args, out, err)} with .puml files in a temp
- * directory and offers stdout/stderr/JSON assertion helpers.
+ * directory and offers stdout/stderr/JSON assertion helpers, shared diagram
+ * fixtures and reflection/parse utilities for the unit-level seams.
  */
 abstract class CliSpecSupport extends Specification {
+
+    // --- shared diagram fixtures ----------------------------------------------------
+
+    protected static final String SEQUENTIAL_PUML = '@startuml\nstart\n:Hello world;\n:groovy goodness;\nend\n@enduml'
+    protected static final String CONDITIONAL_PUML = '@startuml\nstart\nif (approved?) then (yes)\n  :approve;\nelse (no)\n  :reject;\nendif\nend\n@enduml'
+    protected static final String FORK_JOIN_PUML = '@startuml\nstart\nfork\n  :branch a;\nfork again\n  :branch b;\nend fork\n:after join;\nend\n@enduml'
+    protected static final String REPEAT_PUML = '@startuml\nstart\nrepeat\n  :iterate;\nrepeat while (more?) is (yes) not (no)\n:done;\nend\n@enduml'
+    protected static final String SWITCH_PUML = '@startuml\nstart\nswitch (mode?)\ncase (fast)\n  :quick;\ncase (slow)\n  :thorough;\nendswitch\nend\n@enduml'
+    protected static final String INFINITE_PUML = '@startuml\nstart\nrepeat\n  :spin;\nrepeat while (true) is (true)\n-[hidden]->\ndetach\nend\n@enduml'
+    protected static final String INVALID_PUML = '@startuml\nstart\n:do something;\n@enduml'
 
     @TempDir
     Path tempDir
@@ -24,6 +38,8 @@ abstract class CliSpecSupport extends Specification {
         errBuffer = new ByteArrayOutputStream()
     }
 
+    // --- driving the CLI ------------------------------------------------------------
+
     protected int runCli(String... args) {
         PlantFlowCli.execute(args as String[], new PrintStream(outBuffer), new PrintStream(errBuffer))
     }
@@ -33,6 +49,24 @@ abstract class CliSpecSupport extends Specification {
         file.text = content
         return file
     }
+
+    /** Writes {@code content} to a .puml file in the temp dir and runs {@code subcommand} on it. */
+    protected int runPuml(String subcommand, String fileName, String content, String... extraArgs) {
+        File puml = writePuml(fileName, content)
+        return runCli(subcommand, puml.path, *extraArgs)
+    }
+
+    /** Parses CLI args with the real {@link CliDefinition}, returning the OptionAccessor. */
+    protected OptionAccessor parseArgs(String... args) {
+        new CliDefinition().newCli(errStream()).parse(args as String[])
+    }
+
+    /** The {@code --json} flag as args when {@code json} is true, else an empty array. */
+    protected static String[] jsonArgs(boolean json) {
+        return json ? ['--json'] as String[] : [] as String[]
+    }
+
+    // --- output access ----------------------------------------------------------------
 
     protected String stdout() {
         outBuffer.toString('UTF-8')
@@ -47,13 +81,6 @@ abstract class CliSpecSupport extends Specification {
         return Marshaller.fromJson(stdout(), Map)
     }
 
-    /** Asserts the common shape of a usage error: exit code 2, the given messages and the usage on stderr. */
-    protected void assertUsageError(int exitCode, String... expectedMessages) {
-        assert exitCode == PlantFlowCli.EXIT_USAGE
-        expectedMessages.each { String message -> assert stderr().contains(message) }
-        assert stderr().contains('Usage:')
-    }
-
     /** Clears both buffers, e.g. before a second {@code runCli} invocation in the same feature. */
     protected void resetBuffers() {
         outBuffer.reset()
@@ -66,6 +93,70 @@ abstract class CliSpecSupport extends Specification {
 
     protected PrintStream errStream() {
         new PrintStream(errBuffer)
+    }
+
+    // --- shared assertions ------------------------------------------------------------
+
+    /** Asserts the common shape of a usage error: exit code 2, the given messages and the usage on stderr. */
+    protected void assertUsageError(int exitCode, String... expectedMessages) {
+        assert exitCode == PlantFlowCli.EXIT_USAGE
+        expectedMessages.each { String message -> assert stderr().contains(message) }
+        assert stderr().contains('Usage:')
+    }
+
+    /** Runs the json-mode or the text-mode assertion block depending on {@code json}. */
+    protected void assertDual(boolean json, Closure<?> jsonBlock, Closure<?> textBlock) {
+        if (json) {
+            jsonBlock.call()
+        } else {
+            textBlock.call()
+        }
+    }
+
+    /** Asserts exit 1 plus the error payload in --json mode or the exact stderr line in text mode. */
+    protected void assertErrorOutput(boolean json, int exitCode, Closure<?> jsonAssertions, String expectedTextLine) {
+        assert exitCode == PlantFlowCli.EXIT_FAILURE
+        if (json) {
+            jsonAssertions.call(parsedStdout())
+        } else {
+            assert stderr() == expectedTextLine
+        }
+    }
+
+    /** Asserts exit 1 and dispatches to the json-mode or text-mode error assertions. */
+    protected void assertFailureOutput(boolean json, int exitCode, Closure<?> jsonAssertions, Closure<?> textAssertions) {
+        assert exitCode == PlantFlowCli.EXIT_FAILURE
+        assertDual(json, jsonAssertions, textAssertions)
+    }
+
+    /** Asserts the handler-failure report (exit 1) naming the failing Transition, in --json or text mode. */
+    protected void assertHandlerFailure(boolean json, int exitCode, String transition, String detail) {
+        assert exitCode == PlantFlowCli.EXIT_FAILURE
+        String message = "Handler failed on transition '${transition}': ${detail}"
+        if (json) {
+            def doc = parsedStdout()
+            assert doc.error == message
+            assert doc.transition == transition
+        } else {
+            assert stderr().contains(message)
+            assert stdout().isEmpty()
+        }
+    }
+
+    // --- unit-level seams ---------------------------------------------------------------
+
+    /** Invokes a private static method of {@code owner} via reflection, unwrapping the invocation cause. */
+    protected static Object invokeStatic(Class<?> owner, String name, Object... args) {
+        // a single explicitly-cast null argument arrives as a null varargs array; treat it as one null argument
+        Object[] arguments = args == null ? [null] as Object[] : args
+        Method method = owner.getDeclaredMethods().find { Method m -> m.name == name && m.parameterCount == arguments.length }
+        assert method != null: "no private static method '${name}' with ${arguments.length} parameters on ${owner.simpleName}"
+        method.accessible = true
+        try {
+            return method.invoke(null, arguments)
+        } catch (InvocationTargetException e) {
+            throw e.cause
+        }
     }
 
     /** A File with stubbed isFile()/canRead(), e.g. to simulate an unreadable file. */
