@@ -29,8 +29,10 @@ import groovy.transform.CompileStatic
  *
  * <p>Text output prints the End Place Token(s) with payload, id and timestamp,
  * then the final Execution Context variables; {@code --json} emits one document
- * {@code {endTokens, context}}. Errors exit 1 and are JSON documents in
- * {@code --json} mode.
+ * {@code {endTokens, context}}. With {@code --trace} every Firing is recorded as
+ * {@code {transition, consumed, produced}} (see {@link FiringTrace}) and printed
+ * in execution order in text mode or added as a {@code firings} list in
+ * {@code --json} mode. Errors exit 1 and are JSON documents in {@code --json} mode.
  */
 @CompileStatic
 class RunCommand {
@@ -80,15 +82,16 @@ class RunCommand {
     private static int executeAndReport(PetriNetStructure net, Params params, CliOutput cli) {
         PlantFlow flow = new PlantFlow(net, params.registry, params.context)
         flow.seedToken(params.seedToken)
+        List<Map<String, Object>> firings = params.trace ? [] : null
         try {
-            long steps = runLoop(flow, net, params.maxSteps)
+            long steps = runLoop(flow, net, params.maxSteps, firings)
             if (steps >= params.maxSteps && selectTransition(flow, net) != null) {
                 return reportStepLimit(params.maxSteps, flow, net, cli)
             }
         } catch (HandlerFailure failure) {
             return reportHandlerFailure(failure.transition, failure.cause, cli)
         }
-        printResult(flow, cli)
+        printResult(flow, cli, firings)
         return PlantFlowCli.EXIT_SUCCESS
     }
 
@@ -103,19 +106,28 @@ class RunCommand {
      * evaluated twice per firing. Guards must therefore be pure predicates
      * over the Execution Context and the consumed Tokens, with no side
      * effects, or the two evaluations could disagree.
+     *
+     * <p>When {@code firings} is non-null ({@code --trace}), each step is
+     * recorded through {@link FiringTrace#record} by diffing the Marking
+     * around the step; the pre-scanned Transition is the one {@code step()}
+     * fires, so the CLI picks the Enabled Transition and reports it itself.
      */
     @SuppressWarnings(['CatchException', 'IllegalCatch'])
-    private static long runLoop(PlantFlow flow, PetriNetStructure net, long maxSteps) {
+    private static long runLoop(PlantFlow flow, PetriNetStructure net, long maxSteps, List<Map<String, Object>> firings) {
         long steps = 0
         while (steps < maxSteps) {
             Transition firing = selectTransition(flow, net)
             if (firing == null) {
                 return steps
             }
+            Marking before = firings != null ? flow.petriNet.marking.copy() : null
             try {
                 flow.step()
             } catch (Exception e) {
                 throw new HandlerFailure(firing, e)
+            }
+            if (firings != null) {
+                firings.add(FiringTrace.record(firing, before, flow.petriNet.marking, net.places))
             }
             steps++
         }
@@ -148,12 +160,19 @@ class RunCommand {
 
     // --- output --------------------------------------------------------------------------
 
-    private static void printResult(PlantFlow flow, CliOutput cli) {
+    private static void printResult(PlantFlow flow, CliOutput cli, List<Map<String, Object>> firings) {
         List<Token> endTokens = flow.endTokens
         Map<String, Object> variables = variablesOf(flow.executionContext)
         if (cli.json) {
-            cli.out.println(Marshaller.toJson([endTokens: endTokens.collect { Token t -> tokenDoc(t) }, context: variables], true))
+            Map<String, Object> doc = [endTokens: endTokens.collect { Token t -> FiringTrace.tokenDoc(t) }, context: variables]
+            if (firings != null) {
+                doc.firings = firings
+            }
+            cli.out.println(Marshaller.toJson(doc, true))
         } else {
+            if (firings != null) {
+                FiringTrace.printText(firings, cli.out)
+            }
             printTextResult(endTokens, variables, cli.out)
         }
     }
@@ -165,10 +184,6 @@ class RunCommand {
      */
     private static Map<String, Object> variablesOf(ExecutionContext context) {
         return context.getProperty('variables') as Map<String, Object>
-    }
-
-    private static Map<String, Object> tokenDoc(Token token) {
-        return [id: token.id, timestamp: token.timestamp?.toString(), payload: token.payload]
     }
 
     private static void printTextResult(List<Token> endTokens, Map<String, Object> variables, PrintStream out) {

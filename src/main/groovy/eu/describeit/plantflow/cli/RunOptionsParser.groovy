@@ -13,10 +13,10 @@ import java.nio.file.Paths
 /**
  * Interprets the run-only options of {@code run}: {@code --token} and
  * {@code --context} (inline JSON or {@code @file}, parsed through the
- * {@link Marshaller}) and {@code --max-steps}. Malformed input raises a
- * {@link UsageError} (exit 2). {@code --trace} and {@code --classpath} are
- * accepted by the CLI's applicability registry but inert here (their behaviour
- * belongs to later tickets of spec #63).
+ * {@link Marshaller}), {@code --max-steps} and {@code --trace}. Malformed
+ * input raises a {@link UsageError} (exit 2). {@code --classpath} is accepted
+ * by the CLI's applicability registry but inert here (its behaviour belongs to
+ * a later ticket of spec #63).
  */
 @CompileStatic
 final class RunOptionsParser {
@@ -32,6 +32,7 @@ final class RunOptionsParser {
         params.seedToken = parseSeedToken(optionValue(options, CliDefinition.OPT_TOKEN))
         params.context = parseContext(optionValue(options, CliDefinition.OPT_CONTEXT))
         params.maxSteps = parseMaxSteps(optionValue(options, CliDefinition.OPT_MAX_STEPS))
+        params.trace = options.parseResult.hasMatchedOption(CliDefinition.OPT_TRACE)
         return params
     }
 
@@ -125,5 +126,6 @@ final class RunOptionsParser {
         Token seedToken = Token.of()
         ExecutionContext context = new ExecutionContext()
         long maxSteps = RunCommand.DEFAULT_MAX_STEPS
+        boolean trace = false
     }
 }
