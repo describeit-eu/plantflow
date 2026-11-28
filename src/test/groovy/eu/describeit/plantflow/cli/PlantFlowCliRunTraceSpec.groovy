@@ -40,6 +40,19 @@ class PlantFlowCliRunTraceSpec extends CliSpecSupport {
         lines.contains('  greeting: Hello world')
     }
 
+    def 'run --trace prints the timestamp and payload line for every traced Token in text mode'() {
+        when:
+        int exitCode = runPuml('run', 'sequential.puml', SEQUENTIAL_PUML, '--trace')
+
+        then:
+        exitCode == 0
+        def lines = stdout().readLines()
+        and: 'the two Firings list 4 Tokens in total, each with its own timestamp and payload line'
+        lines.count { String line -> line.startsWith('          timestamp: ') } == 4
+        lines.count { String line -> line ==~ /          timestamp: \d{4}-\d{2}-\d{2}T.+/ } == 4
+        lines.count { String line -> line.startsWith('          payload: ') } == 4
+    }
+
     // --- --json mode ------------------------------------------------------------------
 
     def 'run --json --trace adds the firings list in execution order to the run document'() {
