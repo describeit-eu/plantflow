@@ -1,5 +1,6 @@
 package eu.describeit.plantflow.cli
 
+import eu.describeit.plantflow.support.ExternalProviderSupport
 import spock.lang.Subject
 import spock.lang.Unroll
 
@@ -32,11 +33,11 @@ class PlantFlowCliRunClasspathSpec extends CliSpecSupport {
     @Unroll
     def 'run --classpath <dir> discovers the external provider and the diagram completes with exit 0 (json: #json)'() {
         given: 'a compiled provider with its service file in a temp dir off the test classpath'
-        Path providerDir = writeExternalProvider('ext', 'ExternalHandlerProvider', 'external action')
+        Path providerDir = ExternalProviderSupport.writeExternalProvider(tempDir, 'ext', 'ExternalHandlerProvider', 'external action')
         File puml = writePuml('external.puml', EXTERNAL_ACTION_PUML)
 
         when:
-        int exitCode = runCli('run', puml.path, *jsonArgs(json), '--classpath', providerDir.toString())
+        int exitCode = runWithClasspath(puml, json, providerDir.toString())
 
         then:
         exitCode == 0
@@ -51,7 +52,7 @@ class PlantFlowCliRunClasspathSpec extends CliSpecSupport {
     @Unroll
     def 'the same diagram without --classpath fails the pre-flight check with exit 1 (json: #json)'() {
         given: 'the external provider exists on disk but is not passed via --classpath'
-        writeExternalProvider('ext', 'ExternalHandlerProvider', 'external action')
+        ExternalProviderSupport.writeExternalProvider(tempDir, 'ext', 'ExternalHandlerProvider', 'external action')
 
         when:
         int exitCode = runPuml('run', 'external.puml', EXTERNAL_ACTION_PUML, *jsonArgs(json))
@@ -72,13 +73,13 @@ class PlantFlowCliRunClasspathSpec extends CliSpecSupport {
 
     def 'run --classpath with multiple pathSeparator-joined entries loads all of them'() {
         given: 'two separate provider dirs, each off the test classpath, each supplying one action'
-        Path dirOne = writeExternalProvider('ext-one', 'OneProvider', 'cp action one')
-        Path dirTwo = writeExternalProvider('ext-two', 'TwoProvider', 'cp action two')
+        Path dirOne = ExternalProviderSupport.writeExternalProvider(tempDir, 'ext-one', 'OneProvider', 'cp action one')
+        Path dirTwo = ExternalProviderSupport.writeExternalProvider(tempDir, 'ext-two', 'TwoProvider', 'cp action two')
         String joined = "${dirOne}${File.pathSeparator}${dirTwo}"
         File puml = writePuml('two-actions.puml', TWO_ACTIONS_PUML)
 
         when:
-        int exitCode = runCli('run', puml.path, '--json', '--classpath', joined)
+        int exitCode = runWithClasspath(puml, true, joined)
 
         then: 'both providers were discovered, so the pre-flight check passes and the run completes'
         exitCode == 0
@@ -87,8 +88,8 @@ class PlantFlowCliRunClasspathSpec extends CliSpecSupport {
 
     def 'the multi-provider diagram without --classpath reports both action labels as missing'() {
         given:
-        writeExternalProvider('ext-one', 'OneProvider', 'cp action one')
-        writeExternalProvider('ext-two', 'TwoProvider', 'cp action two')
+        ExternalProviderSupport.writeExternalProvider(tempDir, 'ext-one', 'OneProvider', 'cp action one')
+        ExternalProviderSupport.writeExternalProvider(tempDir, 'ext-two', 'TwoProvider', 'cp action two')
 
         when:
         int exitCode = runPuml('run', 'two-actions.puml', TWO_ACTIONS_PUML, '--json')
@@ -103,7 +104,7 @@ class PlantFlowCliRunClasspathSpec extends CliSpecSupport {
         Path emptyDir = Files.createDirectories(tempDir.resolve('empty-cp'))
 
         when:
-        int exitCode = runPuml('run', 'sequential.puml', SEQUENTIAL_PUML, '--json', '--classpath', emptyDir.toString())
+        int exitCode = runWithClasspath('sequential.puml', SEQUENTIAL_PUML, emptyDir.toString(), true)
 
         then: 'the test-classpath providers are visible through the parent loader, so the run succeeds'
         exitCode == 0
@@ -119,7 +120,7 @@ class PlantFlowCliRunClasspathSpec extends CliSpecSupport {
         File puml = writePuml('sequential.puml', SEQUENTIAL_PUML)
 
         when:
-        int exitCode = runCli('run', puml.path, *jsonArgs(json), '--classpath', missing)
+        int exitCode = runWithClasspath(puml, json, missing)
 
         then:
         assert exitCode == PlantFlowCli.EXIT_USAGE
@@ -135,12 +136,12 @@ class PlantFlowCliRunClasspathSpec extends CliSpecSupport {
 
     def 'run --classpath with one existing and one nonexistent entry exits 2'() {
         given:
-        Path existing = writeExternalProvider('ext', 'ExternalHandlerProvider', 'external action')
+        Path existing = ExternalProviderSupport.writeExternalProvider(tempDir, 'ext', 'ExternalHandlerProvider', 'external action')
         String missing = tempDir.resolve('no-such-dir').toString()
         File puml = writePuml('external.puml', EXTERNAL_ACTION_PUML)
 
         when:
-        int exitCode = runCli('run', puml.path, '--classpath', "${existing}${File.pathSeparator}${missing}")
+        int exitCode = runWithClasspath(puml, false, "${existing}${File.pathSeparator}${missing}")
 
         then:
         exitCode == PlantFlowCli.EXIT_USAGE
@@ -160,39 +161,5 @@ class PlantFlowCliRunClasspathSpec extends CliSpecSupport {
 
         where:
         subcommand << ['validate', 'inspect']
-    }
-
-    // --- helpers ---------------------------------------------------------------------------
-
-    /**
-     * Compiles {@code external.<className>} into {@code tempDir/<dirName>}, registering an
-     * action under {@code label}, writes the {@code META-INF/services} file and returns the
-     * provider directory (which is not on the test classpath).
-     */
-    private Path writeExternalProvider(String dirName, String className, String label) {
-        Path dir = Files.createDirectories(tempDir.resolve(dirName))
-        Path source = dir.resolve("${className}.java")
-        Files.writeString(source, """package external;
-
-import eu.describeit.plantflow.HandlerProvider;
-import eu.describeit.plantflow.HandlerRegistry;
-
-public class ${className} implements HandlerProvider {
-    @Override
-    public void register(HandlerRegistry registry) {
-        registry.registerAction("${label}", (ctx, tok) -> tok);
-    }
-}
-""")
-        int exitCode = ToolProvider.systemJavaCompiler.run(
-            null, null, null,
-            '-classpath', System.getProperty('java.class.path'),
-            '-d', dir.toString(),
-            source.toString())
-        assert exitCode == 0: "external provider ${className} must compile"
-        Files.createDirectories(dir.resolve('META-INF/services'))
-        Files.writeString(dir.resolve('META-INF/services/eu.describeit.plantflow.HandlerProvider'),
-            "external.${className}\n")
-        return dir
     }
 }

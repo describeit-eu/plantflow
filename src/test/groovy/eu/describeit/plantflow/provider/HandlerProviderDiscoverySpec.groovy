@@ -5,6 +5,7 @@ import eu.describeit.plantflow.HandlerProvider
 import eu.describeit.plantflow.HandlerProviders
 import eu.describeit.plantflow.HandlerRegistry
 import eu.describeit.plantflow.engine.Token
+import eu.describeit.plantflow.support.ExternalProviderSupport
 import spock.lang.Specification
 import spock.lang.Subject
 import spock.lang.TempDir
@@ -12,7 +13,6 @@ import spock.lang.TempDir
 import javax.tools.ToolProvider
 
 import static org.junit.jupiter.api.Assumptions.assumeTrue
-import java.nio.file.Files
 import java.nio.file.Path
 
 /**
@@ -93,7 +93,8 @@ class HandlerProviderDiscoverySpec extends Specification {
         assumeTrue(ToolProvider.systemJavaCompiler != null, 'system Java compiler unavailable on this runtime')
 
         and: 'a child class loader holding a compiled external provider plus its service file'
-        def childLoader = externalProviderClassLoader(tempDir)
+        Path providerDir = ExternalProviderSupport.writeExternalProvider(tempDir, 'ext', 'ExternalHandlerProvider', 'external action', 'external guard')
+        def childLoader = ExternalProviderSupport.classLoaderFor(providerDir)
 
         when:
         List<HandlerProvider> providers = HandlerProviders.discover(childLoader)
@@ -187,35 +188,4 @@ class HandlerProviderDiscoverySpec extends Specification {
         assert registry.getAction(actionLabel).execute(new ExecutionContext([:]), Token.of(payload)).payload == payload
     }
 
-    /** Compiles an external provider into the dir, writes its service file, and returns a child loader that sees it. */
-    private static URLClassLoader externalProviderClassLoader(Path dir) {
-        compileExternalProvider(dir)
-        Files.createDirectories(dir.resolve('META-INF/services'))
-        Files.writeString(dir.resolve('META-INF/services/eu.describeit.plantflow.HandlerProvider'),
-            'external.ExternalHandlerProvider\n')
-        return new URLClassLoader([dir.toUri().toURL()] as URL[], HandlerProvider.classLoader)
-    }
-
-    private static void compileExternalProvider(Path dir) {
-        Path source = dir.resolve('ExternalHandlerProvider.java')
-        Files.writeString(source, '''package external;
-
-import eu.describeit.plantflow.HandlerProvider;
-import eu.describeit.plantflow.HandlerRegistry;
-
-public class ExternalHandlerProvider implements HandlerProvider {
-    @Override
-    public void register(HandlerRegistry registry) {
-        registry.registerGuard("external guard", (ctx, tok) -> true);
-        registry.registerAction("external action", (ctx, tok) -> tok);
-    }
-}
-''')
-        int exitCode = ToolProvider.systemJavaCompiler.run(
-            null, null, null,
-            '-classpath', System.getProperty('java.class.path'),
-            '-d', dir.toString(),
-            source.toString())
-        assert exitCode == 0: 'external provider must compile'
-    }
 }

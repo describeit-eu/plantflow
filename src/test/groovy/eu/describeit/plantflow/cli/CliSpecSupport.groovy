@@ -253,6 +253,18 @@ abstract class CliSpecSupport extends Specification {
             'the last Firing does not produce the End Place Token(s)'
     }
 
+    // --- --classpath helpers (ticket #71) --------------------------------------------------
+
+    /** Runs {@code run} on the given .puml file with {@code --classpath <classpath>}, plus {@code --json} when {@code json}. */
+    protected int runWithClasspath(File puml, boolean json, String classpath) {
+        return runCli('run', puml.path, *jsonArgs(json), '--classpath', classpath)
+    }
+
+    /** Writes {@code content} to a .puml file in the temp dir and runs {@code run --classpath <classpath>} on it, plus {@code --json} when {@code json}. */
+    protected int runWithClasspath(String fileName, String content, String classpath, boolean json = false) {
+        return runWithClasspath(writePuml(fileName, content), json, classpath)
+    }
+
     // --- unit-level seams ---------------------------------------------------------------
 
     /** Builds a Marking holding {@code tokens} on {@code place}, in the given order. */
