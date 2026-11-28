@@ -2,6 +2,7 @@ package eu.describeit.plantflow.cli
 
 import eu.describeit.plantflow.ActivityDiagramParser
 import eu.describeit.plantflow.ExecutionContext
+import eu.describeit.plantflow.HandlerProvider
 import eu.describeit.plantflow.HandlerProviders
 import eu.describeit.plantflow.HandlerRegistry
 import eu.describeit.plantflow.Marshaller
@@ -69,7 +70,11 @@ class RunCommand {
         } catch (IOException e) {
             return cli.reportInvalid(ValidateCommand.ioErrorMessage(e))
         }
-        params.registry = registerProviders(params)
+        try {
+            params.registry = registerProviders(params)
+        } catch (RecordingHandlerRegistry.DuplicateLabelException e) {
+            return reportDuplicateLabel(e, cli)
+        }
         RequiredLabels required = RequiredLabels.collect(net)
         List<String> missingGuards = required.guards.findAll { String label -> !params.registry.hasGuard(label) }
         List<String> missingActions = required.actions.findAll { String label -> !params.registry.hasAction(label) }
@@ -79,21 +84,31 @@ class RunCommand {
         return executeAndReport(net, params, cli)
     }
 
-    // --- provider discovery (ticket #71: --classpath) --------------------------------------
+    // --- provider discovery (ticket #71: --classpath; ticket #72: duplicate-label detection) ---
 
     /**
-     * Registers every discovered Handler Provider into a fresh registry. With
-     * {@code --classpath} entries, discovery runs against a child
-     * {@link URLClassLoader} whose parent is the CLI's class loader, so the
-     * entries' {@code META-INF/services} files are found in addition to the
-     * default class path; without the option the default class loader is used
-     * (unchanged behaviour). The child loader is deliberately not closed: the
-     * registered handlers may still load classes from it during the run.
+     * Registers every discovered Handler Provider into a fresh
+     * {@link RecordingHandlerRegistry}. With {@code --classpath} entries,
+     * discovery runs against a child {@link URLClassLoader} whose parent is the
+     * CLI's class loader, so the entries' {@code META-INF/services} files are
+     * found in addition to the default class path; without the option the
+     * default class loader is used (unchanged behaviour). The child loader is
+     * deliberately not closed: the registered handlers may still load classes
+     * from it during the run.
+     *
+     * <p>Each provider's {@code register(registry)} call runs against the
+     * recording view, so a label already taken by a DIFFERENT provider fails
+     * the run before anything fires with a {@code DuplicateLabelException}
+     * (ticket #72); {@link HandlerRegistry} itself keeps overwriting silently.
      */
     private static HandlerRegistry registerProviders(Params params) {
         ClassLoader providerLoader = classpathClassLoader(params.classpathEntries)
-        HandlerRegistry registry = new HandlerRegistry()
-        return providerLoader != null ? HandlerProviders.registerAll(registry, providerLoader) : HandlerProviders.registerAll(registry)
+        RecordingHandlerRegistry registry = new RecordingHandlerRegistry()
+        List<HandlerProvider> providers = providerLoader != null ? HandlerProviders.discover(providerLoader) : HandlerProviders.discover()
+        for (HandlerProvider provider : providers) {
+            registry.registerProvider(provider)
+        }
+        return registry
     }
 
     /** A child {@link URLClassLoader} over the {@code --classpath} entries, or null when none were given. */
@@ -240,6 +255,20 @@ class RunCommand {
             cli.err.println(MSG_MISSING)
             guards.each { String label -> cli.err.println("${PREFIX_GUARD}'${label}'") }
             actions.each { String label -> cli.err.println("${PREFIX_ACTION}'${label}'") }
+        }
+        return PlantFlowCli.EXIT_FAILURE
+    }
+
+    /**
+     * Reports a duplicate label registered by two different providers (ticket
+     * #72): exit 1 before anything fires. The error names the label, its kind
+     * (guard or action) and both provider class names; in {@code --json} mode
+     * the error document carries them as {@code label}, {@code kind} and
+     * {@code providers}.
+     */
+    private static int reportDuplicateLabel(RecordingHandlerRegistry.DuplicateLabelException e, CliOutput cli) {
+        cli.emit([(ERR_KEY): e.message, label: e.label, kind: e.kind, providers: [e.firstProvider, e.secondProvider]]) {
+            cli.err.println(e.message)
         }
         return PlantFlowCli.EXIT_FAILURE
     }

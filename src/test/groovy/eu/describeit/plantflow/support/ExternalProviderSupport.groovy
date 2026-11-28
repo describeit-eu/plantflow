@@ -49,6 +49,47 @@ ${guardRegistration}        registry.registerAction("${actionLabel}", (ctx, tok)
         return dir
     }
 
+    /**
+     * Compiles {@code external.<className>} into {@code baseDir/<dirName>} like
+     * {@link #writeExternalProvider}, but emits the registrations as one CHAINED
+     * call (each {@code register*} return value feeds the next), optionally
+     * starting with a guard. Used by the duplicate-label spec so the fluent
+     * return of the registry is exercised too.
+     */
+    static Path writeChainingExternalProvider(Path baseDir, String dirName, String className, String guardLabel, String... actionLabels) {
+        Path dir = Files.createDirectories(baseDir.resolve(dirName))
+        assert actionLabels.length >= 1: 'at least one action label is required'
+        StringBuilder chain = new StringBuilder('        registry')
+        if (guardLabel != null) {
+            chain.append(".registerGuard(\"${guardLabel}\", (ctx, tok) -> true)\n")
+        }
+        actionLabels.eachWithIndex { String actionLabel, int i ->
+            chain.append(i == 0 && guardLabel == null ? '.' : '                .')
+            chain.append("registerAction(\"${actionLabel}\", (ctx, tok) -> tok)")
+            chain.append(i == actionLabels.length - 1 ? ';\n' : '\n')
+        }
+        Path source = dir.resolve("${className}.java")
+        Files.writeString(source, """package external;
+
+import eu.describeit.plantflow.HandlerProvider;
+import eu.describeit.plantflow.HandlerRegistry;
+
+public class ${className} implements HandlerProvider {
+    @Override
+    public void register(HandlerRegistry registry) {
+${chain}    }
+}
+""")
+        int exitCode = ToolProvider.systemJavaCompiler.run(
+            null, null, null,
+            '-classpath', System.getProperty('java.class.path'),
+            '-d', dir.toString(),
+            source.toString())
+        assert exitCode == 0: "external provider ${className} must compile"
+        writeServiceFile(dir, "external.${className}")
+        return dir
+    }
+
     /** Writes the {@code META-INF/services} file naming {@code providerClassName} into {@code dir}. */
     static void writeServiceFile(Path dir, String providerClassName) {
         Files.createDirectories(dir.resolve('META-INF/services'))

@@ -20,7 +20,7 @@ class RunTestHandlerProvider implements HandlerProvider {
     @Override
     void register(HandlerRegistry registry) {
         registry.registerGuard('approved?') { ExecutionContext ctx, Token tok -> true }
-        registry.registerGuard('!(approved?)') { ExecutionContext ctx, Token tok -> false }
+            .registerGuard('!(approved?)') { ExecutionContext ctx, Token tok -> false }
         registry.registerGuard('more?') { ExecutionContext ctx, Token tok -> loops(ctx) < 2 }
         registry.registerGuard('!(more?)') { ExecutionContext ctx, Token tok -> loops(ctx) >= 2 }
         registry.registerGuard('explode?') { ExecutionContext ctx, Token tok -> throw new RuntimeException('guard kaput') }
@@ -39,7 +39,7 @@ class RunTestHandlerProvider implements HandlerProvider {
         registry.registerGuard('!(mode fast?)') { ExecutionContext ctx, Token tok -> ctx.get('mode') != 'fast' }
 
         registry.registerAction('Hello world') { ExecutionContext ctx, Token tok -> ctx.set('greeting', 'Hello world'); return tok }
-        registry.registerAction('groovy goodness') { ExecutionContext ctx, Token tok -> return tok }
+            .registerAction('groovy goodness') { ExecutionContext ctx, Token tok -> return tok }
         registry.registerAction('approve') { ExecutionContext ctx, Token tok -> ctx.set('decision', 'approved'); return tok }
         registry.registerAction('reject') { ExecutionContext ctx, Token tok -> ctx.set('decision', 'rejected'); return tok }
         registry.registerAction('branch a') { ExecutionContext ctx, Token tok -> return tok }
