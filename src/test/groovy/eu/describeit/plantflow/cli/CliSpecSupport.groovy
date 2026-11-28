@@ -1,6 +1,9 @@
 package eu.describeit.plantflow.cli
 
 import eu.describeit.plantflow.Marshaller
+import eu.describeit.plantflow.engine.Marking
+import eu.describeit.plantflow.engine.Place
+import eu.describeit.plantflow.engine.Token
 import groovy.cli.picocli.OptionAccessor
 import spock.lang.Specification
 import spock.lang.TempDir
@@ -199,7 +202,75 @@ abstract class CliSpecSupport extends Specification {
         }
     }
 
+    // --- --trace helpers (ticket #70) ----------------------------------------------------
+
+    /** Writes {@code content} to a .puml file and runs {@code run --trace}, plus {@code --json} when {@code json}. */
+    protected int runTraced(String fileName, String content, boolean json) {
+        List<String> args = ['run', writePuml(fileName, content).path] + jsonArgs(json).toList() + ['--trace']
+        return runCli(args as String[])
+    }
+
+    /** The {@code '  [n] Transition'} lines of a text-mode trace, in execution order. */
+    protected List<String> firingLines() {
+        return stdout().readLines().findAll { String line -> line ==~ /  \[\d+] .+/ }
+    }
+
+    /** The Token ids listed as {@code '- id:'} lines, in output order. */
+    protected static List<String> tokenIds(List<String> lines) {
+        return lines.findAll { String line -> line.contains('- id:') }
+            .collect { String line -> line.replaceAll(/.*- id: /, '') }
+    }
+
+    /** Asserts the firings of a parsed run document fired exactly {@code expectedTransitions}, in execution order. */
+    protected static void assertFirings(Map doc, List<String> expectedTransitions) {
+        assert (doc.firings as List)*.transition == expectedTransitions
+    }
+
+    /** Asserts the traced Transitions include all of {@code present} and none of {@code absent} (the actually-taken path). */
+    protected static void assertTracedPath(Map doc, List<String> present, List<String> absent) {
+        List<String> transitions = (doc.firings as List)*.transition
+        present.each { String transition -> assert transitions.contains(transition) }
+        absent.each { String transition -> assert !transitions.contains(transition) }
+    }
+
+    /** Asserts a Firing consumed {@code consumed} and produced {@code produced} Tokens. */
+    protected static void assertFiringTokenCounts(Map firing, int consumed, int produced) {
+        assert (firing.consumed as List).size() == consumed
+        assert (firing.produced as List).size() == produced
+    }
+
+    /**
+     * Asserts the Token flow of a run document: each Firing consumes exactly what the
+     * previous Firing produced, and the last Firing produces the End Place Token(s).
+     */
+    protected static void assertTokenChain(Map doc) {
+        List firings = doc.firings as List
+        (1..<firings.size()).each { int i ->
+            assert firings[i].consumed*.id == firings[i - 1].produced*.id:
+                "Firing ${i + 1} (${firings[i].transition}) does not consume the Tokens produced by Firing ${i} (${firings[i - 1].transition})"
+        }
+        assert firings.last().produced*.id == (doc.endTokens as List)*.id:
+            'the last Firing does not produce the End Place Token(s)'
+    }
+
     // --- unit-level seams ---------------------------------------------------------------
+
+    /** Builds a Marking holding {@code tokens} on {@code place}, in the given order. */
+    protected static Marking markingWith(Place place, Token... tokens) {
+        Marking marking = new Marking(1)
+        tokens.each { Token token -> marking.addToken(place, token) }
+        return marking
+    }
+
+    /** Asserts the ids of the consumed Tokens of a Firing recorded by {@link FiringTrace#record}. */
+    protected static void assertConsumedIds(Map<String, Object> firing, List<String> expectedIds) {
+        assert (firing.consumed as List<Map<String, Object>>)*.id == expectedIds
+    }
+
+    /** Asserts the ids of the produced Tokens of a Firing recorded by {@link FiringTrace#record}. */
+    protected static void assertProducedIds(Map<String, Object> firing, List<String> expectedIds) {
+        assert (firing.produced as List<Map<String, Object>>)*.id == expectedIds
+    }
 
     /** Invokes a private static method of {@code owner} via reflection, unwrapping the invocation cause. */
     protected static Object invokeStatic(Class<?> owner, String name, Object... args) {

@@ -1,6 +1,5 @@
 package eu.describeit.plantflow.cli
 
-import eu.describeit.plantflow.engine.Marking
 import eu.describeit.plantflow.engine.Place
 import eu.describeit.plantflow.engine.Token
 import eu.describeit.plantflow.engine.Transition
@@ -23,20 +22,15 @@ class FiringTraceSpec extends CliSpecSupport {
         Token kept = Token.of([kept: true])
         Token consumed = Token.of([consumed: true])
         Token produced = Token.of([produced: true])
-        Marking before = new Marking(1)
-        before.addToken(place, kept)
-        before.addToken(place, consumed)
-        Marking after = new Marking(1)
-        after.addToken(place, produced)
-        after.addToken(place, kept)
 
         when:
-        Map<String, Object> firing = FiringTrace.record(transition, before, after, [place])
+        Map<String, Object> firing = FiringTrace.record(transition,
+            markingWith(place, kept, consumed), markingWith(place, produced, kept), [place])
 
         then: 'the Token found only after scanning past another Token is still matched by identity'
         firing.transition == 't0'
-        (firing.consumed as List<Map<String, Object>>)*.id == [consumed.id]
-        (firing.produced as List<Map<String, Object>>)*.id == [produced.id]
+        assertConsumedIds(firing, [consumed.id])
+        assertProducedIds(firing, [produced.id])
         (firing.consumed as List<Map<String, Object>>)[0].payload == [consumed: true]
     }
 
@@ -46,17 +40,14 @@ class FiringTraceSpec extends CliSpecSupport {
         Transition transition = new Transition(0, 't0')
         Token first = Token.of()
         Token second = Token.of()
-        Marking before = new Marking(1)
-        before.addToken(place, first)
-        before.addToken(place, second)
-        Marking after = new Marking(1)
 
         when:
-        Map<String, Object> firing = FiringTrace.record(transition, before, after, [place])
+        Map<String, Object> firing = FiringTrace.record(transition,
+            markingWith(place, first, second), markingWith(place), [place])
 
         then: 'both Tokens are consumed, each scanned against the shrinking remainder'
-        (firing.consumed as List<Map<String, Object>>)*.id == [first.id, second.id]
-        firing.produced == []
+        assertConsumedIds(firing, [first.id, second.id])
+        assertProducedIds(firing, [])
     }
 
     def 'record tells distinct Tokens with equal payloads apart by identity'() {
@@ -65,18 +56,14 @@ class FiringTraceSpec extends CliSpecSupport {
         Transition transition = new Transition(0, 't0')
         Token kept = Token.of([a: 1])
         Token dropped = Token.of([a: 1])
-        Marking before = new Marking(1)
-        before.addToken(place, kept)
-        before.addToken(place, dropped)
-        Marking after = new Marking(1)
-        after.addToken(place, kept)
 
         when:
-        Map<String, Object> firing = FiringTrace.record(transition, before, after, [place])
+        Map<String, Object> firing = FiringTrace.record(transition,
+            markingWith(place, kept, dropped), markingWith(place, kept), [place])
 
         then: 'only the dropped Token instance is consumed, not the equal-payload survivor'
-        (firing.consumed as List<Map<String, Object>>)*.id == [dropped.id]
-        firing.produced == []
+        assertConsumedIds(firing, [dropped.id])
+        assertProducedIds(firing, [])
     }
 
     def 'record removes the identity match at its real index, not index 0'() {
@@ -86,20 +73,14 @@ class FiringTraceSpec extends CliSpecSupport {
         Token x = Token.of([n: 'x'])
         Token y = Token.of([n: 'y'])
         Token z = Token.of([n: 'z'])
-        Marking before = new Marking(1)
-        before.addToken(place, x)
-        before.addToken(place, y)
-        before.addToken(place, z)
-        Marking after = new Marking(1)
-        after.addToken(place, z)
-        after.addToken(place, y)
 
         when:
-        Map<String, Object> firing = FiringTrace.record(transition, before, after, [place])
+        Map<String, Object> firing = FiringTrace.record(transition,
+            markingWith(place, x, y, z), markingWith(place, z, y), [place])
 
         then: 'exactly x is consumed; y and z are still present and not reported'
-        (firing.consumed as List<Map<String, Object>>)*.id == [x.id]
-        firing.produced == []
+        assertConsumedIds(firing, [x.id])
+        assertProducedIds(firing, [])
     }
 
     def 'record treats a repeated Token instance per occurrence'() {
@@ -107,17 +88,13 @@ class FiringTraceSpec extends CliSpecSupport {
         Place place = new Place(0, 'p0')
         Transition transition = new Transition(0, 't0')
         Token duplicated = Token.of([n: 'dup'])
-        Marking before = new Marking(1)
-        before.addToken(place, duplicated)
-        before.addToken(place, duplicated)
-        Marking after = new Marking(1)
-        after.addToken(place, duplicated)
 
         when:
-        Map<String, Object> firing = FiringTrace.record(transition, before, after, [place])
+        Map<String, Object> firing = FiringTrace.record(transition,
+            markingWith(place, duplicated, duplicated), markingWith(place, duplicated), [place])
 
         then: 'one copy is consumed, the other is still present'
-        (firing.consumed as List<Map<String, Object>>)*.id == [duplicated.id]
-        firing.produced == []
+        assertConsumedIds(firing, [duplicated.id])
+        assertProducedIds(firing, [])
     }
 }
