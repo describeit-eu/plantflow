@@ -56,6 +56,19 @@ abstract class CliSpecSupport extends Specification {
         return runCli(subcommand, puml.path, *extraArgs)
     }
 
+    /** Writes {@code json} content to a .json file in the temp dir and returns the File. */
+    protected File writeJsonFile(String name, String json) {
+        File file = tempDir.resolve(name).toFile()
+        file.text = json
+        return file
+    }
+
+    /** Writes the puml and runs {@code run} with {@code --json} (when {@code json}) plus the extra options. */
+    protected int runWithOptions(String fileName, String content, boolean json, String... options) {
+        String[] args = (['run', writePuml(fileName, content).path] + jsonArgs(json).toList() + options.toList()) as String[]
+        return runCli(args)
+    }
+
     /** Parses CLI args with the real {@link CliDefinition}, returning the OptionAccessor. */
     protected OptionAccessor parseArgs(String... args) {
         new CliDefinition().newCli(errStream()).parse(args as String[])

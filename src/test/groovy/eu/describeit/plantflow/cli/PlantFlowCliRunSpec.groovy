@@ -209,8 +209,7 @@ class PlantFlowCliRunSpec extends CliSpecSupport {
 
     def 'run accepts the run-only options --token/--context/--max-steps/--trace/--classpath'() {
         given:
-        File payloadFile = tempDir.resolve('payload.json').toFile()
-        payloadFile.text = '{"seed":"yes"}'
+        File payloadFile = writeJsonFile('payload.json', '{"seed":"yes"}')
 
         when: 'all run-only options are given at once'
         int exitCode = runPuml('run', 'sequential.puml', SEQUENTIAL_PUML, '--json',
@@ -227,7 +226,7 @@ class PlantFlowCliRunSpec extends CliSpecSupport {
 
     def 'run accepts an inline JSON seed token with --token'() {
         when:
-        int exitCode = runPuml('run', 'sequential.puml', SEQUENTIAL_PUML, '--json', '--token', '{"seed":"inline"}')
+        int exitCode = runWithOptions('sequential.puml', SEQUENTIAL_PUML, true, '--token', '{"seed":"inline"}')
 
         then:
         exitCode == 0
@@ -237,43 +236,25 @@ class PlantFlowCliRunSpec extends CliSpecSupport {
     // --- --token / --context input (ticket #68) -------------------------------------------
 
     @Unroll
-    def 'run --token inline payload reaches guards and actions and appears in the End Token (json: #json)'() {
+    def 'run --token #source payload reaches guards and actions and appears in the End Token (json: #json)'() {
+        given: 'the token argument, inline JSON or an @file'
+        File payloadFile = writeJsonFile('payload.json', '{"seed":"fromFile"}')
+        String tokenArg = source == '@file' ? "@${payloadFile.path}" : '{"seed":"inline"}'
+        String seed = source == '@file' ? 'fromFile' : 'inline'
+
         when: 'the guard reads the seed payload and the action records it into the context'
-        int exitCode = runPuml('run', 'seed.puml', SEED_PUML, *jsonArgs(json), '--token', '{"seed":"inline"}')
-
-        then:
-        exitCode == 0
-        assertDual(json,
-            { def doc = parsedStdout()
-              assert doc.endTokens[0].payload == [seed: 'inline']
-              assert doc.context.seenSeed == 'inline' },
-            { assert stdout().contains('payload: [seed:inline]')
-              assert stdout().contains('  seenSeed: inline') })
-
-        where:
-        json << [false, true]
-    }
-
-    @Unroll
-    def 'run --token @file seeds the Token payload from the file (json: #json)'() {
-        given:
-        File payloadFile = tempDir.resolve('payload.json').toFile()
-        payloadFile.text = '{"seed":"fromFile"}'
-
-        when:
-        int exitCode = runPuml('run', 'seed.puml', SEED_PUML, *jsonArgs(json), '--token', "@${payloadFile.path}")
+        int exitCode = runWithOptions('seed.puml', SEED_PUML, json, '--token', tokenArg)
 
         then: 'the payload reaches the guard/action and the End Token'
         exitCode == 0
-        assertDual(json,
-            { def doc = parsedStdout()
-              assert doc.endTokens[0].payload == [seed: 'fromFile']
-              assert doc.context.seenSeed == 'fromFile' },
-            { assert stdout().contains('payload: [seed:fromFile]')
-              assert stdout().contains('  seenSeed: fromFile') })
+        assertSeedReached(json, seed)
 
         where:
-        json << [false, true]
+        source   | json
+        'inline' | false
+        'inline' | true
+        '@file'  | false
+        '@file'  | true
     }
 
     def 'run without --token uses the default seed Token and the guard sees its empty payload'() {
@@ -289,36 +270,24 @@ class PlantFlowCliRunSpec extends CliSpecSupport {
     }
 
     @Unroll
-    def 'run --context inline variable is visible to guards and actions and appears in the final context (json: #json)'() {
+    def 'run --context #source variable is visible to guards and actions and appears in the final context (json: #json)'() {
+        given: 'the context argument, inline JSON or an @file'
+        File contextFile = writeJsonFile('context.json', '{"mode":"fast"}')
+        String contextArg = source == '@file' ? "@${contextFile.path}" : '{"mode":"fast"}'
+
         when: 'the guard branches on the context variable and the action echoes it back'
-        int exitCode = runPuml('run', 'mode.puml', MODE_PUML, *jsonArgs(json), '--context', '{"mode":"fast"}')
-
-        then:
-        exitCode == 0
-        assertDual(json,
-            { def doc = parsedStdout()
-              assert doc.context.mode == 'fast'
-              assert doc.context.echoed == 'fast' },
-            { assert stdout().contains('  mode: fast')
-              assert stdout().contains('  echoed: fast') })
-
-        where:
-        json << [false, true]
-    }
-
-    def 'run --context @file sets the initial Execution Context variables from the file'() {
-        given:
-        File contextFile = tempDir.resolve('context.json').toFile()
-        contextFile.text = '{"mode":"fast"}'
-
-        when:
-        int exitCode = runPuml('run', 'mode.puml', MODE_PUML, '--json', '--context', "@${contextFile.path}")
+        int exitCode = runWithOptions('mode.puml', MODE_PUML, json, '--context', contextArg)
 
         then: 'the guard saw the variable (fast branch) and it appears in the final context output'
         exitCode == 0
-        def doc = parsedStdout()
-        doc.context.mode == 'fast'
-        doc.context.echoed == 'fast'
+        assertContextEchoed(json)
+
+        where:
+        source   | json
+        'inline' | false
+        'inline' | true
+        '@file'  | false
+        '@file'  | true
     }
 
     def 'run without --context uses an empty Execution Context and guards see no variables'() {
@@ -503,8 +472,7 @@ class PlantFlowCliRunSpec extends CliSpecSupport {
     def 'run with an @file that exists but cannot be read exits 2 (#option)'() {
         given:
         File puml = writePuml('sequential.puml', SEQUENTIAL_PUML)
-        File secret = tempDir.resolve('secret.json').toFile()
-        secret.text = '{"a":1}'
+        File secret = writeJsonFile('secret.json', '{"a":1}')
         assert secret.setReadable(false)
 
         when:
@@ -614,5 +582,27 @@ class PlantFlowCliRunSpec extends CliSpecSupport {
         then:
         exitCode == 0
         stdout().contains('run')
+    }
+
+    // --- shared dual-mode assertions for the --token/--context scenarios -------------------
+
+    /** Asserts the seed payload reached both the End Token and the Execution Context. */
+    private void assertSeedReached(boolean json, String seed) {
+        assertDual(json,
+            { def doc = parsedStdout()
+              assert doc.endTokens[0].payload == [seed: seed]
+              assert doc.context.seenSeed == seed },
+            { assert stdout().contains("payload: [seed:${seed}]")
+              assert stdout().contains("  seenSeed: ${seed}") })
+    }
+
+    /** Asserts the 'mode' context variable was visible to the guard and echoed into the final context. */
+    private void assertContextEchoed(boolean json) {
+        assertDual(json,
+            { def doc = parsedStdout()
+              assert doc.context.mode == 'fast'
+              assert doc.context.echoed == 'fast' },
+            { assert stdout().contains('  mode: fast')
+              assert stdout().contains('  echoed: fast') })
     }
 }
