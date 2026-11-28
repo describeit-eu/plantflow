@@ -144,6 +144,29 @@ class PlantFlowCliDuplicateLabelSpec extends CliSpecSupport {
         json << [false, true]
     }
 
+    // --- same-provider re-registration stays a silent overwrite -------------------------
+
+    @Unroll
+    def 'one provider re-registering its OWN action label twice runs to exit 0 with no duplicate error (json: #json)'() {
+        given: 'a single compiled provider that registers the same action label twice via chained register calls'
+        Path dirA = ExternalProviderSupport.writeChainingExternalProvider(tempDir, 'ext-a', 'ReregisteringProvider', null, 'shared action', 'shared action')
+        File puml = writePuml('self-reregister.puml', ACTION_PUML)
+
+        when:
+        int exitCode = runWithClasspath(puml, json, dirA.toString())
+
+        then: 'the run succeeds and no duplicate-label error is reported anywhere'
+        exitCode == 0
+        assertDual(json,
+            { assert parsedStdout().endTokens.size() == 1 },
+            { assert stdout().contains('End Place Token(s):') })
+        assert !stdout().contains('Duplicate')
+        assert !stderr().contains('Duplicate')
+
+        where:
+        json << [false, true]
+    }
+
     // --- non-overlapping providers still run ---------------------------------------------
 
     @Unroll
