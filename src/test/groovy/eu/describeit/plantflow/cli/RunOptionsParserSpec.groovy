@@ -52,6 +52,20 @@ class RunOptionsParserSpec extends CliSpecSupport {
         invokeParser('optionValue', options, CliDefinition.OPT_TOKEN) == null
     }
 
+    def 'optionValue returns null for a matched option whose value is null'() {
+        given: 'a matched --token whose value is null (no real parse produces this)'
+        def parseResult = Stub(picocli.CommandLine.ParseResult) {
+            hasMatchedOption(CliDefinition.OPT_TOKEN) >> true
+            matchedOptionValue(CliDefinition.OPT_TOKEN, null) >> null
+        }
+        OptionAccessor options = Stub(OptionAccessor) {
+            getParseResult() >> parseResult
+        }
+
+        expect:
+        invokeParser('optionValue', options, CliDefinition.OPT_TOKEN) == null
+    }
+
     def 'parseSeedToken without --token returns a fresh default Token, not null'() {
         when:
         Object token = invokeParser('parseSeedToken', (Object) null)
