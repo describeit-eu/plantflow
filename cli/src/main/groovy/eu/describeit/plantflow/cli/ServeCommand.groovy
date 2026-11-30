@@ -85,12 +85,20 @@ class ServeCommand {
      * The JVM shutdown hook of {@link #blockUntilInterrupted}: stops the server
      * and releases {@code stopped}. Package-private seam so the specs can run
      * the hook body without ending the test JVM.
+     *
+     * The hook body is an anonymous {@link Runnable}, not a Groovy closure, on
+     * purpose: a closure's {@code doCall} ends in a {@code null} return, which
+     * is an equivalent (unkillable) mutation-testing mutant, while a
+     * {@code void run()} has no return value to mutate.
      */
     static Thread shutdownHook(RenderServer server, CountDownLatch stopped) {
-        return new Thread({ ->
-            server.stop()
-            stopped.countDown()
-        } as Runnable)
+        return new Thread(new Runnable() {
+            @Override
+            void run() {
+                server.stop()
+                stopped.countDown()
+            }
+        })
     }
 
     /** The {@code --port} value: default 8080, else an integer in [0, 65535] (0 = ephemeral). */
