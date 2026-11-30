@@ -1,16 +1,20 @@
 # plantflow
 
+The repository is split into two Gradle subprojects: `core` holds the
+workflow-engine library and `cli` the `plantflow` command-line tool that
+depends on it. `./gradlew build` from the root builds both.
+
 ## Command line tool
 
-`./gradlew installDist` builds the `plantflow` CLI and generates a launcher
-script in `build/install/plantflow/bin` (`plantflow` on Linux/macOS,
-`plantflow.bat` on Windows). Add that `bin` directory to your `PATH`, or call
-the launcher by its full path.
+`./gradlew :cli:installDist` builds the `plantflow` CLI and generates a
+launcher script in `cli/build/install/plantflow/bin` (`plantflow` on
+Linux/macOS, `plantflow.bat` on Windows). Add that `bin` directory to your
+`PATH`, or call the launcher by its full path.
 
 ```bash
-./gradlew installDist
-build/install/plantflow/bin/plantflow --help     # usage: subcommands and options
-build/install/plantflow/bin/plantflow --version  # prints "plantflow <version>"
+./gradlew :cli:installDist
+cli/build/install/plantflow/bin/plantflow --help     # usage: subcommands and options
+cli/build/install/plantflow/bin/plantflow --version  # prints "plantflow <version>"
 ```
 
 Every subcommand takes an Activity Diagram file (`<file.puml>`) and accepts

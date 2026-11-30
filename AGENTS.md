@@ -1,5 +1,20 @@
 # AGENTS
-Project uses Groovy 5 (JDK 25)  and Spock for BDD style testing. This is a library project implementing a workflow engine based on petri-net.
+
+## Subprojects
+
+This repository is split into two Gradle subprojects; the root project only
+coordinates them and contains no source code.
+
+- `core/` — the workflow-engine library: Activity Diagram Parser, compiler,
+  engine, Handler Registry, Handler Provider API, and marshalling, with its
+  Spock specifications and test kit. No CLI-only dependencies (no picocli).
+  Guidance: `core/AGENTS.md`.
+- `cli/` — the `plantflow` command-line application depending on `core`: the
+  picocli-based commands, the version resource, the CLI specifications, and the
+  `plantflow` distribution and launcher (`cli/build/install/plantflow/bin`).
+  Guidance: `cli/AGENTS.md`.
+
+Build everything from the root: `./gradlew build` builds both subprojects.
 
 ## Issues
 
@@ -15,4 +30,4 @@ Single-context: `GLOSSARY.md` and `docs/adr/` at root. On consumption rules: `do
 
 ## Quality
 
-Code quality enforcement with CodeNarc, JaCoCo, and Pitest. On usage: `docs/agents/quality.md`.
+Code quality enforcement with CodeNarc, JaCoCo, and Pitest, applied per subproject (`:core`, `:cli`). On usage: `docs/agents/quality.md`.
