@@ -1,5 +1,13 @@
 package eu.describeit.plantflow.cli
 
+import net.sourceforge.plantuml.BlockUml
+import net.sourceforge.plantuml.ErrorUml
+import net.sourceforge.plantuml.ErrorUmlType
+import net.sourceforge.plantuml.core.Diagram
+import net.sourceforge.plantuml.core.UmlSource
+import net.sourceforge.plantuml.error.PSystemErrorEmpty
+import net.sourceforge.plantuml.preproc.PreprocessingArtifact
+import net.sourceforge.plantuml.text.StringLocated
 import spock.lang.Subject
 
 /**
@@ -9,6 +17,8 @@ import spock.lang.Subject
  */
 @Subject(PlantUmlRenderer)
 class PlantUmlRendererSpec extends CliSpecSupport {
+
+    private static final String SYNTAX_ERROR_PUML = '@startuml\nstart\n:foo;\n:bar\nend\n@enduml'
 
     private final PlantUmlRenderer renderer = new PlantUmlRenderer()
 
@@ -56,5 +66,89 @@ class PlantUmlRendererSpec extends CliSpecSupport {
         outcome.svg == null
         outcome.line == null
         outcome.message != null
+    }
+
+    def 'a source with several @startuml blocks renders all of them into one SVG document'() {
+        when:
+        RenderOutcome outcome = renderer.render('@startuml\n:A;\n@enduml\n@startuml\n:B;\n@enduml')
+
+        then:
+        !outcome.error
+        outcome.svg.startsWith('<svg')
+    }
+
+    def 'a syntax error in a later block is reported with its 1-based line in the whole source'() {
+        given: 'a valid first block and a syntax error in the second block (source line 6)'
+        String source = '@startuml\n:A;\n@enduml\n' + SYNTAX_ERROR_PUML
+
+        when:
+        RenderOutcome outcome = renderer.render(source)
+
+        then:
+        outcome.error
+        outcome.svg == null
+        outcome.line == 6
+        outcome.message.contains('Syntax Error')
+    }
+
+    // --- syntaxErrorOf: the PlantUML error shapes the real sources never produce ----------
+
+    def 'syntaxErrorOf returns null for a diagram that is not a PlantUML error'() {
+        given:
+        BlockUml block = Stub(BlockUml) { getDiagram() >> Stub(Diagram) }
+
+        expect:
+        invokeStatic(PlantUmlRenderer, 'syntaxErrorOf', block) == null
+    }
+
+    def 'syntaxErrorOf reports a null line with PlantUML text when the error diagram carries no ErrorUml'() {
+        given: 'a PSystemError whose firstError is null'
+        BlockUml block = Stub(BlockUml) { getDiagram() >> errorDiagram(null) }
+
+        when:
+        RenderOutcome outcome = invokeStatic(PlantUmlRenderer, 'syntaxErrorOf', block)
+
+        then:
+        outcome.error
+        outcome.svg == null
+        outcome.line == null
+        outcome.message != null
+    }
+
+    def 'syntaxErrorOf maps a non-positive error position to a null line'() {
+        given: 'an ErrorUml with position 0 (no source line)'
+        ErrorUml errorUml = new ErrorUml(ErrorUmlType.SYNTAX_ERROR, 'boom')
+        BlockUml block = Stub(BlockUml) { getDiagram() >> errorDiagram(errorUml) }
+
+        when:
+        RenderOutcome outcome = invokeStatic(PlantUmlRenderer, 'syntaxErrorOf', block)
+
+        then:
+        outcome.error
+        outcome.line == null
+        outcome.message == 'boom'
+    }
+
+    def 'syntaxErrorOf falls back to a generic message when the ErrorUml carries no error text'() {
+        given: 'an ErrorUml stub whose final getError() reads a null field'
+        ErrorUml errorUml = Stub(ErrorUml)
+        BlockUml block = Stub(BlockUml) { getDiagram() >> errorDiagram(errorUml) }
+
+        when:
+        RenderOutcome outcome = invokeStatic(PlantUmlRenderer, 'syntaxErrorOf', block)
+
+        then:
+        outcome.error
+        outcome.line == null
+        outcome.message == 'Syntax error'
+    }
+
+    // --- helpers ---------------------------------------------------------------------------
+
+    /** A real PlantUML error diagram ({@code PSystemErrorEmpty}) carrying {@code error} as its single error. */
+    private static PSystemErrorEmpty errorDiagram(ErrorUml error) {
+        List<StringLocated> lines = [new StringLocated('@startuml', null), new StringLocated('@enduml', null)]
+        UmlSource source = UmlSource.create(lines, true)
+        return new PSystemErrorEmpty(source, lines, error, new PreprocessingArtifact())
     }
 }

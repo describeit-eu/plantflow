@@ -1,6 +1,7 @@
 package eu.describeit.plantflow.cli
 
 import eu.describeit.plantflow.Marshaller
+import groovy.cli.picocli.OptionAccessor
 import spock.lang.Subject
 import spock.lang.Timeout
 
@@ -130,6 +131,20 @@ class PlantFlowCliServeSpec extends CliSpecSupport {
         then:
         assert exitCode == PlantFlowCli.EXIT_USAGE
         stderr().contains('--port')
+    }
+
+    // --- dispatch: defensive default for an unregistered subcommand -----------------------
+
+    def 'dispatch falls back to EXIT_USAGE for an unregistered subcommand'() {
+        given:
+        File puml = writePuml('valid.puml', SEQUENTIAL_PUML)
+        OptionAccessor options = parseArgs('serve')
+
+        when:
+        int exitCode = invokeStatic(PlantFlowCli, 'dispatch', 'bogus', puml.path, options, outStream(), errStream()) as int
+
+        then:
+        exitCode == PlantFlowCli.EXIT_USAGE
     }
 
     // --- end-to-end in a forked JVM: serve starts, prints the address, serves until killed

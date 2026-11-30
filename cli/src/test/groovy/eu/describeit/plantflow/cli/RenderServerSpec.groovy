@@ -76,13 +76,15 @@ class RenderServerSpec extends CliSpecSupport {
 
     // --- 400: malformed JSON or missing source --------------------------------------
 
-    def 'POST /api/render with malformed JSON returns 400'() {
+    def 'POST /api/render with malformed JSON returns 400 with a string error message'() {
         when:
         HttpResponse<String> response = postRaw('{not json')
 
         then:
         response.statusCode() == 400
-        Marshaller.fromJson(response.body(), Map).error.message != null
+        def body = Marshaller.fromJson(response.body(), Map)
+        body.error.message instanceof String
+        body.error.message.startsWith('Malformed JSON body: ')
     }
 
     def 'POST /api/render with a missing source returns 400'() {
@@ -112,12 +114,15 @@ class RenderServerSpec extends CliSpecSupport {
 
     // --- 405: non-POST methods ------------------------------------------------------
 
-    def 'GET /api/render returns 405'() {
+    def 'GET /api/render returns 405 with a string error message'() {
         when:
         HttpResponse<String> response = send('GET', '')
 
         then:
         response.statusCode() == 405
+        def body = Marshaller.fromJson(response.body(), Map)
+        body.error.message instanceof String
+        body.error.message.contains('Only POST is supported')
     }
 
     def 'PUT and DELETE /api/render return 405'() {

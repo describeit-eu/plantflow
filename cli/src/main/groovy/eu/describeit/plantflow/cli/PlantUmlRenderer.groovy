@@ -35,8 +35,10 @@ class PlantUmlRenderer {
         if (blocks.isEmpty()) {
             return RenderOutcome.error(null, NO_DIAGRAM_MESSAGE)
         }
-        for (BlockUml block : blocks) {
-            RenderOutcome error = syntaxErrorOf(block)
+        // index loop instead of for-in: Groovy's for-in emits null checks on the
+        // iterable and its iterator that are dead here (blocks is never null)
+        for (int i = 0; i < blocks.size(); i++) {
+            RenderOutcome error = syntaxErrorOf(blocks[i])
             if (error != null) {
                 return error
             }
@@ -55,7 +57,8 @@ class PlantUmlRenderer {
         PSystemError error = (PSystemError) diagram
         ErrorUml first = error.firstError
         if (first == null) {
-            return RenderOutcome.error(null, error.warningOrError ?: FALLBACK_MESSAGE)
+            // getWarningOrError() builds from a StringBuilder: never null or empty
+            return RenderOutcome.error(null, error.warningOrError)
         }
         Integer line = first.position > 0 ? first.position : null
         return RenderOutcome.error(line, first.error ?: FALLBACK_MESSAGE)

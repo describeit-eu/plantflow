@@ -87,7 +87,9 @@ class RenderHandler implements HttpHandler {
         try {
             parsed = Marshaller.fromJson(body, Object)
         } catch (JsonProcessingException e) {
-            return new Response(STATUS_BAD_REQUEST, errorPayload("${MSG_BAD_JSON}${e.message ?: e.class.simpleName}"))
+            // JsonProcessingException#getMessage never returns null (Jackson falls back to "N/A");
+            // plain concatenation keeps the message a JSON string (a GString would marshal as an object)
+            return new Response(STATUS_BAD_REQUEST, errorPayload(MSG_BAD_JSON + e.message))
         }
         if (!(parsed instanceof Map) || !(((Map<?, ?>) parsed).get(KEY_SOURCE) instanceof String)) {
             return new Response(STATUS_BAD_REQUEST, errorPayload(MSG_MISSING_SOURCE))
@@ -114,7 +116,8 @@ class RenderHandler implements HttpHandler {
         try {
             outcome = renderer.render(source)
         } catch (Exception e) {
-            return new Response(STATUS_INTERNAL_ERROR, [(KEY_ERROR): [(KEY_LINE): null, (KEY_MESSAGE): "${MSG_RENDER_FAILED}${e.message ?: e.class.simpleName}"]])
+            // plain concatenation keeps the message a JSON string (a GString would marshal as an object)
+            return new Response(STATUS_INTERNAL_ERROR, [(KEY_ERROR): [(KEY_LINE): null, (KEY_MESSAGE): MSG_RENDER_FAILED + (e.message ?: e.class.simpleName)]])
         }
         if (outcome.error) {
             return new Response(STATUS_SYNTAX_ERROR, [(KEY_ERROR): [(KEY_LINE): outcome.line, (KEY_MESSAGE): outcome.message]])

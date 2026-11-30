@@ -61,7 +61,8 @@ class ServeCommand {
         if (trimmed ==~ DIGITS_ONLY) {
             try {
                 int value = Integer.parseInt(trimmed)
-                if (value >= MIN_PORT && value <= MAX_PORT) {
+                // DIGITS_ONLY already guarantees value >= 0 == MIN_PORT, so only the upper bound can fail
+                if (value <= MAX_PORT) {
                     return value
                 }
             } catch (NumberFormatException ignored) {
@@ -77,15 +78,33 @@ class ServeCommand {
      */
     private static void blockUntilInterrupted(RenderServer server) {
         CountDownLatch stopped = new CountDownLatch(1)
-        Runtime.getRuntime().addShutdownHook(new Thread({ ->
-            server.stop()
-            stopped.countDown()
-        } as Runnable))
+        Runtime.getRuntime().addShutdownHook(shutdownHook(server, stopped))
+        awaitStopped(stopped, server)
+    }
+
+    /**
+     * Awaits {@code stopped} (counted down by the shutdown hook at JVM exit); when
+     * the thread is interrupted instead, stops the server directly. Package-private
+     * seam so the specs can drive both the count-down and the interrupt path.
+     */
+    static void awaitStopped(CountDownLatch stopped, RenderServer server) {
         try {
             stopped.await()
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt()
             server.stop()
         }
+    }
+
+    /**
+     * The JVM shutdown hook of {@link #blockUntilInterrupted}: stops the server
+     * and releases {@code stopped}. Package-private seam so the specs can run
+     * the hook body without ending the test JVM.
+     */
+    static Thread shutdownHook(RenderServer server, CountDownLatch stopped) {
+        return new Thread({ ->
+            server.stop()
+            stopped.countDown()
+        } as Runnable)
     }
 }
