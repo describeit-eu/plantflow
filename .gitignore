@@ -1,6 +1,6 @@
 .gradle
 build/
-lib/
+/*/lib/
 !gradle/wrapper/gradle-wrapper.jar
 !**/src/main/**/build/
 !**/src/test/**/build/
@@ -47,6 +47,3 @@ node_modules/
 .nuxt/
 .output/
 ui/dist/
-# ui/app/lib holds the ui app's framework-free TypeScript modules — the `lib/`
-# rule above targets Java-style lib dirs, not this one.
-!ui/app/lib/

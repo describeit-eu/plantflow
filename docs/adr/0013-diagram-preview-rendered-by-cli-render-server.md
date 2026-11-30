@@ -2,7 +2,10 @@
 
 ## Status
 
-Accepted; implementation pending.
+Accepted; implemented — the Render Server (`plantflow serve`, `cli`, tickets
+#83/#84) and the `/editor` page with the live Diagram Preview via the
+same-origin Nitro proxy (`ui`, ticket #85) are landed. Source Navigation and
+Hyperlink handling in the preview remain open under tickets #86/#87.
 
 ## Context
 

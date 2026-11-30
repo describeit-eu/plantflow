@@ -24,6 +24,22 @@ const scheduler = createRenderScheduler({
 })
 const sequences = new SequenceTracker()
 
+// The proxy relays status + body unchanged; a non-JSON body reads as null.
+async function parseJsonBody<T>(response: Response): Promise<T | null> {
+  return (await response.json().catch(() => null)) as T | null
+}
+
+// The `{line, message}` preview-error object built by the 422/else branches.
+function renderError(
+  error: { line?: unknown; message?: unknown } | undefined,
+  fallbackMessage: string,
+): { line: number | null; message: string } {
+  return {
+    line: typeof error?.line === 'number' ? error.line : null,
+    message: typeof error?.message === 'string' ? error.message : fallbackMessage,
+  }
+}
+
 async function sendRender(doc: string, seq: number): Promise<void> {
   let response: Response
   try {
@@ -40,46 +56,34 @@ async function sendRender(doc: string, seq: number): Promise<void> {
   if (!sequences.accept(seq)) return // a newer response was already applied
 
   if (response.status === 200) {
-    const data = (await response.json().catch(() => null)) as { svg?: unknown } | null
+    const data = await parseJsonBody<{ svg?: unknown }>(response)
     if (typeof data?.svg === 'string') {
       svg.value = sanitizeSvg(data.svg) // untrusted SVG, sanitised before inline insertion
       syntaxError.value = null
       unavailable.value = false
     }
   } else if (response.status === 422) {
-    const data = (await response.json().catch(() => null)) as {
-      error?: { line?: unknown; message?: unknown }
-    } | null
+    const data = await parseJsonBody<{ error?: { line?: unknown; message?: unknown } }>(response)
     // Keep the last good preview; show message + line below it.
-    syntaxError.value = {
-      line: typeof data?.error?.line === 'number' ? data.error.line : null,
-      message: typeof data?.error?.message === 'string' ? data.error.message : 'Syntax error',
-    }
+    syntaxError.value = renderError(data?.error, 'Syntax error')
     unavailable.value = false
   } else if (response.status === 503) {
     // Render Server unreachable: the editor keeps working, the next edit retries.
     unavailable.value = true
   } else {
-    const data = (await response.json().catch(() => null)) as { error?: { message?: unknown } } | null
-    syntaxError.value = {
-      line: null,
-      message:
-        typeof data?.error?.message === 'string' ? data.error.message : `Render failed (HTTP ${response.status})`,
-    }
+    const data = await parseJsonBody<{ error?: { message?: unknown } }>(response)
+    syntaxError.value = renderError(data?.error, `Render failed (HTTP ${response.status})`)
     unavailable.value = false
   }
 }
 
-function scheduleRender(doc: string): void {
-  if (!import.meta.client) return // never during SSR
-  scheduler.schedule(doc)
-}
-
 onMounted(() => {
-  // Initial render of the sample diagram on load.
-  scheduleRender(source.value)
+  // Initial render of the sample diagram on load (never during SSR).
+  if (import.meta.client) scheduler.schedule(source.value)
 })
-watch(source, (doc) => scheduleRender(doc))
+watch(source, (doc) => {
+  if (import.meta.client) scheduler.schedule(doc) // never during SSR
+})
 onBeforeUnmount(() => scheduler.cancel())
 </script>
 

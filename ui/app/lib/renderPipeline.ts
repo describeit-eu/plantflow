@@ -15,8 +15,8 @@ export interface RenderSchedulerOptions {
 export interface RenderScheduler {
   /** Sequence number of the latest scheduled render (0 before the first one). */
   readonly latestSeq: number
-  /** (Re)schedules a render of `source`; returns this request's sequence number. */
-  schedule: (source: string) => number
+  /** (Re)schedules a render of `source`. */
+  schedule: (source: string) => void
   /** Cancels a pending render, e.g. when the page is unmounted. */
   cancel: () => void
 }
@@ -36,7 +36,7 @@ export function createRenderScheduler(options: RenderSchedulerOptions): RenderSc
     get latestSeq() {
       return latestSeq
     },
-    schedule(source: string): number {
+    schedule(source: string): void {
       latestSeq += 1
       const seq = latestSeq
       pendingSource = source
@@ -47,7 +47,6 @@ export function createRenderScheduler(options: RenderSchedulerOptions): RenderSc
         pendingSource = null
         if (sourceToRender !== null) options.dispatch(sourceToRender, seq)
       }, options.delayMs)
-      return seq
     },
     cancel(): void {
       if (timer !== null) clearTimeoutFn(timer)
@@ -69,9 +68,5 @@ export class SequenceTracker {
     if (seq < this.appliedSeq) return false
     this.appliedSeq = seq
     return true
-  }
-
-  reset(): void {
-    this.appliedSeq = 0
   }
 }
