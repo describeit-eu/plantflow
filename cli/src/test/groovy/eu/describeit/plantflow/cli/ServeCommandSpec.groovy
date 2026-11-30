@@ -1,12 +1,18 @@
 package eu.describeit.plantflow.cli
 
+import eu.describeit.plantflow.Marshaller
 import groovy.cli.picocli.OptionAccessor
 import spock.lang.Subject
 import spock.lang.Unroll
 
 import java.net.ConnectException
 import java.net.Socket
+import java.net.http.HttpClient
+import java.net.http.HttpRequest
+import java.net.http.HttpResponse
+import java.time.Duration
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Unit spec for the {@code serve} subcommand (ticket #83, ADR-0013): the
@@ -113,6 +119,36 @@ class ServeCommandSpec extends CliSpecSupport {
         blocker.stop()
     }
 
+    def 'run serves render requests while blocked, and returns 0 only after the thread is interrupted'() {
+        given: 'run executes on a worker thread so the test can talk to the server while it blocks'
+        OptionAccessor options = parseArgs('serve', '--port', '0')
+        AtomicInteger exitCode = new AtomicInteger(-1)
+        Thread worker = Thread.start {
+            exitCode.set(ServeCommand.run(options, outStream(), errStream()))
+        }
+
+        when: 'the listening address is printed'
+        String address = waitForListeningAddress(15_000)
+
+        then: 'the server was really started: POST /api/render answers 200 with an SVG'
+        address ==~ /http:\/\/127\.0\.0\.1:\d+/
+        HttpResponse<String> response = postRender(address, Marshaller.toJson([source: SEQUENTIAL_PUML]))
+        response.statusCode() == 200
+        Marshaller.fromJson(response.body(), Map).svg.startsWith('<svg')
+
+        and: 'run is still blocked in blockUntilInterrupted'
+        worker.alive
+
+        when: 'the worker thread is interrupted'
+        worker.interrupt()
+        worker.join(10_000)
+
+        then: 'run returned the success exit code and printed no error'
+        !worker.alive
+        exitCode.get() == PlantFlowCli.EXIT_SUCCESS
+        stderr().isEmpty()
+    }
+
     // --- blockUntilInterrupted / shutdown hook --------------------------------------------
 
     def 'blockUntilInterrupted returns when the thread is interrupted and stops the server'() {
@@ -166,5 +202,70 @@ class ServeCommandSpec extends CliSpecSupport {
         then:
         stopped.count == 0
         1 * server.stop()
+    }
+
+    def 'blockUntilInterrupted registers its shutdown hook with the Runtime (removeShutdownHook finds it)'() {
+        given: 'the test thread is already interrupted, so blockUntilInterrupted returns at once'
+        RenderServer server = new RenderServer('127.0.0.1', 0)
+        server.start()
+        Thread.currentThread().interrupt()
+
+        when:
+        Thread hook = invokeStatic(ServeCommand, 'blockUntilInterrupted', server) as Thread
+
+        then: 'the hook was really registered: removeShutdownHook reports true and unregisters it'
+        hook != null
+        Runtime.getRuntime().removeShutdownHook(hook)
+
+        cleanup:
+        Thread.interrupted()
+        server.stop()
+    }
+
+    def 'awaitStopped re-sets the interrupt status when the awaiting thread is interrupted'() {
+        given:
+        RenderServer server = Mock(RenderServer)
+        CountDownLatch stopped = new CountDownLatch(1)
+        Thread.currentThread().interrupt()
+
+        when:
+        ServeCommand.awaitStopped(stopped, server)
+
+        then: 'await() cleared the interrupt status and interrupt() restored it (interrupted() reads and clears)'
+        Thread.currentThread().interrupted()
+        1 * server.stop()
+
+        cleanup:
+        Thread.interrupted()
+    }
+
+    // --- helpers ---------------------------------------------------------------------------
+
+    /** Polls stdout until the "Render Server listening on ..." line appears and returns the address. */
+    private String waitForListeningAddress(long timeoutMillis) {
+        String prefix = 'Render Server listening on '
+        long deadline = System.currentTimeMillis() + timeoutMillis
+        while (System.currentTimeMillis() < deadline) {
+            String out
+            synchronized (outBuffer) {
+                out = outBuffer.toString('UTF-8')
+            }
+            String line = out.readLines().find { String l -> l.startsWith(prefix) }
+            if (line != null) {
+                return line.substring(prefix.length()).trim()
+            }
+            Thread.sleep(50)
+        }
+        throw new AssertionError("no listening address printed within ${timeoutMillis} ms; stdout so far: ${stdout()}")
+    }
+
+    private static HttpResponse<String> postRender(String address, String body) {
+        HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build()
+        HttpRequest request = HttpRequest.newBuilder(URI.create("${address}/api/render"))
+                .timeout(Duration.ofSeconds(5))
+                .POST(HttpRequest.BodyPublishers.ofString(body))
+                .header('Content-Type', 'application/json')
+                .build()
+        return client.send(request, HttpResponse.BodyHandlers.ofString())
     }
 }

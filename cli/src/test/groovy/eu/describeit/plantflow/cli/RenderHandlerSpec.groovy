@@ -1,5 +1,7 @@
 package eu.describeit.plantflow.cli
 
+import com.sun.net.httpserver.Headers
+import com.sun.net.httpserver.HttpExchange
 import eu.describeit.plantflow.Marshaller
 import spock.lang.Subject
 
@@ -56,6 +58,44 @@ class RenderHandlerSpec extends CliSpecSupport {
         then:
         response.statusCode() == 500
         Marshaller.fromJson(response.body(), Map).error.message == 'Rendering failed: RuntimeException'
+    }
+
+    // --- handle(): the exchange is always closed -------------------------------------------
+
+    def 'handle closes the exchange after answering a 405'() {
+        given:
+        RenderHandler handler = new RenderHandler(Stub(PlantUmlRenderer))
+        HttpExchange exchange = Mock(HttpExchange)
+        exchange.requestMethod >> 'GET'
+        exchange.responseHeaders >> new Headers()
+        exchange.responseBody >> new ByteArrayOutputStream()
+
+        when:
+        handler.handle(exchange)
+
+        then: 'the 405 was sent and the exchange was closed in the finally block'
+        1 * exchange.sendResponseHeaders(405, _)
+        1 * exchange.close()
+    }
+
+    def 'handle closes the exchange after answering a 200 render'() {
+        given:
+        PlantUmlRenderer renderer = Stub(PlantUmlRenderer) {
+            render(_) >> RenderOutcome.success('<svg/>')
+        }
+        RenderHandler handler = new RenderHandler(renderer)
+        HttpExchange exchange = Mock(HttpExchange)
+        exchange.requestMethod >> 'POST'
+        exchange.requestBody >> new ByteArrayInputStream(Marshaller.toJson([source: SEQUENTIAL_PUML]).getBytes('UTF-8'))
+        exchange.responseHeaders >> new Headers()
+        exchange.responseBody >> new ByteArrayOutputStream()
+
+        when:
+        handler.handle(exchange)
+
+        then: 'the 200 was sent with the SVG body and the exchange was closed in the finally block'
+        1 * exchange.sendResponseHeaders(200, _)
+        1 * exchange.close()
     }
 
     // --- helpers -----------------------------------------------------------------------

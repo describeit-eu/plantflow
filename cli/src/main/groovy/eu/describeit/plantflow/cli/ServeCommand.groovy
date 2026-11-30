@@ -75,11 +75,16 @@ class ServeCommand {
     /**
      * Blocks until the JVM shuts down (Ctrl+C runs the shutdown hook, which
      * stops the server and releases the latch) or the thread is interrupted.
+     * Returns the registered shutdown hook, so the specs can prove the
+     * registration with {@link Runtime#removeShutdownHook} and unregister it
+     * again. Package-private seam like {@link #awaitStopped}.
      */
-    private static void blockUntilInterrupted(RenderServer server) {
+    static Thread blockUntilInterrupted(RenderServer server) {
         CountDownLatch stopped = new CountDownLatch(1)
-        Runtime.getRuntime().addShutdownHook(shutdownHook(server, stopped))
+        Thread hook = shutdownHook(server, stopped)
+        Runtime.getRuntime().addShutdownHook(hook)
         awaitStopped(stopped, server)
+        return hook
     }
 
     /**
