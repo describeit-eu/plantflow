@@ -1,16 +1,67 @@
 # plantflow
 
-## Command line tool
+The repository is split into three Gradle subprojects: `core` holds the
+workflow-engine library, `cli` the `plantflow` command-line tool that depends
+on it, and `ui` the standalone PlantFlow-branded web UI. `./gradlew build`
+from the root builds all of them: the root `build` lifecycle task depends on
+`:ui:build`, so the UI production build (`npm ci` + `nuxt build` into
+`ui/.output`) runs alongside the `core` and `cli` builds.
 
-`./gradlew installDist` builds the `plantflow` CLI and generates a launcher
-script in `build/install/plantflow/bin` (`plantflow` on Linux/macOS,
-`plantflow.bat` on Windows). Add that `bin` directory to your `PATH`, or call
-the launcher by its full path.
+`./gradlew clean` from the root also cleans the generated Nuxt outputs
+(`ui/.nuxt`, `ui/.output`) via `:ui:clean`, but deliberately keeps
+`ui/node_modules` — installed npm dependencies are preserved, so a subsequent
+`./gradlew build` succeeds without re-downloading them (`npm ci` only
+reinstalls from the committed `package-lock.json` when it is actually needed).
+The UI production output stays in `ui/.output` and is served independently;
+it is never packaged into the `cli` distribution.
+
+## Web UI (`ui`)
+
+`ui` is a standalone Nuxt 4 + TypeScript starter that renders a simply styled
+PlantFlow-branded placeholder page with default server-side rendering. It
+needs no globally installed Node.js: the `ui` Gradle subproject downloads and
+manages the pinned **Node.js 26.13.1 (LTS "Lithium")** runtime via the
+`com.github.node-gradle.node` plugin, and installs the pinned **Nuxt 4.7.0**
+(and TypeScript 5.9.3) reproducibly from the committed `package-lock.json`
+(`npm ci`).
+
+Build the production output and run the standalone production server (it is
+served independently of the `cli` distribution):
 
 ```bash
-./gradlew installDist
-build/install/plantflow/bin/plantflow --help     # usage: subcommands and options
-build/install/plantflow/bin/plantflow --version  # prints "plantflow <version>"
+./gradlew :ui:build                 # managed Node.js + npm ci + nuxt build -> ui/.output
+./gradlew :ui:start                 # standalone production server on http://localhost:3000
+# or directly with the managed runtime's node:
+node ui/.output/server/index.mjs    # PORT/HOST env vars override the defaults
+
+curl http://localhost:3000          # returns the PlantFlow-branded placeholder page
+```
+
+For development, `./gradlew :ui:dev` starts the Nuxt development server using
+the Gradle-managed Node.js runtime and the locked npm dependencies
+(`npm ci` runs automatically first):
+
+```bash
+./gradlew :ui:dev                   # starts the Nuxt dev server; stop with Ctrl+C
+curl http://localhost:3000          # returns the PlantFlow-branded placeholder page
+```
+
+The dev server listens on `http://localhost:3000` by default (override with
+the `PORT` and `HOST` environment variables). Generated files
+(`node_modules/`, `.nuxt/`, `.output/`, `dist/`) are git-ignored; `clean`
+keeps `node_modules` (restorable via `npm ci`). See `ui/AGENTS.md`.
+
+## Command line tool
+
+`./gradlew :cli:installDist` builds the `plantflow` CLI and generates a
+launcher script in `cli/build/install/plantflow/bin` (`plantflow` on
+Linux/macOS, `plantflow.bat` on Windows). Add that `bin` directory to your
+`PATH`, or call the launcher by its full path.
+
+```bash
+./gradlew :cli:installDist
+cli/build/install/plantflow/bin/plantflow --help     # usage: subcommands and options
+cli/build/install/plantflow/bin/plantflow --version  # prints "plantflow <version>"
 ```
 
 Every subcommand takes an Activity Diagram file (`<file.puml>`) and accepts
