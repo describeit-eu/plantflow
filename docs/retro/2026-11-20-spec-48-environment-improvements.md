@@ -107,7 +107,7 @@ branch and print it in the report header.
 - **Navigation:** AGENTS.md pointers (issue-tracker, triage, quality, domain) led directly
   to the right docs; worktrees under `/tmp/opencode` plus `session_move` worked as intended.
   The dirty-worktree classification step in implement-loop worked this time (asked the
-  user, committed the `GLOSSARY.md` typo fix to the integration branch) — the spec #25
+  user, committed the `core/GLOSSARY.md` typo fix to the integration branch) — the spec #25
   gap is closed by practice, but the loop skill still doesn't document the procedure.
 - **Coding standards:** no new reviewer rule needed — the Spec axis already covers the
   fork-in-fork class of finding; Standards axis found only judgement-call smells.

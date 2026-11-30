@@ -1,4 +1,4 @@
-# PlantFlow Domain Model
+# Core: Workflow Engine
 
 Coloured Petri Net (CPN) engine generated from PlantUML activity diagrams to execute, trace, and verify state transitions.
 

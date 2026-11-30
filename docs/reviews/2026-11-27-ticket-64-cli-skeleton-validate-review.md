@@ -5,7 +5,7 @@ Spec source: issue #63 (spec) + issue #64 (ticket).
 
 ## Standards
 
-Hard violations against documented standards: **none** (CodeNarc strict ruleset, AGENTS.md Groovy 5/Spock BDD, docs/agents/domain.md + GLOSSARY.md vocabulary, ADR-0012 — all clean; tool enforcement passed in `./gradlew check`).
+Hard violations against documented standards: **none** (CodeNarc strict ruleset, AGENTS.md Groovy 5/Spock BDD, docs/agents/domain.md + core/GLOSSARY.md vocabulary, ADR-0012 — all clean; tool enforcement passed in `./gradlew check`).
 
 Baseline smells (judgement calls):
 

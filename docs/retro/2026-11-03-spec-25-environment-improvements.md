@@ -36,7 +36,7 @@ the same, so the mandated checks are enforced rather than voluntary.
 **Category:** Navigation / process
 
 **Finding:** The loop says "stop in case anything is changed or new", but this session
-started with a pre-seeded uncommitted `GLOSSARY.md` edit (spec preparation). It was
+started with a pre-seeded uncommitted `core/GLOSSARY.md` edit (spec preparation). It was
 neither committed nor stashed, and the later `git merge --ff-only` of the ticket #26
 branch into the integration branch aborted with "local changes to GLOSSARY.md would be
 overwritten". The driver had to manually verify the branch's committed version

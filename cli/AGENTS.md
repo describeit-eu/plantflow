@@ -6,6 +6,19 @@ command implementations (`eu.describeit.plantflow.cli`), the version resource,
 the CLI specifications, and the `plantflow` distribution and launcher
 (`cli/build/install/plantflow/bin/plantflow` after `./gradlew :cli:installDist`).
 
+Planned (spec #81, ADR-0013 in `../docs/adr/`): a long-running `serve`
+subcommand, the Render Server, which renders PlantUML to SVG for the UI's
+Diagram Preview. It uses the MIT-licensed `net.sourceforge.plantuml:plantuml-mit`
+in `cli` only (never the GPL `plantuml` artifact, never in `core`), binds
+localhost by default, and forces PlantUML's `SANDBOX` security profile.
+
+## Domain
+
+Context glossary: `GLOSSARY.md` (Firing Trace, Render Server); engine terms
+come from `../core/GLOSSARY.md`. No cli-scoped ADRs yet; create `docs/adr/`
+here with the first one (global numbering). On consumption rules:
+`../docs/agents/domain.md`.
+
 ## Quality
 
 Code quality enforcement with CodeNarc, JaCoCo (with Cobertura conversion), and

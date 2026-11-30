@@ -7,6 +7,13 @@ under `src/testFixtures`, consumed by `cli` tests too). It has no CLI-only
 dependencies such as picocli — the `eu.describeit.plantflow.cli` package lives
 in `../cli`.
 
+## Domain
+
+Context glossary: `GLOSSARY.md` (Activity Diagram, Place, Transition, Token,
+Marking, Handler Registry, …). Engine decisions (ADR-0001–0012) live in
+`docs/adr/`; system-wide ADRs in `../docs/adr/`. On consumption rules:
+`../docs/agents/domain.md`.
+
 ## Quality
 
 Code quality enforcement with CodeNarc, JaCoCo (with Cobertura conversion), and

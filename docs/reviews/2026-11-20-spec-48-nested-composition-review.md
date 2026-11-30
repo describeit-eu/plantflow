@@ -16,7 +16,7 @@
 
 ## Standards
 
-**Hard violations of documented standards: none.** Groovy 5/`@CompileStatic` throughout; GLOSSARY.md vocabulary respected (Join vs Merge used correctly); ADR-0008 parse→AST→validate→compile pipeline preserved; CodeNarc limits within bounds (ChainNetCompiler 274 lines vs ClassSize 300; `compileFork` 5 params vs ParamCount 5); no dangling references to deleted classes.
+**Hard violations of documented standards: none.** Groovy 5/`@CompileStatic` throughout; core/GLOSSARY.md vocabulary respected (Join vs Merge used correctly); ADR-0008 parse→AST→validate→compile pipeline preserved; CodeNarc limits within bounds (ChainNetCompiler 274 lines vs ClassSize 300; `compileFork` 5 params vs ParamCount 5); no dangling references to deleted classes.
 
 **Baseline smells (judgement calls):**
 
@@ -42,7 +42,7 @@
 
 - Parser/compiler unit specs asserting internal labels (see a.4) — likely driven by JaCoCo/Pitest gates.
 - Apparently unreachable legacy `ERR_THEN_EMPTY` guard in `DiagramCompiler` (builder always emits a `ConditionalNode` on `endif`).
-- Benign: GLOSSARY.md typo fix; `DiagramValidator` recursion into fork branches (needed for nested validation).
+- Benign: core/GLOSSARY.md typo fix; `DiagramValidator` recursion into fork branches (needed for nested validation).
 
 ### (c) Implemented but looks wrong
 

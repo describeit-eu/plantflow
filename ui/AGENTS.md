@@ -6,6 +6,22 @@ server-side rendering. Its production server (`ui/.output/server/index.mjs`)
 runs independently of the `cli` subproject — no Activity Diagram functionality
 or engine integration lives here.
 
+Planned (spec #81, ADR-0013 in `../docs/adr/`): an `/editor` page with a
+client-only CodeMirror 6 editor and a sanitised (DOMPurify) inline-SVG Diagram
+Preview with Source Navigation. Its SVG comes from the `cli` Render Server
+(`plantflow serve`) through a same-origin Nitro proxy, so the preview needs
+`serve` running while the UI server itself is still built and served on its own.
+That spec also adds Vitest unit tests (`:ui:test`, wired into the build) for
+the pure Source Navigator module. Once it lands, update the "no frontend test
+framework" convention and the Quality section below.
+
+## Domain
+
+Context glossary: `GLOSSARY.md` (Diagram Preview, Preview Label, Hyperlink,
+Source Navigation); engine and CLI terms come from `../core/GLOSSARY.md` and
+`../cli/GLOSSARY.md`. No ui-scoped ADRs yet; create `docs/adr/` here with the
+first one (global numbering). On consumption rules: `../docs/agents/domain.md`.
+
 ## Conventions
 
 - **Nuxt + TypeScript**: follow Nuxt conventions — `app/app.vue` as the entry

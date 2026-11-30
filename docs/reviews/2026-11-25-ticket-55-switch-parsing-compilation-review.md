@@ -13,7 +13,7 @@ Judgement calls:
 3. **Duplicated Code** — `SwitchNode`/`SwitchCase` near-identical boilerplate; consistent with `ConditionalNode`, low severity.
 4. **Readability (actionable)** — `DiagramCompiler.compile` guard clause is a ~200-char single line with five `containsNode` clauses. Should be wrapped.
 5. **Message chain (minor, actionable)** — `UnifiedDiagramBuilder.currentContainer` calls `state.stack.peek()` three times in one switch; bind once.
-6. **Glossary gap** — new domain terms ("case branch", "endswitch merge place", `SwitchNode`) have no `GLOSSARY.md` entry (per docs/agents/domain.md).
+6. **Glossary gap** — new domain terms ("case branch", "endswitch merge place", `SwitchNode`) have no `core/GLOSSARY.md` entry (per docs/agents/domain.md).
 
 ## Spec
 

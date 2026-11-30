@@ -39,7 +39,7 @@ All 8 ADRs respected:
 - ADR-0008 (AST pipeline): classify → build AST → validate → compile pipeline intact
 
 ### Domain Vocabulary
-Compliant. New code uses correct domain terms from GLOSSARY.md. No forbidden synonyms found.
+Compliant. New code uses correct domain terms from core/GLOSSARY.md. No forbidden synonyms found.
 
 ---
 

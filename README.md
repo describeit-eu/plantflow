@@ -204,8 +204,8 @@ Handlers come from a **Handler Provider**: an implementation of
 `eu.describeit.plantflow.HandlerProvider` with a single
 `register(HandlerRegistry)` method that populates the Handler Registry with
 Guards and Action Handlers (see
-[ADR-0012](docs/adr/0012-handler-discovery-via-service-loader.md) and the
-[glossary](GLOSSARY.md)).
+[ADR-0012](core/docs/adr/0012-handler-discovery-via-service-loader.md) and the
+[glossary](core/GLOSSARY.md)).
 
 ```groovy
 import eu.describeit.plantflow.ExecutionContext

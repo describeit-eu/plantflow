@@ -5,7 +5,7 @@ Spec source: issue #63 README decision + issue #73.
 
 ## Standards
 
-Glossary consumption: **clean** — all mandated terms (Handler Provider, Execution Context, Token, Firing, Marking, Place, Transition, Guard, Action Handler, Incidence Matrix, …) used verbatim per GLOSSARY.md; README style consistent. Accuracy of launcher path, --help/--version, validate text/JSON, run text/JSON/trace, option names, defaults, exit-code table, ADR-0012 link and service-file path: all verified against the CLI sources.
+Glossary consumption: **clean** — all mandated terms (Handler Provider, Execution Context, Token, Firing, Marking, Place, Transition, Guard, Action Handler, Incidence Matrix, …) used verbatim per core/GLOSSARY.md; README style consistent. Accuracy of launcher path, --help/--version, validate text/JSON, run text/JSON/trace, option names, defaults, exit-code table, ADR-0012 link and service-file path: all verified against the CLI sources.
 
 ## Spec
 
