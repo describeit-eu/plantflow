@@ -3,7 +3,17 @@
 The repository is split into three Gradle subprojects: `core` holds the
 workflow-engine library, `cli` the `plantflow` command-line tool that depends
 on it, and `ui` the standalone PlantFlow-branded web UI. `./gradlew build`
-from the root builds all of them.
+from the root builds all of them: the root `build` lifecycle task depends on
+`:ui:build`, so the UI production build (`npm ci` + `nuxt build` into
+`ui/.output`) runs alongside the `core` and `cli` builds.
+
+`./gradlew clean` from the root also cleans the generated Nuxt outputs
+(`ui/.nuxt`, `ui/.output`) via `:ui:clean`, but deliberately keeps
+`ui/node_modules` — installed npm dependencies are preserved, so a subsequent
+`./gradlew build` succeeds without re-downloading them (`npm ci` only
+reinstalls from the committed `package-lock.json` when it is actually needed).
+The UI production output stays in `ui/.output` and is served independently;
+it is never packaged into the `cli` distribution.
 
 ## Web UI (`ui`)
 
