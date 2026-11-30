@@ -1,8 +1,35 @@
 # plantflow
 
-The repository is split into two Gradle subprojects: `core` holds the
-workflow-engine library and `cli` the `plantflow` command-line tool that
-depends on it. `./gradlew build` from the root builds both.
+The repository is split into three Gradle subprojects: `core` holds the
+workflow-engine library, `cli` the `plantflow` command-line tool that depends
+on it, and `ui` the standalone PlantFlow-branded web UI. `./gradlew build`
+from the root builds all of them.
+
+## Web UI (`ui`)
+
+`ui` is a standalone Nuxt 4 + TypeScript starter that renders a simply styled
+PlantFlow-branded placeholder page with default server-side rendering. It
+needs no globally installed Node.js: the `ui` Gradle subproject downloads and
+manages the pinned **Node.js 26.13.1 (LTS "Lithium")** runtime via the
+`com.github.node-gradle.node` plugin, and installs the pinned **Nuxt 4.7.0**
+(and TypeScript 5.9.3) reproducibly from the committed `package-lock.json`
+(`npm ci`).
+
+Build the production output and run the standalone production server (it is
+served independently of the `cli` distribution):
+
+```bash
+./gradlew :ui:build                 # managed Node.js + npm ci + nuxt build -> ui/.output
+./gradlew :ui:start                 # standalone production server on http://localhost:3000
+# or directly with the managed runtime's node:
+node ui/.output/server/index.mjs    # PORT/HOST env vars override the defaults
+
+curl http://localhost:3000          # returns the PlantFlow-branded placeholder page
+```
+
+For development, `./gradlew :ui:npmDev` starts the Nuxt dev server. Generated
+files (`node_modules/`, `.nuxt/`, `.output/`, `dist/`) are git-ignored; `clean`
+keeps `node_modules` (restorable via `npm ci`). See `ui/AGENTS.md`.
 
 ## Command line tool
 

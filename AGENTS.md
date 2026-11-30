@@ -2,7 +2,7 @@
 
 ## Subprojects
 
-This repository is split into two Gradle subprojects; the root project only
+This repository is split into three Gradle subprojects; the root project only
 coordinates them and contains no source code.
 
 - `core/` — the workflow-engine library: Activity Diagram Parser, compiler,
@@ -13,8 +13,12 @@ coordinates them and contains no source code.
   picocli-based commands, the version resource, the CLI specifications, and the
   `plantflow` distribution and launcher (`cli/build/install/plantflow/bin`).
   Guidance: `cli/AGENTS.md`.
+- `ui/` — the standalone PlantFlow-branded Nuxt UI: a TypeScript starter with a
+  Gradle-managed Node.js runtime, installed from a committed npm lockfile, whose
+  production server (`ui/.output`) is served independently of `cli`.
+  Guidance: `ui/AGENTS.md`.
 
-Build everything from the root: `./gradlew build` builds both subprojects.
+Build everything from the root: `./gradlew build` builds all subprojects.
 
 ## Issues
 

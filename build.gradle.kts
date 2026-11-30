@@ -1,8 +1,9 @@
 // Root project: coordinates the subprojects only. It contains no source code.
 //   core/ - the workflow-engine library (Groovy 5, JDK 25, Spock specs, test kit)
 //   cli/  - the plantflow command-line application depending on core
+//   ui/   - the standalone PlantFlow-branded Nuxt UI (Gradle-managed Node.js)
 // Shared settings (group, version, repositories, dependency versions) live here
-// so core and cli stay consistent.
+// so the subprojects stay consistent.
 
 allprojects {
     group = "eu.describeit"
