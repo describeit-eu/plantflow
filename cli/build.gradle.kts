@@ -19,6 +19,7 @@ val logbackVersion: String by rootProject.extra
 val junitVersion: String by rootProject.extra
 val spockVersion: String by rootProject.extra
 val picocliVersion: String by rootProject.extra
+val plantumlVersion: String by rootProject.extra
 
 application {
   mainClass = "eu.describeit.plantflow.cli.PlantFlowCli"
@@ -59,6 +60,10 @@ dependencies {
   implementation("org.apache.groovy:groovy-cli-picocli:$groovyVersion")
   // groovy-cli-picocli exposes picocli as runtime-only; the CLI uses picocli types directly
   implementation("info.picocli:picocli:$picocliVersion")
+
+  // Render Server (ticket #83, ADR-0013): MIT-licensed PlantUML, cli only — never
+  // in :core and never the GPL net.sourceforge.plantuml:plantuml artifact
+  implementation("net.sourceforge.plantuml:plantuml-mit:$plantumlVersion")
 
   // Logging dependencies
   implementation("org.slf4j:slf4j-api:${slf4jVersion}")

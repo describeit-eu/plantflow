@@ -64,9 +64,9 @@ cli/build/install/plantflow/bin/plantflow --help     # usage: subcommands and op
 cli/build/install/plantflow/bin/plantflow --version  # prints "plantflow <version>"
 ```
 
-Every subcommand takes an Activity Diagram file (`<file.puml>`) and accepts
-`--json` to print one pretty-printed JSON document instead of text (this also
-applies to error output).
+Every subcommand except `serve` takes an Activity Diagram file (`<file.puml>`);
+each accepts `--json` to print one pretty-printed JSON document instead of text
+(this also applies to error output).
 
 ### `validate <file.puml>`
 
@@ -196,6 +196,54 @@ plantflow run flow.puml --trace
 #   ...
 # End Place Token(s):
 #   ...
+```
+
+### `serve`
+
+Starts the **Render Server** ([ADR-0013](docs/adr/0013-diagram-preview-rendered-by-cli-render-server.md)):
+a long-running HTTP server that renders PlantUML source to SVG, e.g. for the
+web UI's Diagram Preview. It uses the JDK's built-in HTTP server and the
+MIT-licensed `net.sourceforge.plantuml:plantuml-mit` library (the `cli`
+subproject only — `core` has no PlantUML dependency). The server prints its
+listening address and runs until interrupted (Ctrl+C, then it exits `0`).
+
+Render only: no Activity Diagram validation is applied, so any diagram
+PlantUML accepts is rendered.
+
+```bash
+plantflow serve                              # Render Server listening on http://127.0.0.1:8080
+plantflow serve --host 0.0.0.0 --port 9000   # custom bind address
+```
+
+`serve` options:
+
+| Option | Description |
+| ------ | ----------- |
+| `--host <host>` | Host the Render Server binds to. Default: `127.0.0.1` (loopback only). |
+| `--port <N>` | Port the Render Server binds to. Default: `8080`; `0` picks an ephemeral port. |
+
+#### `POST /api/render`
+
+The render endpoint. Request body: JSON `{"source": "<PlantUML text>"}`
+(UTF-8).
+
+| Status | Body | Meaning |
+| ------ | ---- | ------- |
+| `200` | `{"svg": "<svg …>"}` | The rendered PlantUML SVG document. |
+| `422` | `{"error": {"line": <1-based line or null>, "message": "<PlantUML error text>"}}` | PlantUML syntax error. PlantUML's error image is never returned. |
+| `400` | `{"error": {"message": "…"}}` | Malformed JSON, or a missing/non-string `source`. |
+| `405` | `{"error": {"message": "…"}}` | Any method other than `POST`. |
+
+```bash
+curl -s -X POST http://127.0.0.1:8080/api/render \
+  -H 'Content-Type: application/json' \
+  -d '{"source": "@startuml\nstart\n:Hello world;\nend\n@enduml"}'
+# { "svg" : "<svg xmlns=\"http://www.w3.org/2000/svg\" …" }
+
+curl -s -X POST http://127.0.0.1:8080/api/render \
+  -H 'Content-Type: application/json' \
+  -d '{"source": "@startuml\nstart\n:foo;\n:bar\nend\n@enduml"}'
+# { "error" : { "line" : 3, "message" : "Syntax Error? …" } }   (HTTP 422)
 ```
 
 ### Writing a Handler Provider

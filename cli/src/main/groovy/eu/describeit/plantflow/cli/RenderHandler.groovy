@@ -1,0 +1,113 @@
+package eu.describeit.plantflow.cli
+
+import com.fasterxml.jackson.core.JsonProcessingException
+import com.sun.net.httpserver.HttpExchange
+import com.sun.net.httpserver.HttpHandler
+import eu.describeit.plantflow.Marshaller
+import groovy.transform.CompileStatic
+
+/**
+ * The {@code POST /api/render} handler of the Render Server (ticket #83):
+ * JSON {@code {"source": "<PlantUML>"}} in, then
+ * <ul>
+ *   <li>{@code 200 {"svg": ...}} for PlantUML PlantUML can render,</li>
+ *   <li>{@code 422 {"error": {"line": ..., "message": ...}}} for a PlantUML
+ *       syntax error (1-based line or null) — the error image is never
+ *       returned,</li>
+ *   <li>{@code 400} for malformed JSON or a missing/non-string source,</li>
+ *   <li>{@code 405} for any method other than POST.</li>
+ * </ul>
+ */
+@CompileStatic
+class RenderHandler implements HttpHandler {
+
+    private static final String POST = 'POST'
+    private static final String UTF_8 = 'UTF-8'
+    private static final String CONTENT_TYPE = 'application/json; charset=utf-8'
+    private static final String HEADER_CONTENT_TYPE = 'Content-Type'
+    private static final String KEY_SOURCE = 'source'
+    private static final String KEY_SVG = 'svg'
+    private static final String KEY_ERROR = 'error'
+    private static final String KEY_LINE = 'line'
+    private static final String KEY_MESSAGE = 'message'
+    private static final int STATUS_OK = 200
+    private static final int STATUS_BAD_REQUEST = 400
+    private static final int STATUS_METHOD_NOT_ALLOWED = 405
+    private static final int STATUS_SYNTAX_ERROR = 422
+    private static final int STATUS_INTERNAL_ERROR = 500
+    private static final String MSG_METHOD_NOT_ALLOWED = "Only POST is supported on ${RenderServer.RENDER_PATH}"
+    private static final String MSG_BAD_JSON = 'Malformed JSON body: '
+    private static final String MSG_MISSING_SOURCE = 'Missing or non-string "source" in the JSON body'
+    private static final String MSG_RENDER_FAILED = 'Rendering failed: '
+
+    private final PlantUmlRenderer renderer
+
+    RenderHandler(PlantUmlRenderer renderer) {
+        this.renderer = renderer
+    }
+
+    /** One HTTP response: the status code and the JSON payload. */
+    private static class Response {
+        final int status
+        final Map<String, Object> payload
+
+        Response(int status, Map<String, Object> payload) {
+            this.status = status
+            this.payload = payload
+        }
+    }
+
+    @Override
+    void handle(HttpExchange exchange) throws IOException {
+        try {
+            if (exchange.requestMethod != POST) {
+                respond(exchange, new Response(STATUS_METHOD_NOT_ALLOWED, errorPayload(MSG_METHOD_NOT_ALLOWED)))
+                return
+            }
+            respond(exchange, renderResponse(exchange.requestBody.getText(UTF_8)))
+        } finally {
+            exchange.close()
+        }
+    }
+
+    private static Map<String, Object> errorPayload(String message) {
+        return [(KEY_ERROR): [(KEY_MESSAGE): message]]
+    }
+
+    private static void respond(HttpExchange exchange, Response response) throws IOException {
+        byte[] body = Marshaller.toJson(response.payload).getBytes(UTF_8)
+        exchange.responseHeaders.set(HEADER_CONTENT_TYPE, CONTENT_TYPE)
+        exchange.sendResponseHeaders(response.status, body.length)
+        exchange.responseBody.withCloseable { OutputStream out -> out.write(body) }
+    }
+
+    /** The response for one request body, per the {@code /api/render} contract. */
+    private Response renderResponse(String body) {
+        Object parsed
+        try {
+            parsed = Marshaller.fromJson(body, Object)
+        } catch (JsonProcessingException e) {
+            return new Response(STATUS_BAD_REQUEST, errorPayload("${MSG_BAD_JSON}${e.message ?: e.class.simpleName}"))
+        }
+        if (!(parsed instanceof Map) || !(((Map<?, ?>) parsed).get(KEY_SOURCE) instanceof String)) {
+            return new Response(STATUS_BAD_REQUEST, errorPayload(MSG_MISSING_SOURCE))
+        }
+        String source = (String) ((Map<?, ?>) parsed).get(KEY_SOURCE)
+        return renderOutcome(source)
+    }
+
+    /** Maps the {@link RenderOutcome} to the 200 or 422 response; 500 when rendering throws. */
+    @SuppressWarnings(['CatchException', 'IllegalCatch'])
+    private Response renderOutcome(String source) {
+        RenderOutcome outcome
+        try {
+            outcome = renderer.render(source)
+        } catch (Exception e) {
+            return new Response(STATUS_INTERNAL_ERROR, [(KEY_ERROR): [(KEY_LINE): null, (KEY_MESSAGE): "${MSG_RENDER_FAILED}${e.message ?: e.class.simpleName}"]])
+        }
+        if (outcome.error) {
+            return new Response(STATUS_SYNTAX_ERROR, [(KEY_ERROR): [(KEY_LINE): outcome.line, (KEY_MESSAGE): outcome.message]])
+        }
+        return new Response(STATUS_OK, [(KEY_SVG): outcome.svg])
+    }
+}

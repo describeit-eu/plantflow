@@ -61,7 +61,8 @@ class PlantFlowCli {
         if (subcommand == null) {
             return EXIT_USAGE
         }
-        return dispatch(subcommand, options.arguments()[1], options, out, err)
+        String fileArg = positionals.size() > 1 ? positionals[1] : null
+        return dispatch(subcommand, fileArg, options, out, err)
     }
 
     /** Names of the options given on the command line, without leading dashes. */
@@ -95,19 +96,28 @@ class PlantFlowCli {
             usageError(cli, err, "Option '--${inapplicable}' is not applicable to subcommand '${subcommand}'")
             return null
         }
-        if (positionals.size() < EXPECTED_POSITIONALS) {
+        int expected = expectedPositionals(subcommand)
+        if (positionals.size() < expected) {
             usageError(cli, err, "Missing <file.puml> argument for subcommand '${subcommand}'")
             return null
         }
-        if (positionals.size() > EXPECTED_POSITIONALS) {
-            usageError(cli, err, "Unexpected argument: '${positionals[EXPECTED_POSITIONALS]}'")
+        if (positionals.size() > expected) {
+            usageError(cli, err, "Unexpected argument: '${positionals[expected]}'")
             return null
         }
         return subcommand
     }
 
+    /** {@code serve} takes no file argument; every other subcommand takes subcommand + <file.puml>. */
+    private static int expectedPositionals(String subcommand) {
+        return subcommand == CliDefinition.CMD_SERVE ? 1 : EXPECTED_POSITIONALS
+    }
+
     private static int dispatch(String subcommand, String fileArg, OptionAccessor options, PrintStream out, PrintStream err) {
         boolean json = givenOptions(options).contains(CliDefinition.OPT_JSON)
+        if (subcommand == CliDefinition.CMD_SERVE) {
+            return ServeCommand.run(options, out, err)
+        }
         File file = Paths.get(fileArg).toFile()
         switch (subcommand) {
             case CliDefinition.CMD_VALIDATE:
