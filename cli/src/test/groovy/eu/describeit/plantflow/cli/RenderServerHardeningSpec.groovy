@@ -1,11 +1,11 @@
 package eu.describeit.plantflow.cli
 
 import eu.describeit.plantflow.Marshaller
-import groovy.cli.picocli.OptionAccessor
 import net.sourceforge.plantuml.security.SecurityProfile
 import net.sourceforge.plantuml.security.SecurityUtils
 import spock.lang.Subject
 import spock.lang.Timeout
+import spock.lang.Unroll
 
 import java.net.InetAddress
 import java.net.URI
@@ -21,7 +21,7 @@ import java.util.concurrent.TimeUnit
  *       a readable local file is refused even when a more permissive profile was
  *       active (as an operator environment would set it);</li>
  *   <li>the 1 MiB (1,048,576 bytes) request-body limit — a body over the limit returns {@code 413}
- *       without being rendered, a body just under the limit is still
+ *       without being rendered, a body at or just under the limit is still
  *       processed;</li>
  *   <li>loopback by default — without {@code --host} the server binds to a
  *       loopback address only; {@code --host} overrides it.</li>
@@ -32,43 +32,30 @@ import java.util.concurrent.TimeUnit
 @Subject([RenderServer, RenderHandler, PlantUmlRenderer, ServeCommand])
 class RenderServerHardeningSpec extends RenderServerSpecSupport {
 
-    def cleanup() {
-        // never leave a permissive profile behind for other specs (the base cleanup stops the server)
-        PlantUmlRenderer.enforceSandboxProfile()
-    }
-
     // --- sandboxed rendering: SANDBOX is enforced by the server itself -----------------------
 
-    def 'POST /api/render with a !include of a readable local file is refused, even with a permissive profile active'() {
-        given: 'a readable local file with a secret, a permissive profile (as an operator env var would set), and the server running'
-        File secret = writePuml('secret.txt', SECRET_TEXT)
-        PlantUmlRenderer.setSecurityProfile(SecurityProfile.INSECURE)
+    @Unroll
+    def 'POST /api/render with #directive is refused (422) under the enforced SANDBOX profile, even with a permissive profile active'() {
+        given: 'a permissive profile (as an operator env var would set) and the server running'
+        installPermissiveProfile()
         startServer()
-        String source = "@startuml\n!include ${secret.absolutePath}\n:action;\n@enduml"
+        String source = useLocalFile ? includeLocalFileSource(writePuml('secret.txt', SECRET_TEXT)) : INCLUDEURL_SOURCE
 
         when:
         HttpResponse<String> response = postJson([source: source])
 
-        then: 'the include is refused (422) and the file content never appears in the response'
+        then: 'the directive is refused and the file content never appears in the response'
         Map body = assertErrorResponse(response, 422)
         body.error.message != null
         !response.body().contains(SECRET_TEXT)
 
         and: 'the render left the SANDBOX profile active again'
         SecurityUtils.getSecurityProfile() == SecurityProfile.SANDBOX
-    }
 
-    def 'POST /api/render with a !includeurl is refused under the enforced SANDBOX profile'() {
-        given: 'a permissive profile active before the request, as an operator env var would set'
-        PlantUmlRenderer.setSecurityProfile(SecurityProfile.INSECURE)
-        startServer()
-
-        when:
-        HttpResponse<String> response = postJson([source: '@startuml\n!includeurl http://127.0.0.1:1/remote.puml\n:action;\n@enduml'])
-
-        then:
-        assertErrorResponse(response, 422)
-        SecurityUtils.getSecurityProfile() == SecurityProfile.SANDBOX
+        where:
+        directive       | useLocalFile
+        'a !include'    | true
+        'a !includeurl' | false
     }
 
     def 'POST /api/render with a valid diagram still returns 200 under the enforced SANDBOX profile'() {
@@ -85,26 +72,19 @@ class RenderServerHardeningSpec extends RenderServerSpecSupport {
 
     @Timeout(value = 120, unit = TimeUnit.SECONDS)
     def 'a forked serve with PLANTUML_SECURITY_PROFILE=INSECURE in its environment still refuses a !include (SANDBOX enforced by the server itself)'() {
-        given: 'a readable local file with a secret'
+        given: 'a readable local file with a secret, and a forked serve whose operator environment sets the permissive profile'
         File secret = writePuml('secret.txt', SECRET_TEXT)
-        String source = "@startuml\n!include ${secret.absolutePath}\n:action;\n@enduml"
+        ForkedServe serve = forkServeWithEnv(['PLANTUML_SECURITY_PROFILE': 'INSECURE'])
 
-        and: 'a forked plantflow serve on an ephemeral port whose operator environment sets the permissive profile'
-        Process process = forkCli(['PLANTUML_SECURITY_PROFILE': 'INSECURE'], 'serve', '--port', '0')
-
-        when: 'the listening address is read from stdout'
-        String address = readListeningAddress(process)
+        when: 'a diagram that includes the secret file is rendered'
+        HttpResponse<String> response = sendTo(serve.address, 'POST', Marshaller.toJson([source: includeLocalFileSource(secret)]))
 
         then: 'the include is still refused and the file content never appears in the response'
-        HttpResponse<String> response = sendTo(address, 'POST', Marshaller.toJson([source: source]))
         assertErrorResponse(response, 422)
         !response.body().contains(SECRET_TEXT)
-
-        cleanup:
-        killProcess(process)
     }
 
-    // --- the 1 MiB (1,048,576 bytes) request-body limit: 413 without rendering, just under still processed ---
+    // --- the 1 MiB (1,048,576 bytes) request-body limit: 413 without rendering, at or under still processed ---
 
     def 'POST /api/render with a body over 1 MiB (1,048,576 bytes) returns 413 without the renderer being called'() {
         given: 'a renderer mock that records whether it was called at all'
@@ -120,81 +100,50 @@ class RenderServerHardeningSpec extends RenderServerSpecSupport {
         0 * renderer.render(_)
     }
 
-    def 'POST /api/render with a body of exactly 1 MiB (1,048,576 bytes) is still processed'() {
-        given:
+    @Unroll
+    def 'POST /api/render with a body at or just under 1 MiB (offset #offset) is still processed'() {
+        given: 'a renderer mock that records the render call'
         PlantUmlRenderer renderer = Mock(PlantUmlRenderer)
         startServer(renderer)
 
         when:
-        HttpResponse<String> response = post(renderBodyOfSize(RenderHandler.MAX_BODY_BYTES))
+        HttpResponse<String> response = post(renderBodyOfSize(RenderHandler.MAX_BODY_BYTES + offset))
 
-        then:
+        then: 'the body was rendered and answered with 200'
         assertSvgResponse(response) == '<svg/>'
         1 * renderer.render(_) >> RenderOutcome.success('<svg/>')
-    }
 
-    def 'POST /api/render with a body just under 1 MiB (1,048,576 bytes) is still rendered end-to-end'() {
-        given: 'the real server on an ephemeral port'
-        startServer()
-
-        when: 'the body is one byte under the limit'
-        HttpResponse<String> response = post(renderBodyOfSize(RenderHandler.MAX_BODY_BYTES - 1))
-
-        then: 'the request was processed: 200 with an SVG (not 413)'
-        assertSvgResponse(response)
+        where:
+        offset << [0, -1]
     }
 
     // --- loopback by default: no --host means a loopback bind, --host overrides it ------------
 
-    def 'the default serve host constant is a loopback address'() {
-        expect:
-        InetAddress.getByName(ServeCommand.DEFAULT_HOST).isLoopbackAddress()
-    }
-
-    def 'without --host the server binds to the loopback address only'() {
+    def 'without --host the server binds to the loopback address only (DEFAULT_HOST is a loopback address)'() {
         given: 'a RenderServer on the default host with an ephemeral port'
         server = new RenderServer(ServeCommand.DEFAULT_HOST, 0)
         server.start()
 
-        expect: 'the bound address is a loopback address'
+        expect:
+        InetAddress.getByName(ServeCommand.DEFAULT_HOST).isLoopbackAddress()
         server.boundAddress.address.isLoopbackAddress()
     }
 
-    def 'run without --host prints a loopback listening address and binds only loopback'() {
-        given: 'the test thread is already interrupted, so run returns immediately after starting'
-        OptionAccessor options = parseServeArgs('--port', '0')
-        Thread.currentThread().interrupt()
+    @Unroll
+    def 'run serve #argsDesc exits 0 and prints a listening address on #expectedHost'() {
+        when: 'serve runs on the already-interrupted test thread, so it returns right after starting'
+        int exitCode = runServeOnInterruptedThread(extraArgs as String[])
 
-        when:
-        int exitCode = ServeCommand.run(options, outStream(), errStream())
-
-        then: 'exit 0 and the printed listening address is loopback'
+        then:
         exitCode == PlantFlowCli.EXIT_SUCCESS
         String address = listeningAddressFrom(stdout().trim())
         address != null
-        String host = URI.create(address).getHost()
-        InetAddress.getByName(host).isLoopbackAddress()
+        URI.create(address).getHost() == expectedHost
 
-        cleanup:
-        Thread.interrupted()
-    }
-
-    def '--host overrides the loopback default'() {
-        given: 'the test thread is already interrupted, so run returns immediately after starting'
-        OptionAccessor options = parseServeArgs('--host', '127.0.0.2', '--port', '0')
-        Thread.currentThread().interrupt()
-
-        when:
-        int exitCode = ServeCommand.run(options, outStream(), errStream())
-
-        then: 'the printed listening address carries the requested host, not the default'
-        exitCode == PlantFlowCli.EXIT_SUCCESS
-        String address = listeningAddressFrom(stdout().trim())
-        address ==~ /http:\/\/127\.0\.0\.2:\d+/
-        URI.create(address).getHost() != ServeCommand.DEFAULT_HOST
-
-        cleanup:
-        Thread.interrupted()
+        where:
+        argsDesc         | extraArgs                              | expectedHost
+        'without --host' | ['--port', '0']                        | ServeCommand.DEFAULT_HOST
+        'with --host'    | ['--host', '127.0.0.2', '--port', '0'] | '127.0.0.2'
     }
 
     // --- helpers -----------------------------------------------------------------------------

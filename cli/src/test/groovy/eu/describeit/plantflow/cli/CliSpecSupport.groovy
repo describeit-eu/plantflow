@@ -5,6 +5,7 @@ import eu.describeit.plantflow.engine.Marking
 import eu.describeit.plantflow.engine.Place
 import eu.describeit.plantflow.engine.Token
 import groovy.cli.picocli.OptionAccessor
+import net.sourceforge.plantuml.security.SecurityProfile
 import spock.lang.Specification
 import spock.lang.TempDir
 
@@ -34,6 +35,8 @@ abstract class CliSpecSupport extends Specification {
     protected static final String SYNTAX_ERROR_PUML = '@startuml\nstart\n:foo;\n:bar\nend\n@enduml'
     /** Marker text of a local file the Render Server must never leak through {@code !include} (ticket #84). */
     protected static final String SECRET_TEXT = 'TOPSECRET-12345'
+    /** A diagram source whose {@code !includeurl} fetches a remote file — refused under the enforced {@code SANDBOX} profile (ticket #84). */
+    protected static final String INCLUDEURL_SOURCE = '@startuml\n!includeurl http://127.0.0.1:1/remote.puml\n:action;\n@enduml'
 
     @TempDir
     Path tempDir
@@ -44,6 +47,11 @@ abstract class CliSpecSupport extends Specification {
     def setup() {
         outBuffer = new ByteArrayOutputStream()
         errBuffer = new ByteArrayOutputStream()
+    }
+
+    def cleanup() {
+        // never leave a permissive profile behind for other specs (ticket #84)
+        PlantUmlRenderer.enforceSandboxProfile()
     }
 
     // --- driving the CLI ------------------------------------------------------------
@@ -289,6 +297,23 @@ abstract class CliSpecSupport extends Specification {
     /** Writes {@code content} to a .puml file in the temp dir and runs {@code run --classpath <classpath>} on it, plus {@code --json} when {@code json}. */
     protected int runWithClasspath(String fileName, String content, String classpath, boolean json = false) {
         return runWithClasspath(writePuml(fileName, content), json, classpath)
+    }
+
+    // --- ticket #84: fixtures and seams for the enforced SANDBOX security profile ----------
+
+    /** A diagram source whose {@code !include} reads the given local file — refused under the enforced {@code SANDBOX} profile (ticket #84). */
+    protected static String includeLocalFileSource(File file) {
+        return "@startuml\n!include ${file.absolutePath}\n:action;\n@enduml"
+    }
+
+    /**
+     * Installs PlantUML's permissive {@code INSECURE} profile, as a
+     * {@code PLANTUML_SECURITY_PROFILE} operator env var would set it, so the
+     * render must enforce {@code SANDBOX} itself; the class-level
+     * {@code cleanup} restores {@code SANDBOX} afterwards.
+     */
+    protected static void installPermissiveProfile() {
+        PlantUmlRenderer.setSecurityProfile(SecurityProfile.INSECURE)
     }
 
     // --- forked-JVM helpers ---------------------------------------------------------------

@@ -11,6 +11,7 @@ import net.sourceforge.plantuml.security.SecurityProfile
 import net.sourceforge.plantuml.security.SecurityUtils
 import net.sourceforge.plantuml.text.StringLocated
 import spock.lang.Subject
+import spock.lang.Unroll
 
 import java.lang.reflect.Field
 
@@ -27,11 +28,6 @@ import java.lang.reflect.Field
 class PlantUmlRendererSpec extends CliSpecSupport {
 
     private final PlantUmlRenderer renderer = new PlantUmlRenderer()
-
-    def cleanup() {
-        // never leave a permissive profile behind for other specs
-        PlantUmlRenderer.enforceSandboxProfile()
-    }
 
     def 'a valid Activity Diagram renders to a PlantUML SVG document'() {
         when:
@@ -110,47 +106,25 @@ class PlantUmlRendererSpec extends CliSpecSupport {
         SecurityUtils.getSecurityProfile() == SecurityProfile.INSECURE
     }
 
-    def 'render enforces SANDBOX even when a more permissive profile is active: a !include of a readable local file is refused'() {
-        given: 'a readable local file with a secret, and a permissive profile active before the render'
-        File secret = writePuml('secret.txt', SECRET_TEXT)
+    @Unroll
+    def 'render enforces SANDBOX even with a permissive profile active: #directive is refused and never leaks content'() {
+        given: 'a permissive profile active before the render, as an operator env var would set'
         installPermissiveProfile()
-        String source = "@startuml\n!include ${secret.absolutePath}\n:action;\n@enduml"
+        String source = useLocalFile ? includeLocalFileSource(writePuml('secret.txt', SECRET_TEXT)) : INCLUDEURL_SOURCE
 
         when:
         RenderOutcome outcome = renderer.render(source)
 
-        then: 'the include is refused and the profile is SANDBOX again after the render'
+        then: 'an error outcome — never the file content — and SANDBOX active again'
         outcome.error
         outcome.svg == null
         outcome.message != null
         SecurityUtils.getSecurityProfile() == SecurityProfile.SANDBOX
-    }
 
-    def 'render enforces SANDBOX even when a more permissive profile is active: a !includeurl cannot fetch a URL'() {
-        given: 'a permissive profile active before the render'
-        installPermissiveProfile()
-        String source = '@startuml\n!includeurl http://127.0.0.1:1/remote.puml\n:action;\n@enduml'
-
-        when:
-        RenderOutcome outcome = renderer.render(source)
-
-        then:
-        outcome.error
-        outcome.svg == null
-        SecurityUtils.getSecurityProfile() == SecurityProfile.SANDBOX
-    }
-
-    def 'a !include of a readable local file never leaks its content, whatever profile was active before'() {
-        given: 'a readable local file with a secret and a permissive profile (worst case)'
-        File secret = writePuml('secret.txt', SECRET_TEXT)
-        installPermissiveProfile()
-        String source = "@startuml\n!include ${secret.absolutePath}\n:action;\n@enduml"
-
-        when:
-        RenderOutcome outcome = renderer.render(source)
-
-        then: 'the outcome is an error or an SVG without the secret — never the file content'
-        outcome.error || !outcome.svg.contains(SECRET_TEXT)
+        where:
+        directive       | useLocalFile
+        'a !include'    | true
+        'a !includeurl' | false
     }
 
     // --- syntaxErrorOf: the PlantUML error shapes the real sources never produce ----------
@@ -235,16 +209,6 @@ class PlantUmlRendererSpec extends CliSpecSupport {
     }
 
     // --- helpers ---------------------------------------------------------------------------
-
-    /**
-     * Installs a permissive security profile for the feature, as a
-     * {@code PLANTUML_SECURITY_PROFILE} env var would set it, so the render
-     * must enforce {@code SANDBOX} itself; the class-level {@code cleanup}
-     * restores {@code SANDBOX} afterwards.
-     */
-    private static void installPermissiveProfile() {
-        PlantUmlRenderer.setSecurityProfile(SecurityProfile.INSECURE)
-    }
 
     /** A real PlantUML error diagram ({@code PSystemErrorEmpty}) carrying {@code error} as its single error. */
     private static PSystemErrorEmpty errorDiagram(ErrorUml error) {

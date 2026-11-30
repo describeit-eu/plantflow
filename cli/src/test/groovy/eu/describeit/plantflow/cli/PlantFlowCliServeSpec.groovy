@@ -5,6 +5,7 @@ import groovy.cli.picocli.OptionAccessor
 import spock.lang.Subject
 import spock.lang.Timeout
 
+import java.net.http.HttpResponse
 import java.util.concurrent.TimeUnit
 
 /**
@@ -149,37 +150,28 @@ class PlantFlowCliServeSpec extends RenderServerSpecSupport {
     @Timeout(value = 120, unit = TimeUnit.SECONDS)
     def 'serve in a forked JVM prints its listening address, serves POST /api/render and runs until killed'() {
         given: 'a forked plantflow serve on an ephemeral port'
-        Process process = forkCli('serve', '--port', '0')
+        ForkedServe serve = forkServe()
 
-        when: 'the listening address is read from stdout'
-        String address = readListeningAddress(process)
+        when: 'the server answers render requests'
+        HttpResponse<String> rendered = sendTo(serve.address, 'POST', Marshaller.toJson([source: SEQUENTIAL_PUML]))
 
-        then: 'the address was printed and the server answers renders'
-        address ==~ /http:\/\/127\.0\.0\.1:\d+/
-        assertSvgResponse(sendTo(address, 'POST', Marshaller.toJson([source: SEQUENTIAL_PUML])))
-        assertErrorResponse(sendTo(address, 'POST', '{not json'), 400)
-        assertErrorResponse(sendTo(address, 'GET', ''), 405)
+        then: 'the address was printed and the render contract answers'
+        serve.address ==~ /http:\/\/127\.0\.0\.1:\d+/
+        assertSvgResponse(rendered)
+        assertErrorResponse(sendTo(serve.address, 'POST', '{not json'), 400)
+        assertErrorResponse(sendTo(serve.address, 'GET', ''), 405)
 
         and: 'the process is still running (serves until interrupted)'
-        process.isAlive()
-
-        cleanup:
-        killProcess(process)
+        serve.process.isAlive()
     }
 
     @Timeout(value = 120, unit = TimeUnit.SECONDS)
     def 'serve --host is honoured: the forked JVM prints the requested host in the listening address'() {
         given: 'a forked plantflow serve bound to another loopback address on an ephemeral port'
-        Process process = forkCli('serve', '--host', '127.0.0.2', '--port', '0')
+        ForkedServe serve = forkServe('--host', '127.0.0.2')
 
-        when:
-        String address = readListeningAddress(process)
-
-        then:
-        address ==~ /http:\/\/127\.0\.0\.2:\d+/
-        process.isAlive()
-
-        cleanup:
-        killProcess(process)
+        expect:
+        serve.address ==~ /http:\/\/127\.0\.0\.2:\d+/
+        serve.process.isAlive()
     }
 }

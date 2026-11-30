@@ -51,36 +51,22 @@ class ServeCommandSpec extends RenderServerSpecSupport {
     // --- run: lifecycle ------------------------------------------------------------------
 
     def 'run starts the Render Server, prints the listening address and returns 0 once interrupted'() {
-        given: 'the test thread is already interrupted, so blockUntilInterrupted returns immediately'
-        OptionAccessor options = parseServeArgs('--port', '0')
-        Thread.currentThread().interrupt()
-
-        when:
-        int exitCode = ServeCommand.run(options, outStream(), errStream())
+        when: 'the test thread is already interrupted, so run returns right after starting'
+        int exitCode = runServeOnInterruptedThread('--port', '0')
 
         then:
         exitCode == PlantFlowCli.EXIT_SUCCESS
         listeningAddressFrom(stdout().trim()) ==~ /http:\/\/127\.0\.0\.1:\d+/
         stderr().isEmpty()
-
-        cleanup:
-        Thread.interrupted()
     }
 
     def 'run honours --host in the printed listening address'() {
-        given:
-        OptionAccessor options = parseServeArgs('--host', 'localhost', '--port', '0')
-        Thread.currentThread().interrupt()
-
         when:
-        int exitCode = ServeCommand.run(options, outStream(), errStream())
+        int exitCode = runServeOnInterruptedThread('--host', 'localhost', '--port', '0')
 
         then:
         exitCode == PlantFlowCli.EXIT_SUCCESS
         listeningAddressFrom(stdout().trim()).startsWith('http://localhost:')
-
-        cleanup:
-        Thread.interrupted()
     }
 
     def 'run exits 2 with a usage error for an invalid --port and starts nothing'() {
@@ -145,17 +131,12 @@ class ServeCommandSpec extends RenderServerSpecSupport {
         given:
         startServer()
         int port = server.port
-        Thread.currentThread().interrupt()
 
         when:
-        invokeStatic(ServeCommand, 'blockUntilInterrupted', server)
+        withInterruptFlag { invokeStatic(ServeCommand, 'blockUntilInterrupted', server) }
 
-        then: 'it returns normally and the listener is closed'
-        noExceptionThrown()
+        then: 'it returned normally and the listener is closed'
         assertConnectionsRefused('127.0.0.1', port)
-
-        cleanup:
-        Thread.interrupted()
     }
 
     def 'awaitStopped returns when the latch counts down (the JVM-shutdown path) without stopping the server'() {
@@ -189,19 +170,15 @@ class ServeCommandSpec extends RenderServerSpecSupport {
     }
 
     def 'blockUntilInterrupted registers its shutdown hook with the Runtime (removeShutdownHook finds it)'() {
-        given: 'the test thread is already interrupted, so blockUntilInterrupted returns at once'
+        given:
         startServer()
-        Thread.currentThread().interrupt()
 
-        when:
-        Thread hook = invokeStatic(ServeCommand, 'blockUntilInterrupted', server) as Thread
+        when: 'the test thread is already interrupted, so blockUntilInterrupted returns at once'
+        Thread hook = withInterruptFlag { invokeStatic(ServeCommand, 'blockUntilInterrupted', server) } as Thread
 
         then: 'the hook was really registered: removeShutdownHook reports true and unregisters it'
         hook != null
         Runtime.getRuntime().removeShutdownHook(hook)
-
-        cleanup:
-        Thread.interrupted()
     }
 
     def 'awaitStopped re-sets the interrupt status when the awaiting thread is interrupted'() {
