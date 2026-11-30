@@ -17,25 +17,51 @@ it is never packaged into the `cli` distribution.
 
 ## Web UI (`ui`)
 
-`ui` is a standalone Nuxt 4 + TypeScript starter that renders a simply styled
-PlantFlow-branded placeholder page with default server-side rendering. It
-needs no globally installed Node.js: the `ui` Gradle subproject downloads and
-manages the pinned **Node.js 26.13.1 (LTS "Lithium")** runtime via the
-`com.github.node-gradle.node` plugin, and installs the pinned **Nuxt 4.7.0**
-(and TypeScript 5.9.3) reproducibly from the committed `package-lock.json`
-(`npm ci`).
+`ui` is a standalone Nuxt 4 + TypeScript app with default server-side
+rendering. It needs no globally installed Node.js: the `ui` Gradle subproject
+downloads and manages the pinned **Node.js 26.13.1 (LTS "Lithium")** runtime via
+the `com.github.node-gradle.node` plugin, and installs the pinned **Nuxt 4.7.0**
+(and TypeScript 5.9.3, CodeMirror 6, DOMPurify) reproducibly from the committed
+`package-lock.json` (`npm ci`).
+
+The UI has two pages: `/` renders the PlantFlow-branded placeholder card with
+an **Open editor** link, and `/editor` is a split view with a CodeMirror 6
+source editor (mounted client-only) on the left and a live **Diagram Preview**
+on the right. The editor opens with a built-in sample Activity Diagram; every
+edit re-renders the preview 300 ms after the last keystroke, and out-of-order
+responses are dropped. The preview's SVG is fetched from the UI's own origin
+(the Nitro route `POST /api/render` proxies to the Render Server — no CORS) and
+sanitised with DOMPurify's SVG profile before it is inserted inline. On a
+syntax error (`422`) the last good preview stays and the message and line are
+shown below it.
+
+The Diagram Preview therefore needs the Render Server running — start it with
+[`plantflow serve`](#serve) (default `http://127.0.0.1:8080`). When it is down,
+`/editor` shows a "Render Server unavailable" notice and retries on the next
+edit. Point the UI at another Render Server address through the standard
+`NUXT_` environment variable (or `runtimeConfig.plantflowApiUrl` in
+`ui/nuxt.config.ts`, default `http://localhost:8080`):
+
+```bash
+NUXT_PLANTFLOW_API_URL=http://127.0.0.1:9000 ./gradlew :ui:start
+```
 
 Build the production output and run the standalone production server (it is
 served independently of the `cli` distribution):
 
 ```bash
-./gradlew :ui:build                 # managed Node.js + npm ci + nuxt build -> ui/.output
+./gradlew :ui:build                 # managed Node.js + npm ci + nuxt build -> ui/.output (+ HTTP smoke test)
 ./gradlew :ui:start                 # standalone production server on http://localhost:3000
 # or directly with the managed runtime's node:
 node ui/.output/server/index.mjs    # PORT/HOST env vars override the defaults
 
-curl http://localhost:3000          # returns the PlantFlow-branded placeholder page
+curl http://localhost:3000          # placeholder page with the "Open editor" link
+curl http://localhost:3000/editor   # /editor page (SSR shell; the editor mounts client-side)
 ```
+
+`:ui:build` also runs the HTTP smoke test (`:ui:smokeTest`), which boots the
+production server on a test port and fetches `/`, `/editor` and
+`POST /api/render` (503 while no Render Server is running).
 
 For development, `./gradlew :ui:dev` starts the Nuxt development server using
 the Gradle-managed Node.js runtime and the locked npm dependencies
@@ -44,6 +70,7 @@ the Gradle-managed Node.js runtime and the locked npm dependencies
 ```bash
 ./gradlew :ui:dev                   # starts the Nuxt dev server; stop with Ctrl+C
 curl http://localhost:3000          # returns the PlantFlow-branded placeholder page
+curl http://localhost:3000/editor   # the /editor page
 ```
 
 The dev server listens on `http://localhost:3000` by default (override with

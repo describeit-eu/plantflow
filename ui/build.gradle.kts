@@ -88,6 +88,22 @@ tasks {
     dependsOn(npmBuild)
   }
 
+  // HTTP smoke test of the production build (smoke-test.mjs, run with the
+  // Gradle-managed Node.js): boots .output/server/index.mjs on a test port and
+  // fetches /, /editor and POST /api/render (503 while no Render Server runs).
+  // Wired into check, so :ui:build (and the root build) run it.
+  val smokeTest by registering(NodeTask::class) {
+    group = "verification"
+    description = "HTTP smoke test: starts the production server and fetches /, /editor and POST /api/render."
+    script.set(file("smoke-test.mjs"))
+    dependsOn(npmBuild)
+    inputs.file("smoke-test.mjs")
+  }
+
+  named("check") {
+    dependsOn(smokeTest)
+  }
+
   assemble {
     dependsOn(npmBuild)
   }

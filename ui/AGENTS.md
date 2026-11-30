@@ -1,19 +1,21 @@
 # AGENTS (ui)
 
-`ui` is the standalone PlantFlow web UI: a Nuxt 4 starter written in TypeScript
-that renders a simply styled, PlantFlow-branded placeholder page with default
-server-side rendering. Its production server (`ui/.output/server/index.mjs`)
-runs independently of the `cli` subproject — no Activity Diagram functionality
-or engine integration lives here.
+`ui` is the standalone PlantFlow web UI: a Nuxt 4 app written in TypeScript
+with default server-side rendering. `/` renders the PlantFlow-branded
+placeholder card with an "Open editor" link; `/editor` (spec #81, ADR-0013 in
+`../docs/adr/`) is a split view with a client-only CodeMirror 6 source editor
+on the left and the Diagram Preview on the right, pre-filled with a built-in
+sample Activity Diagram. The preview's SVG comes from the `cli` Render Server
+(`plantflow serve`) through the same-origin Nitro proxy `POST /api/render`, so
+the preview needs `plantflow serve` running while the UI production server
+(`ui/.output/server/index.mjs`) is still built and served on its own. The
+Render Server address is `runtimeConfig.plantflowApiUrl` (default
+`http://localhost:8080`, override with `NUXT_PLANTFLOW_API_URL`).
 
-Planned (spec #81, ADR-0013 in `../docs/adr/`): an `/editor` page with a
-client-only CodeMirror 6 editor and a sanitised (DOMPurify) inline-SVG Diagram
-Preview with Source Navigation. Its SVG comes from the `cli` Render Server
-(`plantflow serve`) through a same-origin Nitro proxy, so the preview needs
-`serve` running while the UI server itself is still built and served on its own.
-That spec also adds Vitest unit tests (`:ui:test`, wired into the build) for
-the pure Source Navigator module. Once it lands, update the "no frontend test
-framework" convention and the Quality section below.
+Still planned (tickets #86/#87, spec #81): Source Navigation (clickable
+Preview Labels, cycling) and Hyperlink handling in the preview, plus Vitest
+unit tests (`:ui:test`) for the pure Source Navigator module — update the "no
+frontend test framework" convention below when that lands.
 
 ## Domain
 
@@ -25,30 +27,48 @@ first one (global numbering). On consumption rules: `../docs/agents/domain.md`.
 ## Conventions
 
 - **Nuxt + TypeScript**: follow Nuxt conventions — `app/app.vue` as the entry
-  component, `nuxt.config.ts` for configuration, and `tsconfig.json` extending
-  the generated `.nuxt/tsconfig.json` (run `./gradlew :ui:npmPrepare` or any
-  build first). Keep default SSR; no CSS framework and no frontend test
-  framework.
+  component rendering `<NuxtPage />`, routes in `app/pages/`, `nuxt.config.ts`
+  for configuration, and `tsconfig.json` extending the generated
+  `.nuxt/tsconfig.json` (run `./gradlew :ui:npmPrepare` or any build first).
+  Keep default SSR; the CodeMirror editor is mounted client-only via
+  `<ClientOnly>`. No CSS framework and no frontend test framework.
+- **Render proxy and preview**: the browser only talks to the UI's own origin.
+  `server/api/render.post.ts` forwards `POST /api/render` to
+  `runtimeConfig.plantflowApiUrl` and relays status + body unchanged (503 with
+  a distinguishable error when the Render Server is unreachable). The returned
+  SVG is untrusted: `app/lib/sanitizeSvg.ts` sanitises it with DOMPurify's SVG
+  profile before inline insertion. Edit → render debounce (300 ms) and
+  sequence numbering live in the framework-free `app/lib/renderPipeline.ts`;
+  the sample document is `app/lib/sampleDiagram.ts`.
 - **npm**: dependencies are pinned in `package.json` (Nuxt 4.7.0, TypeScript
-  5.9.3) and installed reproducibly from the committed `package-lock.json`
-  via `npm ci` (`:ui:npmCi`). Regenerate the lockfile with
+  5.9.3, `codemirror` 6.0.2, `@codemirror/state` 6.7.6, `@codemirror/view`
+  6.44.2, `dompurify` 3.5.0) and installed reproducibly from the committed
+  `package-lock.json` via `npm ci` (`:ui:npmCi`). Regenerate the lockfile with
   `./gradlew :ui:npmUpdateLockfile` whenever dependencies change, and commit it.
 - **Gradle-managed Node.js**: no global Node.js installation is needed. The
   `com.github.node-gradle.node` plugin downloads the pinned Node.js 26.x LTS
   runtime (26.13.1, "Lithium") into `ui/.gradle/nodejs`; the bundled npm is
   used. Do not bypass it with a system Node.js in build tasks.
-- **Tasks**: `./gradlew :ui:build` (npm ci + `nuxt build` into `ui/.output`),
-  `./gradlew :ui:dev` (Nuxt development server on http://localhost:3000,
-  `PORT`/`HOST` override; stop with Ctrl+C), `./gradlew :ui:start` (standalone
-  production server). `clean` removes `.nuxt`/`.output` but keeps
-  `node_modules` (restorable via `npm ci`).
+- **Tasks**: `./gradlew :ui:build` (npm ci + `nuxt build` into `ui/.output` +
+  the HTTP smoke test), `./gradlew :ui:dev` (Nuxt development server on
+  http://localhost:3000, `PORT`/`HOST` override; stop with Ctrl+C),
+  `./gradlew :ui:start` (standalone production server),
+  `./gradlew :ui:smokeTest` (HTTP smoke test alone: boots the production
+  server on a test port and fetches `/`, `/editor` and `POST /api/render`).
+  `clean` removes `.nuxt`/`.output` but keeps `node_modules` (restorable via
+  `npm ci`).
 - Generated files (`node_modules/`, `.nuxt/`, `.output/`, `dist/`) are
-  git-ignored; only sources, `package.json`, and `package-lock.json` are
-  committed.
+  git-ignored; only sources (incl. `smoke-test.mjs`), `package.json`, and
+  `package-lock.json` are committed.
 
 ## Quality
 
 CodeNarc, JaCoCo, and Pitest apply to the Groovy subprojects `:core` and `:cli`
 only (on usage: `../docs/agents/quality.md`). The `ui` subproject is verified
-by `./gradlew :ui:build` plus an HTTP smoke test of the production server
-(curl the placeholder page), not by a frontend test framework.
+by `./gradlew :ui:build` (nuxt build) plus the HTTP smoke test `:ui:smokeTest`
+(wired into `check`, so `:ui:build` runs it): `smoke-test.mjs` starts the
+production server on a test port and fetches `/` (placeholder card + "Open
+editor" link), `/editor` (SSR page shell with the Diagram Preview), and
+`POST /api/render` (503 while no Render Server is running). There is still no
+frontend test framework — Vitest unit tests for the pure Source Navigator
+module arrive with ticket #86.

@@ -1,0 +1,235 @@
+<script setup lang="ts">
+// /editor (spec #81, ADR-0013): split view with a CodeMirror 6 source editor
+// on the left and the Diagram Preview on the right. Edits re-render the
+// preview 300 ms after the last keystroke through the same-origin Nitro proxy
+// POST /api/render (which forwards to the cli Render Server, `plantflow serve`).
+import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { SAMPLE_DIAGRAM } from '../lib/sampleDiagram'
+import { createRenderScheduler, SequenceTracker } from '../lib/renderPipeline'
+import { sanitizeSvg } from '../lib/sanitizeSvg'
+
+// Nothing is persisted: a reload restores the built-in sample diagram.
+const source = ref<string>(SAMPLE_DIAGRAM)
+const svg = ref<string>('') // sanitised inline SVG of the last good render
+const syntaxError = ref<{ line: number | null; message: string } | null>(null)
+const unavailable = ref<boolean>(false)
+
+// Debounced render pipeline: each request carries a sequence number and
+// out-of-order responses are dropped (a slow, stale render never wins).
+const scheduler = createRenderScheduler({
+  delayMs: 300,
+  dispatch: (doc, seq) => {
+    void sendRender(doc, seq)
+  },
+})
+const sequences = new SequenceTracker()
+
+async function sendRender(doc: string, seq: number): Promise<void> {
+  let response: Response
+  try {
+    response = await fetch('/api/render', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ source: doc }),
+    })
+  } catch {
+    // Network failure talking to the UI's own origin: same as 503.
+    if (sequences.accept(seq)) unavailable.value = true
+    return
+  }
+  if (!sequences.accept(seq)) return // a newer response was already applied
+
+  if (response.status === 200) {
+    const data = (await response.json().catch(() => null)) as { svg?: unknown } | null
+    if (typeof data?.svg === 'string') {
+      svg.value = sanitizeSvg(data.svg) // untrusted SVG, sanitised before inline insertion
+      syntaxError.value = null
+      unavailable.value = false
+    }
+  } else if (response.status === 422) {
+    const data = (await response.json().catch(() => null)) as {
+      error?: { line?: unknown; message?: unknown }
+    } | null
+    // Keep the last good preview; show message + line below it.
+    syntaxError.value = {
+      line: typeof data?.error?.line === 'number' ? data.error.line : null,
+      message: typeof data?.error?.message === 'string' ? data.error.message : 'Syntax error',
+    }
+    unavailable.value = false
+  } else if (response.status === 503) {
+    // Render Server unreachable: the editor keeps working, the next edit retries.
+    unavailable.value = true
+  } else {
+    const data = (await response.json().catch(() => null)) as { error?: { message?: unknown } } | null
+    syntaxError.value = {
+      line: null,
+      message:
+        typeof data?.error?.message === 'string' ? data.error.message : `Render failed (HTTP ${response.status})`,
+    }
+    unavailable.value = false
+  }
+}
+
+function scheduleRender(doc: string): void {
+  if (!import.meta.client) return // never during SSR
+  scheduler.schedule(doc)
+}
+
+onMounted(() => {
+  // Initial render of the sample diagram on load.
+  scheduleRender(source.value)
+})
+watch(source, (doc) => scheduleRender(doc))
+onBeforeUnmount(() => scheduler.cancel())
+</script>
+
+<template>
+  <main class="editor-page">
+    <header class="editor-header">
+      <h1 class="brand">PlantFlow Editor</h1>
+      <NuxtLink class="home-link" to="/">Back to home</NuxtLink>
+    </header>
+    <div class="split">
+      <section class="pane editor-pane">
+        <h2 class="pane-title">Source</h2>
+        <div class="editor-host">
+          <ClientOnly>
+            <SourceEditor v-model="source" />
+          </ClientOnly>
+        </div>
+      </section>
+      <section class="pane preview-pane">
+        <h2 class="pane-title">Diagram Preview</h2>
+        <div class="preview-surface" v-html="svg" />
+        <p v-if="syntaxError" class="preview-error">
+          <template v-if="syntaxError.line !== null">Line {{ syntaxError.line }}: </template>{{ syntaxError.message }}
+        </p>
+        <p v-if="unavailable" class="preview-unavailable">
+          Render Server unavailable — start it with <code>plantflow serve</code>
+          (default <code>http://localhost:8080</code>). The editor keeps working;
+          the preview retries on your next edit.
+        </p>
+      </section>
+    </div>
+  </main>
+</template>
+
+<style scoped>
+.editor-page {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+.editor-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.75rem 1.25rem;
+  border-bottom: 1px solid #2e7d5b;
+  background: #143723;
+}
+
+.brand {
+  margin: 0;
+  font-size: 1.4rem;
+  letter-spacing: 0.04em;
+  color: #7ee2a8;
+}
+
+.home-link {
+  color: #7ee2a8;
+  text-decoration: none;
+  border: 1px solid #2e7d5b;
+  border-radius: 8px;
+  padding: 0.3rem 0.8rem;
+}
+
+.home-link:hover,
+.home-link:focus-visible {
+  background: #1d4a31;
+}
+
+.split {
+  flex: 1;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  min-height: 0;
+}
+
+.pane {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  padding: 0.75rem 1rem;
+}
+
+.editor-pane {
+  border-right: 1px solid #2e7d5b;
+}
+
+.pane-title {
+  margin: 0 0 0.5rem;
+  font-size: 0.95rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #b9d9c6;
+}
+
+.editor-host {
+  flex: 1;
+  min-height: 0;
+  border: 1px solid #2e7d5b;
+  border-radius: 8px;
+  overflow: hidden;
+  background: #10241a;
+}
+
+.preview-pane {
+  overflow: auto;
+}
+
+.preview-surface {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  border: 1px solid #2e7d5b;
+  border-radius: 8px;
+  background: #fdfdfd;
+  padding: 0.5rem;
+}
+
+/* Scaling of the inline SVG is left to the browser. */
+.preview-surface :deep(svg) {
+  max-width: 100%;
+  height: auto;
+}
+
+.preview-error {
+  margin: 0.5rem 0 0;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid #b3452e;
+  border-radius: 8px;
+  background: #3a1a12;
+  color: #f2b8a6;
+  font-family: ui-monospace, 'Cascadia Mono', Menlo, monospace;
+  font-size: 0.85rem;
+  white-space: pre-wrap;
+}
+
+.preview-unavailable {
+  margin: 0.5rem 0 0;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid #b38a2e;
+  border-radius: 8px;
+  background: #33270e;
+  color: #f2dfa6;
+  font-size: 0.9rem;
+}
+
+.preview-unavailable code {
+  font-family: ui-monospace, 'Cascadia Mono', Menlo, monospace;
+}
+</style>
