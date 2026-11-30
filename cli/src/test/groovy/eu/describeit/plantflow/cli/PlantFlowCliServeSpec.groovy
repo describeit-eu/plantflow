@@ -5,9 +5,6 @@ import groovy.cli.picocli.OptionAccessor
 import spock.lang.Subject
 import spock.lang.Timeout
 
-import java.net.http.HttpClient
-import java.net.http.HttpRequest
-import java.net.http.HttpResponse
 import java.util.concurrent.TimeUnit
 
 /**
@@ -17,7 +14,7 @@ import java.util.concurrent.TimeUnit
  * its listening address and keeps serving until interrupted.
  */
 @Subject([PlantFlowCli, CliDefinition, ServeCommand])
-class PlantFlowCliServeSpec extends CliSpecSupport {
+class PlantFlowCliServeSpec extends RenderServerSpecSupport {
 
     // --- discovery: --help lists serve and its options ------------------------------
 
@@ -138,7 +135,7 @@ class PlantFlowCliServeSpec extends CliSpecSupport {
     def 'dispatch falls back to EXIT_USAGE for an unregistered subcommand'() {
         given:
         File puml = writePuml('valid.puml', SEQUENTIAL_PUML)
-        OptionAccessor options = parseArgs('serve')
+        OptionAccessor options = parseServeArgs()
 
         when:
         int exitCode = invokeStatic(PlantFlowCli, 'dispatch', 'bogus', puml.path, options, outStream(), errStream()) as int
@@ -152,40 +149,28 @@ class PlantFlowCliServeSpec extends CliSpecSupport {
     @Timeout(value = 120, unit = TimeUnit.SECONDS)
     def 'serve in a forked JVM prints its listening address, serves POST /api/render and runs until killed'() {
         given: 'a forked plantflow serve on an ephemeral port'
-        String javaBin = System.getProperty('java.home') + '/bin/java'
-        String classpath = System.getProperty('java.class.path')
-        Process process = new ProcessBuilder(javaBin, '-cp', classpath,
-                'eu.describeit.plantflow.cli.PlantFlowCli', 'serve', '--port', '0')
-                .start()
+        Process process = forkCli('serve', '--port', '0')
 
         when: 'the listening address is read from stdout'
         String address = readListeningAddress(process)
-        URI renderUri = URI.create("${address}/api/render")
-        HttpClient client = HttpClient.newHttpClient()
 
         then: 'the address was printed and the server answers renders'
         address ==~ /http:\/\/127\.0\.0\.1:\d+/
-        postRender(client, renderUri, Marshaller.toJson([source: SEQUENTIAL_PUML])).statusCode() == 200
-        Marshaller.fromJson(postRender(client, renderUri, Marshaller.toJson([source: SEQUENTIAL_PUML])).body(), Map).svg.startsWith('<svg')
-        postRender(client, renderUri, '{not json').statusCode() == 400
-        getRender(client, renderUri).statusCode() == 405
+        assertSvgResponse(sendTo(address, 'POST', Marshaller.toJson([source: SEQUENTIAL_PUML])))
+        assertErrorResponse(sendTo(address, 'POST', '{not json'), 400)
+        assertErrorResponse(sendTo(address, 'GET', ''), 405)
 
         and: 'the process is still running (serves until interrupted)'
         process.isAlive()
 
         cleanup:
-        process?.destroyForcibly()
-        process?.waitFor(30, TimeUnit.SECONDS)
+        killProcess(process)
     }
 
     @Timeout(value = 120, unit = TimeUnit.SECONDS)
     def 'serve --host is honoured: the forked JVM prints the requested host in the listening address'() {
         given: 'a forked plantflow serve bound to another loopback address on an ephemeral port'
-        String javaBin = System.getProperty('java.home') + '/bin/java'
-        String classpath = System.getProperty('java.class.path')
-        Process process = new ProcessBuilder(javaBin, '-cp', classpath,
-                'eu.describeit.plantflow.cli.PlantFlowCli', 'serve', '--host', '127.0.0.2', '--port', '0')
-                .start()
+        Process process = forkCli('serve', '--host', '127.0.0.2', '--port', '0')
 
         when:
         String address = readListeningAddress(process)
@@ -195,33 +180,6 @@ class PlantFlowCliServeSpec extends CliSpecSupport {
         process.isAlive()
 
         cleanup:
-        process?.destroyForcibly()
-        process?.waitFor(30, TimeUnit.SECONDS)
-    }
-
-    // --- helpers ---------------------------------------------------------------------
-
-    /** Reads stdout lines until the "Render Server listening on ..." line appears. */
-    private static String readListeningAddress(Process process) {
-        BufferedReader reader = new BufferedReader(new InputStreamReader(process.inputStream, 'UTF-8'))
-        String line = reader.readLine()
-        while (line != null && !line.startsWith('Render Server listening on ')) {
-            line = reader.readLine()
-        }
-        assert line != null: 'the forked serve process printed no listening address (exit or hang)'
-        return line.substring('Render Server listening on '.length())
-    }
-
-    private static HttpResponse<String> postRender(HttpClient client, URI uri, String body) {
-        HttpRequest request = HttpRequest.newBuilder(uri)
-                .POST(HttpRequest.BodyPublishers.ofString(body))
-                .header('Content-Type', 'application/json')
-                .build()
-        return client.send(request, HttpResponse.BodyHandlers.ofString())
-    }
-
-    private static HttpResponse<String> getRender(HttpClient client, URI uri) {
-        HttpRequest request = HttpRequest.newBuilder(uri).GET().build()
-        return client.send(request, HttpResponse.BodyHandlers.ofString())
+        killProcess(process)
     }
 }

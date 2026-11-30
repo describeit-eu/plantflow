@@ -5,8 +5,6 @@ import com.sun.net.httpserver.HttpExchange
 import eu.describeit.plantflow.Marshaller
 import spock.lang.Subject
 
-import java.net.http.HttpClient
-import java.net.http.HttpRequest
 import java.net.http.HttpResponse
 
 /**
@@ -18,46 +16,34 @@ import java.net.http.HttpResponse
  * server runs in-process on an ephemeral port.
  */
 @Subject(RenderHandler)
-class RenderHandlerSpec extends CliSpecSupport {
-
-    private RenderServer server
-
-    def cleanup() {
-        server?.stop()
-    }
+class RenderHandlerSpec extends RenderServerSpecSupport {
 
     def 'a renderer exception returns 500 with the exception message as a JSON error body'() {
         given: 'a renderer that always fails'
         PlantUmlRenderer renderer = Stub(PlantUmlRenderer)
         renderer.render(_) >> { throw new RuntimeException('boom') }
-        server = new RenderServer('127.0.0.1', 0, renderer)
-        server.start()
+        startServer(renderer)
 
         when:
-        HttpResponse<String> response = post(server, Marshaller.toJson([source: SEQUENTIAL_PUML]))
+        HttpResponse<String> response = postJson([source: SEQUENTIAL_PUML])
 
         then:
-        response.statusCode() == 500
-        response.headers().firstValue('Content-Type').orElse('').startsWith('application/json')
-        def body = Marshaller.fromJson(response.body(), Map)
+        Map body = assertErrorResponse(response, 500)
         body.error.message == 'Rendering failed: boom'
         body.error.line == null
-        !body.containsKey('svg')
     }
 
     def 'a renderer exception without a message returns 500 naming the exception class'() {
         given: 'a renderer that fails with a message-less exception'
         PlantUmlRenderer renderer = Stub(PlantUmlRenderer)
         renderer.render(_) >> { throw new RuntimeException((String) null) }
-        server = new RenderServer('127.0.0.1', 0, renderer)
-        server.start()
+        startServer(renderer)
 
         when:
-        HttpResponse<String> response = post(server, Marshaller.toJson([source: SEQUENTIAL_PUML]))
+        HttpResponse<String> response = postJson([source: SEQUENTIAL_PUML])
 
         then:
-        response.statusCode() == 500
-        Marshaller.fromJson(response.body(), Map).error.message == 'Rendering failed: RuntimeException'
+        assertErrorResponse(response, 500).error.message == 'Rendering failed: RuntimeException'
     }
 
     // --- handle(): the exchange is always closed -------------------------------------------
@@ -65,10 +51,7 @@ class RenderHandlerSpec extends CliSpecSupport {
     def 'handle closes the exchange after answering a 405'() {
         given:
         RenderHandler handler = new RenderHandler(Stub(PlantUmlRenderer))
-        HttpExchange exchange = Mock(HttpExchange)
-        exchange.requestMethod >> 'GET'
-        exchange.responseHeaders >> new Headers()
-        exchange.responseBody >> new ByteArrayOutputStream()
+        HttpExchange exchange = mockExchange('GET')
 
         when:
         handler.handle(exchange)
@@ -84,11 +67,7 @@ class RenderHandlerSpec extends CliSpecSupport {
             render(_) >> RenderOutcome.success('<svg/>')
         }
         RenderHandler handler = new RenderHandler(renderer)
-        HttpExchange exchange = Mock(HttpExchange)
-        exchange.requestMethod >> 'POST'
-        exchange.requestBody >> new ByteArrayInputStream(Marshaller.toJson([source: SEQUENTIAL_PUML]).getBytes('UTF-8'))
-        exchange.responseHeaders >> new Headers()
-        exchange.responseBody >> new ByteArrayOutputStream()
+        HttpExchange exchange = mockExchange('POST', Marshaller.toJson([source: SEQUENTIAL_PUML]))
 
         when:
         handler.handle(exchange)
@@ -100,11 +79,15 @@ class RenderHandlerSpec extends CliSpecSupport {
 
     // --- helpers -----------------------------------------------------------------------
 
-    private static HttpResponse<String> post(RenderServer server, String body) {
-        HttpRequest request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:${server.port}${RenderServer.RENDER_PATH}"))
-                .POST(HttpRequest.BodyPublishers.ofString(body))
-                .header('Content-Type', 'application/json')
-                .build()
-        return HttpClient.newHttpClient().send(request, HttpResponse.BodyHandlers.ofString())
+    /** A mock exchange for {@code method}, with {@code body} as the UTF-8 request body when given. */
+    private HttpExchange mockExchange(String method, String body = null) {
+        HttpExchange exchange = Mock(HttpExchange)
+        exchange.requestMethod >> method
+        if (body != null) {
+            exchange.requestBody >> new ByteArrayInputStream(body.getBytes('UTF-8'))
+        }
+        exchange.responseHeaders >> new Headers()
+        exchange.responseBody >> new ByteArrayOutputStream()
+        return exchange
     }
 }

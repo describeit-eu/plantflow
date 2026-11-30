@@ -2,6 +2,7 @@ package eu.describeit.plantflow.cli
 
 import groovy.cli.picocli.OptionAccessor
 import spock.lang.Subject
+import spock.lang.Unroll
 
 import java.lang.reflect.Constructor
 
@@ -24,28 +25,22 @@ class CliOptionsSpec extends CliSpecSupport {
         helper != null
     }
 
-    def 'optionValue returns the string value of a matched option that carries a value'() {
+    @Unroll
+    def 'optionValue for args #args on --#option returns #expected'() {
         given:
-        OptionAccessor options = parseArgs('run', 'flow.puml', '--max-steps', '5')
+        OptionAccessor options = parseArgs(args as String[])
 
         expect:
-        CliOptions.optionValue(options, CliDefinition.OPT_MAX_STEPS) == '5'
-    }
+        CliOptions.optionValue(options, option) == expected
 
-    def 'optionValue returns the stringified value of a matched flag option that carries no value'() {
-        given:
-        OptionAccessor options = parseArgs('run', 'flow.puml', '--trace')
-
-        expect:
-        CliOptions.optionValue(options, CliDefinition.OPT_TRACE) == 'true'
-    }
-
-    def 'optionValue returns null for an option that was not given'() {
-        given:
-        OptionAccessor options = parseArgs('run', 'flow.puml')
-
-        expect:
-        CliOptions.optionValue(options, CliDefinition.OPT_TOKEN) == null
+        where:
+        args                                               | option                      | expected
+        ['run', 'flow.puml', '--max-steps', '5']           | CliDefinition.OPT_MAX_STEPS | '5'
+        ['run', 'flow.puml', '--trace']                    | CliDefinition.OPT_TRACE     | 'true'
+        ['run', 'flow.puml']                               | CliDefinition.OPT_TOKEN     | null
+        ['serve', '--host', '127.0.0.2', '--port', '9000'] | CliDefinition.OPT_HOST      | '127.0.0.2'
+        ['serve', '--host', '127.0.0.2', '--port', '9000'] | CliDefinition.OPT_PORT      | '9000'
+        ['serve', '--host', '127.0.0.2', '--port', '9000'] | CliDefinition.OPT_TOKEN     | null
     }
 
     def 'optionValue returns null for a matched option whose value is null'() {
@@ -59,16 +54,6 @@ class CliOptionsSpec extends CliSpecSupport {
         }
 
         expect:
-        CliOptions.optionValue(options, CliDefinition.OPT_TOKEN) == null
-    }
-
-    def 'optionValue reads a serve-only option when serve was given'() {
-        given:
-        OptionAccessor options = parseArgs('serve', '--host', '127.0.0.2', '--port', '9000')
-
-        expect:
-        CliOptions.optionValue(options, CliDefinition.OPT_HOST) == '127.0.0.2'
-        CliOptions.optionValue(options, CliDefinition.OPT_PORT) == '9000'
         CliOptions.optionValue(options, CliDefinition.OPT_TOKEN) == null
     }
 }

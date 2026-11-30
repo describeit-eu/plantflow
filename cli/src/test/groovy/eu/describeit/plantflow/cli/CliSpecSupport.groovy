@@ -11,6 +11,7 @@ import spock.lang.TempDir
 import java.lang.reflect.InvocationTargetException
 import java.lang.reflect.Method
 import java.nio.file.Path
+import java.util.concurrent.TimeUnit
 
 /**
  * Shared base for the CLI behavioural specs. Drives the primary test seam
@@ -29,6 +30,8 @@ abstract class CliSpecSupport extends Specification {
     protected static final String SWITCH_PUML = '@startuml\nstart\nswitch (mode?)\ncase (fast)\n  :quick;\ncase (slow)\n  :thorough;\nendswitch\nend\n@enduml'
     protected static final String INFINITE_PUML = '@startuml\nstart\nrepeat\n  :spin;\nrepeat while (true) is (true)\n-[hidden]->\ndetach\nend\n@enduml'
     protected static final String INVALID_PUML = '@startuml\nstart\n:do something;\n@enduml'
+    /** A PlantUML syntax error on line 3 ({@code :bar} misses its semicolon). */
+    protected static final String SYNTAX_ERROR_PUML = '@startuml\nstart\n:foo;\n:bar\nend\n@enduml'
 
     @TempDir
     Path tempDir
@@ -284,6 +287,21 @@ abstract class CliSpecSupport extends Specification {
     /** Writes {@code content} to a .puml file in the temp dir and runs {@code run --classpath <classpath>} on it, plus {@code --json} when {@code json}. */
     protected int runWithClasspath(String fileName, String content, String classpath, boolean json = false) {
         return runWithClasspath(writePuml(fileName, content), json, classpath)
+    }
+
+    // --- forked-JVM helpers ---------------------------------------------------------------
+
+    /** Forks a plantflow JVM (test classpath, {@link PlantFlowCli} main class) with {@code args}; the caller must terminate it via {@link #killProcess}. */
+    protected static Process forkCli(String... args) {
+        String javaBin = System.getProperty('java.home') + '/bin/java'
+        String classpath = System.getProperty('java.class.path')
+        return new ProcessBuilder(javaBin, '-cp', classpath, PlantFlowCli.name, *args).start()
+    }
+
+    /** Forcibly kills a forked CLI process and waits (up to 30 s) for its termination. */
+    protected static void killProcess(Process process) {
+        process?.destroyForcibly()
+        process?.waitFor(30, TimeUnit.SECONDS)
     }
 
     // --- unit-level seams ---------------------------------------------------------------

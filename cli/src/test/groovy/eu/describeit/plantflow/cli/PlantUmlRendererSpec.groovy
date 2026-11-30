@@ -18,8 +18,6 @@ import spock.lang.Subject
 @Subject(PlantUmlRenderer)
 class PlantUmlRendererSpec extends CliSpecSupport {
 
-    private static final String SYNTAX_ERROR_PUML = '@startuml\nstart\n:foo;\n:bar\nend\n@enduml'
-
     private final PlantUmlRenderer renderer = new PlantUmlRenderer()
 
     def 'a valid Activity Diagram renders to a PlantUML SVG document'() {
@@ -45,10 +43,8 @@ class PlantUmlRendererSpec extends CliSpecSupport {
 
     def 'a PlantUML syntax error reports the 1-based line and PlantUML message, never an SVG'() {
         given: 'a source with a syntax error on line 3'
-        String source = '@startuml\nstart\n:foo;\n:bar\nend\n@enduml'
-
         when:
-        RenderOutcome outcome = renderer.render(source)
+        RenderOutcome outcome = renderer.render(SYNTAX_ERROR_PUML)
 
         then:
         outcome.error
