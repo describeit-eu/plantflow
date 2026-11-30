@@ -33,7 +33,12 @@ responses are dropped. The preview's SVG is fetched from the UI's own origin
 (the Nitro route `POST /api/render` proxies to the Render Server — no CORS) and
 sanitised with DOMPurify's SVG profile before it is inserted inline. On a
 syntax error (`422`) the last good preview stays and the message and line are
-shown below it.
+shown below it. Clicking a **Preview Label** in the preview performs **Source
+Navigation**: the matching source text (raw, case-sensitive substring match in
+the current document) is selected, scrolled into view and highlighted in the
+editor; repeated clicks on the same label cycle through all occurrences and
+wrap, and the cycle resets on a different label or any edit. Anchor clicks in
+the preview are always intercepted, so the page itself never navigates away.
 
 The Diagram Preview therefore needs the Render Server running — start it with
 [`plantflow serve`](#serve) (default `http://127.0.0.1:8080`). When it is down,
@@ -51,6 +56,7 @@ served independently of the `cli` distribution):
 
 ```bash
 ./gradlew :ui:build                 # managed Node.js + npm ci + nuxt build -> ui/.output (+ HTTP smoke test)
+./gradlew :ui:test                  # Vitest unit tests of the pure app/lib modules (also run by :ui:check / build)
 ./gradlew :ui:start                 # standalone production server on http://localhost:3000
 # or directly with the managed runtime's node:
 node ui/.output/server/index.mjs    # PORT/HOST env vars override the defaults
@@ -61,7 +67,12 @@ curl http://localhost:3000/editor   # /editor page (SSR shell; the editor mounts
 
 `:ui:build` also runs the HTTP smoke test (`:ui:smokeTest`), which boots the
 production server on a test port and fetches `/`, `/editor` and
-`POST /api/render` (503 while no Render Server is running).
+`POST /api/render` (503 while no Render Server is running). The pure
+framework-free modules in `ui/app/lib` (the render pipeline and the Source
+Navigator behind the clickable Preview Labels) are covered by Vitest specs in
+`ui/test/` — real PlantUML 1.2026.10 SVG fixtures included — run by
+`:ui:test` (`npm test` = `vitest run`, jsdom environment), which `:ui:check`
+(and therefore `./gradlew build`) runs and fails on.
 
 For development, `./gradlew :ui:dev` starts the Nuxt development server using
 the Gradle-managed Node.js runtime and the locked npm dependencies

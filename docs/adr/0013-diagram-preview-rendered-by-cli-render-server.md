@@ -3,9 +3,10 @@
 ## Status
 
 Accepted; implemented — the Render Server (`plantflow serve`, `cli`, tickets
-#83/#84) and the `/editor` page with the live Diagram Preview via the
-same-origin Nitro proxy (`ui`, ticket #85) are landed. Source Navigation and
-Hyperlink handling in the preview remain open under tickets #86/#87.
+#83/#84), the `/editor` page with the live Diagram Preview via the same-origin
+Nitro proxy (`ui`, ticket #85), and Source Navigation with its Vitest specs
+(`ui`, ticket #86) are landed. Opening allowlisted Hyperlink targets in a new
+tab remains open under ticket #87.
 
 ## Context
 

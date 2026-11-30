@@ -3,16 +3,32 @@
 // on the left and the Diagram Preview on the right. Edits re-render the
 // preview 300 ms after the last keystroke through the same-origin Nitro proxy
 // POST /api/render (which forwards to the cli Render Server, `plantflow serve`).
-import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
+// Source Navigation (ticket #86): clicking a clickable Preview Label in the
+// preview selects, scrolls to and highlights the matching source text in the
+// editor; the pure logic lives in app/lib/sourceNavigator.ts (the test seam).
+import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { SAMPLE_DIAGRAM } from '../lib/sampleDiagram'
 import { createRenderScheduler, SequenceTracker } from '../lib/renderPipeline'
 import { sanitizeSvg } from '../lib/sanitizeSvg'
+import { createSourceNavigator, type PreviewLabel, type SelectionRange } from '../lib/sourceNavigator'
 
 // Nothing is persisted: a reload restores the built-in sample diagram.
 const source = ref<string>(SAMPLE_DIAGRAM)
 const svg = ref<string>('') // sanitised inline SVG of the last good render
 const syntaxError = ref<{ line: number | null; message: string } | null>(null)
 const unavailable = ref<boolean>(false)
+
+// CodeMirror view handle (exposed by SourceEditor) and the preview surface.
+const sourceEditor = ref<{ selectRange: (range: SelectionRange) => void } | null>(null)
+const previewSurface = ref<HTMLElement | null>(null)
+
+// The Source Navigator: extracts Preview Labels from the sanitised SVG and
+// resolves clicks to selection ranges, with occurrence cycling. All matching
+// happens against the CURRENT editor document, never a stale snapshot.
+const navigator = createSourceNavigator()
+// Preview Labels of the currently shown SVG, in document order — the i-th label
+// belongs to the i-th <text> element of the inserted markup.
+let currentLabels: PreviewLabel[] = []
 
 // Debounced render pipeline: each request carries a sequence number and
 // out-of-order responses are dropped (a slow, stale render never wins).
@@ -61,6 +77,7 @@ async function sendRender(doc: string, seq: number): Promise<void> {
       svg.value = sanitizeSvg(data.svg) // untrusted SVG, sanitised before inline insertion
       syntaxError.value = null
       unavailable.value = false
+      void refreshPreviewLabels() // mark clickable Preview Labels of the new preview
     }
   } else if (response.status === 422) {
     const data = await parseJsonBody<{ error?: { line?: unknown; message?: unknown } }>(response)
@@ -80,11 +97,64 @@ async function sendRender(doc: string, seq: number): Promise<void> {
 onMounted(() => {
   // Initial render of the sample diagram on load (never during SSR).
   if (import.meta.client) scheduler.schedule(source.value)
+  // One delegated click handler on the preview surface: it survives the
+  // v-html replacement of the SVG after every render.
+  previewSurface.value?.addEventListener('click', onPreviewClick)
 })
 watch(source, (doc) => {
+  navigator.reset() // any document change resets the occurrence cycle
+  void refreshPreviewLabels() // clickability is judged against the current document
   if (import.meta.client) scheduler.schedule(doc) // never during SSR
 })
-onBeforeUnmount(() => scheduler.cancel())
+onBeforeUnmount(() => {
+  scheduler.cancel()
+  previewSurface.value?.removeEventListener('click', onPreviewClick)
+})
+
+/**
+ * After each successful render, marks the clickable Preview Labels of the
+ * freshly inserted SVG with the clickable class (pointer cursor + hover
+ * style). Only labels whose search text occurs in the current document are
+ * clickable; unmatched (e.g. creole-transformed) labels stay inert.
+ */
+async function refreshPreviewLabels(): Promise<void> {
+  await nextTick() // wait for v-html to insert the new SVG
+  const surface = previewSurface.value
+  if (!surface) return
+  currentLabels = navigator.extractLabels(svg.value)
+  const textElements = Array.from(surface.querySelectorAll('text'))
+  textElements.forEach((el, index) => {
+    const label = currentLabels[index]
+    if (label && navigator.isClickable(label, source.value)) {
+      el.classList.add('preview-label-clickable')
+    } else {
+      el.classList.remove('preview-label-clickable')
+    }
+  })
+}
+
+/**
+ * Preview click → Source Navigation (ticket #86, spec #81). Anchor clicks are
+ * always intercepted (preventDefault), so the editor page never navigates away;
+ * routing the target through the Hyperlink scheme policy (opening in a new
+ * tab) is ticket #87 — here the click only navigates to the source. The range
+ * is resolved against the CURRENT editor document.
+ */
+function onPreviewClick(event: MouseEvent): void {
+  const target = event.target
+  if (!(target instanceof Element)) return
+  if (target.closest('a')) event.preventDefault() // anchor clicks are always intercepted
+  const textEl = target.closest('text')
+  const surface = previewSurface.value
+  if (!textEl || !surface || !surface.contains(textEl)) return
+  const index = Array.from(surface.querySelectorAll('text')).indexOf(textEl)
+  const label = currentLabels[index]
+  if (!label || !navigator.isClickable(label, source.value)) return
+  const range = navigator.navigate(label, source.value)
+  if (!range) return
+  sourceEditor.value?.selectRange(range) // select + scrollIntoView + highlight + focus
+}
+
 </script>
 
 <template>
@@ -98,13 +168,13 @@ onBeforeUnmount(() => scheduler.cancel())
         <h2 class="pane-title">Source</h2>
         <div class="editor-host">
           <ClientOnly>
-            <SourceEditor v-model="source" />
+            <SourceEditor ref="sourceEditor" v-model="source" />
           </ClientOnly>
         </div>
       </section>
       <section class="pane preview-pane">
         <h2 class="pane-title">Diagram Preview</h2>
-        <div class="preview-surface" v-html="svg" />
+        <div ref="previewSurface" class="preview-surface" v-html="svg" />
         <p v-if="syntaxError" class="preview-error">
           <template v-if="syntaxError.line !== null">Line {{ syntaxError.line }}: </template>{{ syntaxError.message }}
         </p>
@@ -209,6 +279,17 @@ onBeforeUnmount(() => scheduler.cancel())
 .preview-surface :deep(svg) {
   max-width: 100%;
   height: auto;
+}
+
+/* Clickable Preview Labels (Source Navigation, ticket #86): only labels whose
+   search text occurs in the current document get this class. */
+.preview-surface :deep(text.preview-label-clickable) {
+  cursor: pointer;
+}
+
+.preview-surface :deep(text.preview-label-clickable:hover) {
+  fill: #1d6b40;
+  text-decoration: underline;
 }
 
 .preview-error {

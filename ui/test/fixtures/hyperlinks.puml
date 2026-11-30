@@ -1,0 +1,13 @@
+@startuml
+start
+:[[https://plantuml.com PlantUML docs]];
+:[[https://plantuml.com same url again]];
+:[[http://example.com/insecure plain http]];
+:[[mailto:someone@example.org mail us]];
+:[[javascript:alert(1) dangerous]];
+:[[file:///etc/passwd local file]];
+:[[data:text/html;base64,PHNjcmlwdD5hbGVydCgxKTwvc2NyaXB0Pg== data url]];
+:[[docs/guide.html relative target]];
+:[[https://example.com/aliased Aliased label]];
+end
+@enduml

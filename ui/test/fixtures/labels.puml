@@ -1,0 +1,10 @@
+@startuml
+start
+:First line\nSecond line;
+:Say \"hi\" to the user;
+:Creole **bold** word;
+:Snowman <U+2603> here;
+:Trailing newline\n;
+:plain label;
+end
+@enduml
