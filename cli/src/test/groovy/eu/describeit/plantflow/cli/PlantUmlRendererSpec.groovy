@@ -12,6 +12,8 @@ import net.sourceforge.plantuml.security.SecurityUtils
 import net.sourceforge.plantuml.text.StringLocated
 import spock.lang.Subject
 
+import java.lang.reflect.Field
+
 /**
  * Spec for the PlantUML rendering seam of the Render Server (ticket #83,
  * ADR-0013; hardening ticket #84): PlantUML source in, either the rendered SVG
@@ -201,6 +203,35 @@ class PlantUmlRendererSpec extends CliSpecSupport {
         outcome.error
         outcome.line == null
         outcome.message == 'Syntax error'
+    }
+
+    // --- the reflective fail-loudly paths: a missing/inaccessible profile field must never
+    // --- silently render unsandboxed, so both lookups turn reflection failures into
+    // --- IllegalStateException (ticket #84 hardening, driven through the test seams) -------
+
+    def 'currentProfileField fails loudly when PlantUML declares no field of that name (NoSuchFieldException seam)'() {
+        when: 'the field lookup runs against a name SecurityUtils does not declare'
+        invokeStatic(PlantUmlRenderer, 'currentProfileField', 'noSuchProfileField')
+
+        then: 'an IllegalStateException naming the missing field, caused by the NoSuchFieldException'
+        IllegalStateException e = thrown()
+        e.message.contains('Cannot enforce the SANDBOX security profile')
+        e.message.contains('noSuchProfileField')
+        e.cause instanceof NoSuchFieldException
+    }
+
+    def 'setSecurityProfile fails loudly when the profile field cannot be set (IllegalAccessException seam)'() {
+        given: 'the real profile field without accessible=true, which Field.set always rejects'
+        Field notAccessible = SecurityUtils.getDeclaredField('current')
+
+        when:
+        PlantUmlRenderer.setSecurityProfile(SecurityProfile.SANDBOX, notAccessible)
+
+        then: 'an IllegalStateException naming the profile, caused by the IllegalAccessException'
+        IllegalStateException e = thrown()
+        e.message.contains('Cannot install the PlantUML security profile')
+        e.message.contains(SecurityProfile.SANDBOX.name())
+        e.cause instanceof IllegalAccessException
     }
 
     // --- helpers ---------------------------------------------------------------------------

@@ -35,8 +35,15 @@ class PlantUmlRenderer {
     private static final String FALLBACK_MESSAGE = 'Syntax error'
     private static final FileFormatOption SVG_FORMAT = new FileFormatOption(FileFormat.SVG)
 
+    /**
+     * The name of PlantUML's lazily-initialised current-profile field; a constant
+     * so the specs can drive the not-found path of {@link #currentProfileField}
+     * with a different name through the seam parameter.
+     */
+    private static final String CURRENT_PROFILE_FIELD_NAME = 'current'
+
     /** PlantUML's lazily-initialised current-profile field; the only way to install a profile in code. */
-    private static final Field CURRENT_PROFILE_FIELD = currentProfileField()
+    private static final Field CURRENT_PROFILE_FIELD = currentProfileField(CURRENT_PROFILE_FIELD_NAME)
 
     /**
      * Installs PlantUML's {@code SANDBOX} security profile as the current one,
@@ -53,12 +60,22 @@ class PlantUmlRenderer {
      * (more permissive) profile and to restore {@code SANDBOX} afterwards.
      * PlantUML exposes no public setter — {@code SecurityUtils#getSecurityProfile}
      * lazily reads the environment only while its private {@code current}
-     * field is null — so the field is set reflectively; a missing field fails
-     * loudly rather than silently rendering unsandboxed.
+     * field is null — so the field is set reflectively; a field that cannot be
+     * set fails loudly rather than silently rendering unsandboxed.
      */
     static void setSecurityProfile(SecurityProfile profile) {
+        setSecurityProfile(profile, CURRENT_PROFILE_FIELD)
+    }
+
+    /**
+     * Installs {@code profile} into {@code field} as PlantUML's current security
+     * profile. Package-private seam: the specs drive the fail-loudly path with a
+     * field {@code Field.set} rejects (e.g. the real profile field without
+     * {@code accessible=true}), asserting the {@link IllegalStateException}.
+     */
+    static void setSecurityProfile(SecurityProfile profile, Field field) {
         try {
-            CURRENT_PROFILE_FIELD.set(null, profile)
+            field.set(null, profile)
         } catch (IllegalAccessException e) {
             throw new IllegalStateException("Cannot install the PlantUML security profile ${profile}: ${e.message}", e)
         }
@@ -90,13 +107,18 @@ class PlantUmlRenderer {
         return RenderOutcome.success(out.toString('UTF-8'))
     }
 
-    private static Field currentProfileField() {
+    /**
+     * Resolves PlantUML's current-profile field by name and makes it accessible.
+     * The {@code fieldName} parameter is the seam: the specs pass a name
+     * {@code SecurityUtils} does not declare to drive the fail-loudly path.
+     */
+    private static Field currentProfileField(String fieldName) {
         try {
-            Field field = SecurityUtils.getDeclaredField('current')
+            Field field = SecurityUtils.getDeclaredField(fieldName)
             field.accessible = true
             return field
         } catch (NoSuchFieldException e) {
-            throw new IllegalStateException("Cannot enforce the SANDBOX security profile: SecurityUtils.current not found (${e.message})", e)
+            throw new IllegalStateException("Cannot enforce the SANDBOX security profile: SecurityUtils.${fieldName} not found (${e.message})", e)
         }
     }
 
