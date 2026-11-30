@@ -43,34 +43,39 @@ async function waitForServer() {
   fail(`production server did not start on ${base}`)
 }
 
-async function checkPage(path, marker) {
+// One GET per path; every marker must appear in the body.
+async function checkPage(path, markers) {
   const res = await fetch(base + path)
   const body = await res.text()
   if (res.status !== 200) fail(`GET ${path} -> HTTP ${res.status}, expected 200`)
-  if (!body.includes(marker)) fail(`GET ${path} -> 200 but the body lacks "${marker}"`)
-  console.log(`ok: GET ${path} -> 200 (contains "${marker}")`)
+  for (const marker of markers) {
+    if (!body.includes(marker)) fail(`GET ${path} -> 200 but the body lacks "${marker}"`)
+  }
+  console.log(`ok: GET ${path} -> 200 (contains ${markers.map((m) => `"${m}"`).join(', ')})`)
 }
-
-await waitForServer()
-await checkPage('/', 'PlantFlow')
-await checkPage('/', 'Open editor')
-await checkPage('/editor', 'Diagram Preview')
 
 // With no Render Server running, the same-origin proxy must answer 503 with a
 // distinguishable error body (the page shows the "Render Server unavailable").
-const renderRes = await fetch(`${base}/api/render`, {
-  method: 'POST',
-  headers: { 'Content-Type': 'application/json' },
-  body: JSON.stringify({ source: '@startuml\nstart\nend\n@enduml' }),
-})
-const renderBody = await renderRes.text()
-if (renderRes.status !== 503) {
-  fail(`POST /api/render -> HTTP ${renderRes.status}, expected 503 while the Render Server is down (body: ${renderBody})`)
+async function checkRenderUnavailable() {
+  const res = await fetch(`${base}/api/render`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ source: '@startuml\nstart\nend\n@enduml' }),
+  })
+  const body = await res.text()
+  if (res.status !== 503) {
+    fail(`POST /api/render -> HTTP ${res.status}, expected 503 while the Render Server is down (body: ${body})`)
+  }
+  if (!/unavailable/i.test(body)) {
+    fail(`POST /api/render -> 503 but the body is not distinguishable: ${body}`)
+  }
+  console.log('ok: POST /api/render -> 503 (Render Server unavailable)')
 }
-if (!/unavailable/i.test(renderBody)) {
-  fail(`POST /api/render -> 503 but the body is not distinguishable: ${renderBody}`)
-}
-console.log('ok: POST /api/render -> 503 (Render Server unavailable)')
+
+await waitForServer()
+await checkPage('/', ['PlantFlow', 'Open editor'])
+await checkPage('/editor', ['Diagram Preview'])
+await checkRenderUnavailable()
 
 server.kill('SIGTERM')
 console.log('SMOKE TEST PASSED')
