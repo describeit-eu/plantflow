@@ -7,19 +7,24 @@ import eu.describeit.plantflow.Marshaller
 import groovy.transform.CompileStatic
 
 /**
- * The {@code POST /api/render} handler of the Render Server (ticket #83):
- * JSON {@code {"source": "<PlantUML>"}} in, then
+ * The {@code POST /api/render} handler of the Render Server (ticket #83,
+ * hardening ticket #84): JSON {@code {"source": "<PlantUML>"}} in, then
  * <ul>
  *   <li>{@code 200 {"svg": ...}} for PlantUML PlantUML can render,</li>
  *   <li>{@code 422 {"error": {"line": ..., "message": ...}}} for a PlantUML
  *       syntax error (1-based line or null) — the error image is never
  *       returned,</li>
+ *   <li>{@code 413} when the request body exceeds {@link #MAX_BODY_BYTES}
+ *       (1 MB) — rejected without being rendered,</li>
  *   <li>{@code 400} for malformed JSON or a missing/non-string source,</li>
  *   <li>{@code 405} for any method other than POST.</li>
  * </ul>
  */
 @CompileStatic
 class RenderHandler implements HttpHandler {
+
+    /** The request-body size limit: bodies over 1 MB (1_048_576 bytes) are rejected with 413 (ticket #84). */
+    static final int MAX_BODY_BYTES = 1_048_576
 
     private static final String POST = 'POST'
     private static final String UTF_8 = 'UTF-8'
@@ -33,11 +38,13 @@ class RenderHandler implements HttpHandler {
     private static final int STATUS_OK = 200
     private static final int STATUS_BAD_REQUEST = 400
     private static final int STATUS_METHOD_NOT_ALLOWED = 405
+    private static final int STATUS_TOO_LARGE = 413
     private static final int STATUS_SYNTAX_ERROR = 422
     private static final int STATUS_INTERNAL_ERROR = 500
     private static final String MSG_METHOD_NOT_ALLOWED = "Only POST is supported on ${RenderServer.RENDER_PATH}"
     private static final String MSG_BAD_JSON = 'Malformed JSON body: '
     private static final String MSG_MISSING_SOURCE = 'Missing or non-string "source" in the JSON body'
+    private static final String MSG_BODY_TOO_LARGE = "Request body exceeds the ${MAX_BODY_BYTES} byte limit"
     private static final String MSG_RENDER_FAILED = 'Rendering failed: '
 
     private final PlantUmlRenderer renderer
@@ -64,7 +71,14 @@ class RenderHandler implements HttpHandler {
                 respond(exchange, new Response(STATUS_METHOD_NOT_ALLOWED, errorPayload(MSG_METHOD_NOT_ALLOWED)))
                 return
             }
-            respond(exchange, renderResponse(exchange.requestBody.getText(UTF_8)))
+            // read at most one byte over the limit, so an oversized body is
+            // rejected without ever being fully buffered or rendered (ticket #84)
+            byte[] bodyBytes = exchange.requestBody.readNBytes(MAX_BODY_BYTES + 1)
+            if (bodyBytes.length > MAX_BODY_BYTES) {
+                respond(exchange, new Response(STATUS_TOO_LARGE, errorPayload(MSG_BODY_TOO_LARGE)))
+                return
+            }
+            respond(exchange, renderResponse(new String(bodyBytes, UTF_8)))
         } finally {
             exchange.close()
         }

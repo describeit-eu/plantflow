@@ -7,13 +7,19 @@ import net.sourceforge.plantuml.core.Diagram
 import net.sourceforge.plantuml.core.UmlSource
 import net.sourceforge.plantuml.error.PSystemErrorEmpty
 import net.sourceforge.plantuml.preproc.PreprocessingArtifact
+import net.sourceforge.plantuml.security.SecurityProfile
+import net.sourceforge.plantuml.security.SecurityUtils
 import net.sourceforge.plantuml.text.StringLocated
 import spock.lang.Subject
 
 /**
  * Spec for the PlantUML rendering seam of the Render Server (ticket #83,
- * ADR-0013): PlantUML source in, either the rendered SVG or the syntax-error
- * line and message out. Render only — no Activity Diagram Parser validation.
+ * ADR-0013; hardening ticket #84): PlantUML source in, either the rendered SVG
+ * or the syntax-error line and message out. Render only — no Activity Diagram
+ * Parser validation. Every render enforces PlantUML's {@code SANDBOX} security
+ * profile itself, so {@code !include}/{@code !includeurl} can never read local
+ * files or fetch URLs, even when the environment set a more permissive
+ * profile.
  */
 @Subject(PlantUmlRenderer)
 class PlantUmlRendererSpec extends CliSpecSupport {
@@ -85,6 +91,71 @@ class PlantUmlRendererSpec extends CliSpecSupport {
         outcome.svg == null
         outcome.line == 6
         outcome.message.contains('Syntax Error')
+    }
+
+    // --- ticket #84: the SANDBOX security profile is enforced by the renderer itself --------
+
+    def 'setSecurityProfile installs the given PlantUML profile (the seam the specs use to simulate an operator-set profile)'() {
+        when: 'a more permissive profile is installed, as a PLANTUML_SECURITY_PROFILE env var would'
+        PlantUmlRenderer.setSecurityProfile(SecurityProfile.INSECURE)
+
+        then:
+        SecurityUtils.getSecurityProfile() == SecurityProfile.INSECURE
+
+        cleanup:
+        PlantUmlRenderer.enforceSandboxProfile()
+    }
+
+    def 'render enforces SANDBOX even when a more permissive profile is active: a !include of a readable local file is refused'() {
+        given: 'a readable local file with a secret, and a permissive profile active before the render'
+        File secret = writePuml('secret.txt', SECRET_TEXT)
+        PlantUmlRenderer.setSecurityProfile(SecurityProfile.INSECURE)
+        String source = "@startuml\n!include ${secret.absolutePath}\n:action;\n@enduml"
+
+        when:
+        RenderOutcome outcome = renderer.render(source)
+
+        then: 'the include is refused and the profile is SANDBOX again after the render'
+        outcome.error
+        outcome.svg == null
+        outcome.message != null
+        SecurityUtils.getSecurityProfile() == SecurityProfile.SANDBOX
+
+        cleanup:
+        PlantUmlRenderer.enforceSandboxProfile()
+    }
+
+    def 'render enforces SANDBOX even when a more permissive profile is active: a !includeurl cannot fetch a URL'() {
+        given: 'a permissive profile active before the render'
+        PlantUmlRenderer.setSecurityProfile(SecurityProfile.INSECURE)
+        String source = '@startuml\n!includeurl http://127.0.0.1:1/remote.puml\n:action;\n@enduml'
+
+        when:
+        RenderOutcome outcome = renderer.render(source)
+
+        then:
+        outcome.error
+        outcome.svg == null
+        SecurityUtils.getSecurityProfile() == SecurityProfile.SANDBOX
+
+        cleanup:
+        PlantUmlRenderer.enforceSandboxProfile()
+    }
+
+    def 'a !include of a readable local file never leaks its content, whatever profile was active before'() {
+        given: 'a readable local file with a secret and a permissive profile (worst case)'
+        File secret = writePuml('secret.txt', SECRET_TEXT)
+        PlantUmlRenderer.setSecurityProfile(SecurityProfile.INSECURE)
+        String source = "@startuml\n!include ${secret.absolutePath}\n:action;\n@enduml"
+
+        when:
+        RenderOutcome outcome = renderer.render(source)
+
+        then: 'the outcome is an error or an SVG without the secret — never the file content'
+        outcome.error || !outcome.svg.contains(SECRET_TEXT)
+
+        cleanup:
+        PlantUmlRenderer.enforceSandboxProfile()
     }
 
     // --- syntaxErrorOf: the PlantUML error shapes the real sources never produce ----------

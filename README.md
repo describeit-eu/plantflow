@@ -211,9 +211,20 @@ shutdown).
 Render only: no Activity Diagram validation is applied, so any diagram
 PlantUML accepts is rendered.
 
+**Defaults:** the server binds to `127.0.0.1:8080` — loopback only, so it is
+not reachable from the network unless you explicitly choose another host with
+`--host`.
+
+**Sandboxed rendering:** every render runs under PlantUML's `SANDBOX`
+security profile, enforced by the server itself in code — not through
+environment variables or system properties set by the operator. A diagram
+therefore cannot read local files or fetch URLs through `!include`,
+`!includeurl` or similar directives, even if the environment sets a more
+permissive PlantUML security profile (such an include is refused with `422`).
+
 ```bash
 plantflow serve                              # Render Server listening on http://127.0.0.1:8080
-plantflow serve --host 0.0.0.0 --port 9000   # custom bind address
+plantflow serve --host 0.0.0.0 --port 9000   # custom bind address (overrides the loopback default)
 ```
 
 `serve` options:
@@ -226,12 +237,14 @@ plantflow serve --host 0.0.0.0 --port 9000   # custom bind address
 #### `POST /api/render`
 
 The render endpoint. Request body: JSON `{"source": "<PlantUML text>"}`
-(UTF-8).
+(UTF-8). A request body larger than 1 MB is rejected with `413` without being
+rendered.
 
 | Status | Body | Meaning |
 | ------ | ---- | ------- |
 | `200` | `{"svg": "<svg …>"}` | The rendered PlantUML SVG document. |
-| `422` | `{"error": {"line": <1-based line or null>, "message": "<PlantUML error text>"}}` | PlantUML syntax error. PlantUML's error image is never returned. |
+| `422` | `{"error": {"line": <1-based line or null>, "message": "<PlantUML error text>"}}` | PlantUML syntax error (also a refused `!include`/`!includeurl` under `SANDBOX`). PlantUML's error image is never returned. |
+| `413` | `{"error": {"message": "…"}}` | Request body over 1 MB — rejected without rendering. |
 | `400` | `{"error": {"message": "…"}}` | Malformed JSON, or a missing/non-string `source`. |
 | `405` | `{"error": {"message": "…"}}` | Any method other than `POST`. |
 

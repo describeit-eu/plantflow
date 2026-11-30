@@ -52,26 +52,6 @@ class ServeCommand {
         return PlantFlowCli.EXIT_SUCCESS
     }
 
-    /** The {@code --port} value: default 8080, else an integer in [0, 65535] (0 = ephemeral). */
-    private static int parsePort(String raw) {
-        if (raw == null) {
-            return DEFAULT_PORT
-        }
-        String trimmed = raw.trim()
-        if (trimmed ==~ DIGITS_ONLY) {
-            try {
-                int value = Integer.parseInt(trimmed)
-                // DIGITS_ONLY already guarantees value >= 0 == MIN_PORT, so only the upper bound can fail
-                if (value <= MAX_PORT) {
-                    return value
-                }
-            } catch (NumberFormatException ignored) {
-                // digits beyond the int range: fall through to the usage error
-            }
-        }
-        throw new UsageError("--${CliDefinition.OPT_PORT} must be an integer between ${MIN_PORT} and ${MAX_PORT}, got '${raw}'")
-    }
-
     /**
      * Blocks until the JVM shuts down (Ctrl+C runs the shutdown hook, which
      * stops the server and releases the latch) or the thread is interrupted.
@@ -111,5 +91,25 @@ class ServeCommand {
             server.stop()
             stopped.countDown()
         } as Runnable)
+    }
+
+    /** The {@code --port} value: default 8080, else an integer in [0, 65535] (0 = ephemeral). */
+    private static int parsePort(String raw) {
+        if (raw == null) {
+            return DEFAULT_PORT
+        }
+        String trimmed = raw.trim()
+        if (trimmed ==~ DIGITS_ONLY) {
+            try {
+                int value = Integer.parseInt(trimmed)
+                // DIGITS_ONLY already guarantees value >= 0 == MIN_PORT, so only the upper bound can fail
+                if (value <= MAX_PORT) {
+                    return value
+                }
+            } catch (NumberFormatException ignored) {
+                // digits beyond the int range: fall through to the usage error
+            }
+        }
+        throw new UsageError("--${CliDefinition.OPT_PORT} must be an integer between ${MIN_PORT} and ${MAX_PORT}, got '${raw}'")
     }
 }

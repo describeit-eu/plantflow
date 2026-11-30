@@ -5,10 +5,13 @@ import groovy.transform.CompileStatic
 
 /**
  * The Render Server of the {@code plantflow serve} subcommand (ticket #83,
- * ADR-0013): a long-running server built on the JDK's built-in HTTP server,
- * exposing {@code POST /api/render}. Binds {@code host:port} (port 0 means an
- * ephemeral port, used by the specs); the {@code serve} subcommand reports the
- * listening address. Render only — no Activity Diagram Parser validation.
+ * hardening ticket #84, ADR-0013): a long-running server built on the JDK's
+ * built-in HTTP server, exposing {@code POST /api/render}. Binds
+ * {@code host:port} (port 0 means an ephemeral port, used by the specs); the
+ * {@code serve} subcommand defaults {@code host} to the loopback address
+ * {@link ServeCommand#DEFAULT_HOST}, so without {@code --host} the server
+ * listens on loopback only. Render only — no Activity Diagram Parser
+ * validation.
  */
 @CompileStatic
 class RenderServer {
@@ -39,6 +42,15 @@ class RenderServer {
     /** The port the server is bound to (differs from the requested one when 0 = ephemeral). */
     int getPort() {
         return server.address.port
+    }
+
+    /**
+     * The socket address the server is actually bound to — the seam proving
+     * the bind address (ticket #84: loopback unless {@code --host} says
+     * otherwise).
+     */
+    InetSocketAddress getBoundAddress() {
+        return server.address
     }
 
     /** The {@code http://host:port} address the server listens on. */

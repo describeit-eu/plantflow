@@ -32,6 +32,8 @@ abstract class CliSpecSupport extends Specification {
     protected static final String INVALID_PUML = '@startuml\nstart\n:do something;\n@enduml'
     /** A PlantUML syntax error on line 3 ({@code :bar} misses its semicolon). */
     protected static final String SYNTAX_ERROR_PUML = '@startuml\nstart\n:foo;\n:bar\nend\n@enduml'
+    /** Marker text of a local file the Render Server must never leak through {@code !include} (ticket #84). */
+    protected static final String SECRET_TEXT = 'TOPSECRET-12345'
 
     @TempDir
     Path tempDir
