@@ -22,7 +22,8 @@ or engine integration lives here.
   runtime (26.13.1, "Lithium") into `ui/.gradle/nodejs`; the bundled npm is
   used. Do not bypass it with a system Node.js in build tasks.
 - **Tasks**: `./gradlew :ui:build` (npm ci + `nuxt build` into `ui/.output`),
-  `./gradlew :ui:npmDev` (development server), `./gradlew :ui:start` (standalone
+  `./gradlew :ui:dev` (Nuxt development server on http://localhost:3000,
+  `PORT`/`HOST` override; stop with Ctrl+C), `./gradlew :ui:start` (standalone
   production server). `clean` removes `.nuxt`/`.output` but keeps
   `node_modules` (restorable via `npm ci`).
 - Generated files (`node_modules/`, `.nuxt/`, `.output/`, `dist/`) are

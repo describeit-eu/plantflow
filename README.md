@@ -37,8 +37,18 @@ node ui/.output/server/index.mjs    # PORT/HOST env vars override the defaults
 curl http://localhost:3000          # returns the PlantFlow-branded placeholder page
 ```
 
-For development, `./gradlew :ui:npmDev` starts the Nuxt dev server. Generated
-files (`node_modules/`, `.nuxt/`, `.output/`, `dist/`) are git-ignored; `clean`
+For development, `./gradlew :ui:dev` starts the Nuxt development server using
+the Gradle-managed Node.js runtime and the locked npm dependencies
+(`npm ci` runs automatically first):
+
+```bash
+./gradlew :ui:dev                   # starts the Nuxt dev server; stop with Ctrl+C
+curl http://localhost:3000          # returns the PlantFlow-branded placeholder page
+```
+
+The dev server listens on `http://localhost:3000` by default (override with
+the `PORT` and `HOST` environment variables). Generated files
+(`node_modules/`, `.nuxt/`, `.output/`, `dist/`) are git-ignored; `clean`
 keeps `node_modules` (restorable via `npm ci`). See `ui/AGENTS.md`.
 
 ## Command line tool

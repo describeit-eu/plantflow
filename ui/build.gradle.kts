@@ -61,10 +61,11 @@ tasks {
     outputs.dir(".output")
   }
 
-  // Development server (nuxt dev).
-  val npmDev by registering(NpmTask::class) {
-    group = "build"
-    description = "Starts the Nuxt development server (nuxt dev)."
+  // Development server (nuxt dev): long-running, stop with Ctrl+C.
+  // Serves the UI on http://localhost:3000 (override with PORT/HOST).
+  val dev by registering(NpmTask::class) {
+    group = "application"
+    description = "Starts the Nuxt development server on http://localhost:3000 (nuxt dev)."
     args.set(listOf("run", "dev"))
     dependsOn(npmCi)
   }
