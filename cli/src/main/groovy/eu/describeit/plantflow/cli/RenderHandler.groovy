@@ -15,7 +15,7 @@ import groovy.transform.CompileStatic
  *       syntax error (1-based line or null) — the error image is never
  *       returned,</li>
  *   <li>{@code 413} when the request body exceeds {@link #MAX_BODY_BYTES}
- *       (1 MB) — rejected without being rendered,</li>
+ *       (1 MiB, 1_048_576 bytes) — rejected without being rendered,</li>
  *   <li>{@code 400} for malformed JSON or a missing/non-string source,</li>
  *   <li>{@code 405} for any method other than POST.</li>
  * </ul>
@@ -23,7 +23,7 @@ import groovy.transform.CompileStatic
 @CompileStatic
 class RenderHandler implements HttpHandler {
 
-    /** The request-body size limit: bodies over 1 MB (1_048_576 bytes) are rejected with 413 (ticket #84). */
+    /** The request-body size limit: bodies over 1 MiB (1,048,576 bytes) are rejected with 413 (ticket #84). */
     static final int MAX_BODY_BYTES = 1_048_576
 
     private static final String POST = 'POST'

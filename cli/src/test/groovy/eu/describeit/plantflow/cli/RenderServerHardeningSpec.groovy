@@ -20,7 +20,7 @@ import java.util.concurrent.TimeUnit
  *       security profile enforced by the server itself, so a {@code !include} of
  *       a readable local file is refused even when a more permissive profile was
  *       active (as an operator environment would set it);</li>
- *   <li>the 1 MB request-body limit — a body over the limit returns {@code 413}
+ *   <li>the 1 MiB (1,048,576 bytes) request-body limit — a body over the limit returns {@code 413}
  *       without being rendered, a body just under the limit is still
  *       processed;</li>
  *   <li>loopback by default — without {@code --host} the server binds to a
@@ -90,7 +90,7 @@ class RenderServerHardeningSpec extends RenderServerSpecSupport {
         String source = "@startuml\n!include ${secret.absolutePath}\n:action;\n@enduml"
 
         and: 'a forked plantflow serve on an ephemeral port whose operator environment sets the permissive profile'
-        Process process = forkCliWithEnv(['PLANTUML_SECURITY_PROFILE': 'INSECURE'], 'serve', '--port', '0')
+        Process process = forkCli(['PLANTUML_SECURITY_PROFILE': 'INSECURE'], 'serve', '--port', '0')
 
         when: 'the listening address is read from stdout'
         String address = readListeningAddress(process)
@@ -104,9 +104,9 @@ class RenderServerHardeningSpec extends RenderServerSpecSupport {
         killProcess(process)
     }
 
-    // --- the 1 MB request-body limit: 413 without rendering, just under still processed ------
+    // --- the 1 MiB (1,048,576 bytes) request-body limit: 413 without rendering, just under still processed ---
 
-    def 'POST /api/render with a body over 1 MB returns 413 without the renderer being called'() {
+    def 'POST /api/render with a body over 1 MiB (1,048,576 bytes) returns 413 without the renderer being called'() {
         given: 'a renderer mock that records whether it was called at all'
         PlantUmlRenderer renderer = Mock(PlantUmlRenderer)
         startServer(renderer)
@@ -120,7 +120,7 @@ class RenderServerHardeningSpec extends RenderServerSpecSupport {
         0 * renderer.render(_)
     }
 
-    def 'POST /api/render with a body of exactly 1 MB is still processed'() {
+    def 'POST /api/render with a body of exactly 1 MiB (1,048,576 bytes) is still processed'() {
         given:
         PlantUmlRenderer renderer = Mock(PlantUmlRenderer)
         startServer(renderer)
@@ -133,7 +133,7 @@ class RenderServerHardeningSpec extends RenderServerSpecSupport {
         1 * renderer.render(_) >> RenderOutcome.success('<svg/>')
     }
 
-    def 'POST /api/render with a body just under 1 MB is still rendered end-to-end'() {
+    def 'POST /api/render with a body just under 1 MiB (1,048,576 bytes) is still rendered end-to-end'() {
         given: 'the real server on an ephemeral port'
         startServer()
 
@@ -206,15 +206,6 @@ class RenderServerHardeningSpec extends RenderServerSpecSupport {
      * size — a comment keeps the real render fast while the body stays valid
      * JSON (all ASCII, so one byte per character).
      */
-    /** Forks a plantflow JVM (test classpath) with extra environment variables, like {@link CliSpecSupport#forkCli} but with {@code env} set. */
-    private static Process forkCliWithEnv(Map<String, String> env, String... args) {
-        String javaBin = System.getProperty('java.home') + '/bin/java'
-        String classpath = System.getProperty('java.class.path')
-        ProcessBuilder builder = new ProcessBuilder(javaBin, '-cp', classpath, PlantFlowCli.name, *args)
-        builder.environment().putAll(env)
-        return builder.start()
-    }
-
     private static String renderBodyOfSize(int targetBytes) {
         String probeSource = "@startuml\n'\nstart\n:x;\nend\n@enduml"
         int probeLength = Marshaller.toJson([source: probeSource]).getBytes('UTF-8').length

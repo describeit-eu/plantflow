@@ -295,9 +295,16 @@ abstract class CliSpecSupport extends Specification {
 
     /** Forks a plantflow JVM (test classpath, {@link PlantFlowCli} main class) with {@code args}; the caller must terminate it via {@link #killProcess}. */
     protected static Process forkCli(String... args) {
+        return forkCli(Collections.emptyMap(), args)
+    }
+
+    /** Forks a plantflow JVM (test classpath, {@link PlantFlowCli} main class) with {@code args} and the extra environment variables {@code env}; the caller must terminate it via {@link #killProcess}. */
+    protected static Process forkCli(Map<String, String> env, String... args) {
         String javaBin = System.getProperty('java.home') + '/bin/java'
         String classpath = System.getProperty('java.class.path')
-        return new ProcessBuilder(javaBin, '-cp', classpath, PlantFlowCli.name, *args).start()
+        ProcessBuilder builder = new ProcessBuilder(javaBin, '-cp', classpath, PlantFlowCli.name, *args)
+        builder.environment().putAll(env)
+        return builder.start()
     }
 
     /** Forcibly kills a forked CLI process and waits (up to 30 s) for its termination. */

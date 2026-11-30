@@ -26,6 +26,11 @@ class PlantUmlRendererSpec extends CliSpecSupport {
 
     private final PlantUmlRenderer renderer = new PlantUmlRenderer()
 
+    def cleanup() {
+        // never leave a permissive profile behind for other specs
+        PlantUmlRenderer.enforceSandboxProfile()
+    }
+
     def 'a valid Activity Diagram renders to a PlantUML SVG document'() {
         when:
         RenderOutcome outcome = renderer.render(SEQUENTIAL_PUML)
@@ -101,15 +106,12 @@ class PlantUmlRendererSpec extends CliSpecSupport {
 
         then:
         SecurityUtils.getSecurityProfile() == SecurityProfile.INSECURE
-
-        cleanup:
-        PlantUmlRenderer.enforceSandboxProfile()
     }
 
     def 'render enforces SANDBOX even when a more permissive profile is active: a !include of a readable local file is refused'() {
         given: 'a readable local file with a secret, and a permissive profile active before the render'
         File secret = writePuml('secret.txt', SECRET_TEXT)
-        PlantUmlRenderer.setSecurityProfile(SecurityProfile.INSECURE)
+        installPermissiveProfile()
         String source = "@startuml\n!include ${secret.absolutePath}\n:action;\n@enduml"
 
         when:
@@ -120,14 +122,11 @@ class PlantUmlRendererSpec extends CliSpecSupport {
         outcome.svg == null
         outcome.message != null
         SecurityUtils.getSecurityProfile() == SecurityProfile.SANDBOX
-
-        cleanup:
-        PlantUmlRenderer.enforceSandboxProfile()
     }
 
     def 'render enforces SANDBOX even when a more permissive profile is active: a !includeurl cannot fetch a URL'() {
         given: 'a permissive profile active before the render'
-        PlantUmlRenderer.setSecurityProfile(SecurityProfile.INSECURE)
+        installPermissiveProfile()
         String source = '@startuml\n!includeurl http://127.0.0.1:1/remote.puml\n:action;\n@enduml'
 
         when:
@@ -137,15 +136,12 @@ class PlantUmlRendererSpec extends CliSpecSupport {
         outcome.error
         outcome.svg == null
         SecurityUtils.getSecurityProfile() == SecurityProfile.SANDBOX
-
-        cleanup:
-        PlantUmlRenderer.enforceSandboxProfile()
     }
 
     def 'a !include of a readable local file never leaks its content, whatever profile was active before'() {
         given: 'a readable local file with a secret and a permissive profile (worst case)'
         File secret = writePuml('secret.txt', SECRET_TEXT)
-        PlantUmlRenderer.setSecurityProfile(SecurityProfile.INSECURE)
+        installPermissiveProfile()
         String source = "@startuml\n!include ${secret.absolutePath}\n:action;\n@enduml"
 
         when:
@@ -153,9 +149,6 @@ class PlantUmlRendererSpec extends CliSpecSupport {
 
         then: 'the outcome is an error or an SVG without the secret — never the file content'
         outcome.error || !outcome.svg.contains(SECRET_TEXT)
-
-        cleanup:
-        PlantUmlRenderer.enforceSandboxProfile()
     }
 
     // --- syntaxErrorOf: the PlantUML error shapes the real sources never produce ----------
@@ -211,6 +204,16 @@ class PlantUmlRendererSpec extends CliSpecSupport {
     }
 
     // --- helpers ---------------------------------------------------------------------------
+
+    /**
+     * Installs a permissive security profile for the feature, as a
+     * {@code PLANTUML_SECURITY_PROFILE} env var would set it, so the render
+     * must enforce {@code SANDBOX} itself; the class-level {@code cleanup}
+     * restores {@code SANDBOX} afterwards.
+     */
+    private static void installPermissiveProfile() {
+        PlantUmlRenderer.setSecurityProfile(SecurityProfile.INSECURE)
+    }
 
     /** A real PlantUML error diagram ({@code PSystemErrorEmpty}) carrying {@code error} as its single error. */
     private static PSystemErrorEmpty errorDiagram(ErrorUml error) {

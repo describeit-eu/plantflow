@@ -237,14 +237,14 @@ plantflow serve --host 0.0.0.0 --port 9000   # custom bind address (overrides th
 #### `POST /api/render`
 
 The render endpoint. Request body: JSON `{"source": "<PlantUML text>"}`
-(UTF-8). A request body larger than 1 MB is rejected with `413` without being
-rendered.
+(UTF-8). A request body larger than 1 MiB (1,048,576 bytes) is rejected with
+`413` without being rendered.
 
 | Status | Body | Meaning |
 | ------ | ---- | ------- |
 | `200` | `{"svg": "<svg …>"}` | The rendered PlantUML SVG document. |
 | `422` | `{"error": {"line": <1-based line or null>, "message": "<PlantUML error text>"}}` | PlantUML syntax error (also a refused `!include`/`!includeurl` under `SANDBOX`). PlantUML's error image is never returned. |
-| `413` | `{"error": {"message": "…"}}` | Request body over 1 MB — rejected without rendering. |
+| `413` | `{"error": {"message": "…"}}` | Request body over 1 MiB (1,048,576 bytes) — rejected without rendering. |
 | `400` | `{"error": {"message": "…"}}` | Malformed JSON, or a missing/non-string `source`. |
 | `405` | `{"error": {"message": "…"}}` | Any method other than `POST`. |
 
