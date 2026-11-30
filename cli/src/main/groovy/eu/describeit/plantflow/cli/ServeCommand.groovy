@@ -32,10 +32,10 @@ class ServeCommand {
      * the address cannot be bound.
      */
     static int run(OptionAccessor options, PrintStream out, PrintStream err) {
-        String host = optionValue(options, CliDefinition.OPT_HOST) ?: DEFAULT_HOST
+        String host = CliOptions.optionValue(options, CliDefinition.OPT_HOST) ?: DEFAULT_HOST
         int port
         try {
-            port = parsePort(optionValue(options, CliDefinition.OPT_PORT))
+            port = parsePort(CliOptions.optionValue(options, CliDefinition.OPT_PORT))
         } catch (UsageError e) {
             return new CliOutput(false, out, err).reportUsage(e.message)
         }
@@ -69,14 +69,6 @@ class ServeCommand {
             }
         }
         throw new UsageError("--${CliDefinition.OPT_PORT} must be an integer between ${MIN_PORT} and ${MAX_PORT}, got '${raw}'")
-    }
-
-    private static String optionValue(OptionAccessor options, String name) {
-        if (!options.parseResult.hasMatchedOption(name)) {
-            return null
-        }
-        Object value = options.parseResult.matchedOptionValue(name, null)
-        return value == null ? null : value.toString()
     }
 
     /**

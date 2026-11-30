@@ -39,7 +39,7 @@ class RenderServerSpec extends CliSpecSupport {
 
     def 'POST /api/render with a valid Activity Diagram returns 200 and the SVG as JSON'() {
         when:
-        HttpResponse<String> response = postJson(Marshaller.toJson([source: SEQUENTIAL_PUML]))
+        HttpResponse<String> response = postRaw(Marshaller.toJson([source: SEQUENTIAL_PUML]))
 
         then:
         response.statusCode() == 200
@@ -52,7 +52,7 @@ class RenderServerSpec extends CliSpecSupport {
 
     def 'POST /api/render renders diagrams the PlantFlow parser would reject (render only)'() {
         when:
-        HttpResponse<String> response = postJson(Marshaller.toJson([source: INVALID_PUML]))
+        HttpResponse<String> response = postRaw(Marshaller.toJson([source: INVALID_PUML]))
 
         then:
         response.statusCode() == 200
@@ -63,7 +63,7 @@ class RenderServerSpec extends CliSpecSupport {
 
     def 'POST /api/render with a PlantUML syntax error returns 422 with the 1-based line and message'() {
         when:
-        HttpResponse<String> response = postJson(Marshaller.toJson([source: SYNTAX_ERROR_PUML]))
+        HttpResponse<String> response = postRaw(Marshaller.toJson([source: SYNTAX_ERROR_PUML]))
 
         then:
         response.statusCode() == 422
@@ -87,7 +87,7 @@ class RenderServerSpec extends CliSpecSupport {
 
     def 'POST /api/render with a missing source returns 400'() {
         when:
-        HttpResponse<String> response = postJson('{}')
+        HttpResponse<String> response = postRaw('{}')
 
         then:
         response.statusCode() == 400
@@ -96,7 +96,7 @@ class RenderServerSpec extends CliSpecSupport {
 
     def 'POST /api/render with a non-string source returns 400'() {
         when:
-        HttpResponse<String> response = postJson('{"source": 42}')
+        HttpResponse<String> response = postRaw('{"source": 42}')
 
         then:
         response.statusCode() == 400
@@ -104,7 +104,7 @@ class RenderServerSpec extends CliSpecSupport {
 
     def 'POST /api/render with a JSON array body returns 400'() {
         when:
-        HttpResponse<String> response = postJson('[1, 2]')
+        HttpResponse<String> response = postRaw('[1, 2]')
 
         then:
         response.statusCode() == 400
@@ -129,10 +129,6 @@ class RenderServerSpec extends CliSpecSupport {
     }
 
     // --- helpers --------------------------------------------------------------------
-
-    private HttpResponse<String> postJson(String json) {
-        return postRaw(json)
-    }
 
     private HttpResponse<String> postRaw(String body) {
         return send('POST', body)

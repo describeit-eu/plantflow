@@ -205,7 +205,8 @@ a long-running HTTP server that renders PlantUML source to SVG, e.g. for the
 web UI's Diagram Preview. It uses the JDK's built-in HTTP server and the
 MIT-licensed `net.sourceforge.plantuml:plantuml-mit` library (the `cli`
 subproject only — `core` has no PlantUML dependency). The server prints its
-listening address and runs until interrupted (Ctrl+C, then it exits `0`).
+listening address and runs until interrupted (Ctrl+C triggers a graceful
+shutdown).
 
 Render only: no Activity Diagram validation is applied, so any diagram
 PlantUML accepts is rendered.

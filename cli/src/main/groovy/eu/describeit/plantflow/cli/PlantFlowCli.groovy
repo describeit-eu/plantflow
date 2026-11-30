@@ -108,9 +108,9 @@ class PlantFlowCli {
         return subcommand
     }
 
-    /** {@code serve} takes no file argument; every other subcommand takes subcommand + <file.puml>. */
+    /** Subcommand only when it takes no file argument ({@code serve}), else subcommand + <file.puml>. */
     private static int expectedPositionals(String subcommand) {
-        return subcommand == CliDefinition.CMD_SERVE ? 1 : EXPECTED_POSITIONALS
+        return CliDefinition.takesFileArg(subcommand) ? EXPECTED_POSITIONALS : 1
     }
 
     private static int dispatch(String subcommand, String fileArg, OptionAccessor options, PrintStream out, PrintStream err) {

@@ -96,7 +96,18 @@ class RenderHandler implements HttpHandler {
         return renderOutcome(source)
     }
 
-    /** Maps the {@link RenderOutcome} to the 200 or 422 response; 500 when rendering throws. */
+    /**
+     * Maps the {@link RenderOutcome} to the 200 or 422 response; 500 when rendering throws.
+     *
+     * The catch stays broad on purpose: PlantUML's {@code outputImage} declares
+     * {@link IOException} and its internals can throw arbitrary unchecked
+     * exceptions while rendering, and the {@code /api/render} contract requires
+     * a JSON 500 error body rather than letting the exception escape to the
+     * HTTP server (which would drop the connection without any response).
+     * {@code Error}s are deliberately not caught. The CodeNarc
+     * CatchException/IllegalCatch suppressions cover exactly this deliberate
+     * catch; the ruleset itself is unchanged.
+     */
     @SuppressWarnings(['CatchException', 'IllegalCatch'])
     private Response renderOutcome(String source) {
         RenderOutcome outcome

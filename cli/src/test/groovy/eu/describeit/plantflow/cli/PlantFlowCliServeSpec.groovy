@@ -58,6 +58,22 @@ class PlantFlowCliServeSpec extends CliSpecSupport {
         !definition.applicableOptions('run').contains('port')
     }
 
+    def 'takesFileArg is false only for serve; the usage footer shows no <file.puml> for serve'() {
+        expect:
+        !CliDefinition.takesFileArg(CliDefinition.CMD_SERVE)
+        CliDefinition.takesFileArg(CliDefinition.CMD_VALIDATE)
+        CliDefinition.takesFileArg(CliDefinition.CMD_INSPECT)
+        CliDefinition.takesFileArg(CliDefinition.CMD_RUN)
+
+        when:
+        int exitCode = runCli('--help')
+
+        then:
+        exitCode == 0
+        stdout().readLines().any { String line -> line.trim() == 'serve' }
+        stdout().readLines().any { String line -> line.trim() == "${CliDefinition.CMD_RUN} <file.puml>" }
+    }
+
     // --- usage errors (exit 2) --------------------------------------------------------
 
     def 'serve with a file argument exits 2 as an unexpected argument'() {

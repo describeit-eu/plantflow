@@ -45,6 +45,17 @@ class CliDefinition {
     private static final String ARG_JSON_VALUE = 'json'
     private static final String ARG_NUMBER = 'N'
 
+    /**
+     * Whether {@code subcommand} takes a {@code <file.puml>} positional argument.
+     * {@code serve} takes none (it starts the Render Server); every other
+     * subcommand takes exactly one. This is the single predicate behind both the
+     * usage footer ({@link #fileArgOf}) and the positional-argument check in
+     * {@link PlantFlowCli}.
+     */
+    static boolean takesFileArg(String subcommand) {
+        return subcommand != CMD_SERVE
+    }
+
     private final Map<String, Set<String>> subcommandOptions = [:]
 
     CliDefinition() {
@@ -85,9 +96,9 @@ class CliDefinition {
         return defineOptions(cli)
     }
 
-    /** {@code serve} takes no file argument; every other subcommand takes {@code <file.puml>}. */
+    /** The {@code <file.puml>} suffix of {@code cmd} in the usage footer, empty when it takes no file. */
     private static String fileArgOf(String cmd) {
-        return cmd == CMD_SERVE ? '' : " ${FILE_ARG}"
+        return takesFileArg(cmd) ? " ${FILE_ARG}" : ''
     }
 
     /**
