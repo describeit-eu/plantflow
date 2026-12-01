@@ -3,73 +3,25 @@
 // fixtures under test/fixtures are REAL SVG rendered by PlantUML 1.2026.10
 // (plantuml-mit, same SourceStringReader + FileFormatOption(SVG) path as the
 // cli Render Server) for the Activity Diagrams in the sibling *.puml files.
-// Like the /editor page, the specs sanitise the SVG with DOMPurify's SVG
-// profile before extracting Preview Labels.
-import DOMPurify from 'dompurify'
+// Like the /editor page, the specs sanitise the SVG with sanitizeSvg
+// (DOMPurify's SVG profile) before extracting Preview Labels. Fixture loading,
+// sanitising, live-DOM insertion and label lookup live in test/helpers.ts.
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
-  createSourceNavigator,
   extractFromDocument,
   extractPreviewLabels,
   findOccurrences,
   isAllowedHyperlinkScheme,
-  type PreviewLabel,
 } from '../app/lib/sourceNavigator'
-// Fixtures imported as raw text via Vite's ?raw (typed through vite/client,
-// see test/vite-env.d.ts).
-import hyperlinksPuml from './fixtures/hyperlinks.puml?raw'
-import hyperlinksSvg from './fixtures/hyperlinks.svg?raw'
-import labelsPuml from './fixtures/labels.puml?raw'
-import labelsSvg from './fixtures/labels.svg?raw'
-import loopcasePuml from './fixtures/loopcase.puml?raw'
-import loopcaseSvg from './fixtures/loopcase.svg?raw'
-import samplePuml from './fixtures/sample.puml?raw'
-import sampleSvg from './fixtures/sample.svg?raw'
-
-/** One fixture: the PlantUML source and the real PlantUML 1.2026.10 SVG rendered from it. */
-interface Fixture {
-  readonly source: string
-  readonly svg: string
-}
-
-// One record for all fixtures, so every accessor shares the same lookup.
-const FIXTURES: Record<string, Fixture> = {
-  sample: { source: samplePuml, svg: sampleSvg },
-  hyperlinks: { source: hyperlinksPuml, svg: hyperlinksSvg },
-  labels: { source: labelsPuml, svg: labelsSvg },
-  loopcase: { source: loopcasePuml, svg: loopcaseSvg },
-}
-
-/** The fixture record (source + rendered SVG) of `name`, failing loudly when missing. */
-function fixture(name: string): Fixture {
-  const found = FIXTURES[name]
-  expect(found, `fixture ${name} (.puml + .svg)`).toBeDefined()
-  return found as Fixture
-}
-
-/** Preview Labels of a fixture, extracted from the DOMPurify-sanitised SVG (as the page does). */
-function labelsOf(name: string): PreviewLabel[] {
-  return extractPreviewLabels(sanitisedSvg(name))
-}
-
-/** The DOMPurify-sanitised SVG of a fixture (exactly what the page inserts via v-html). */
-function sanitisedSvg(name: string): string {
-  return DOMPurify.sanitize(fixture(name).svg, {
-    USE_PROFILES: { svg: true, svgFilters: true },
-  })
-}
-
-/** The first extracted Preview Label with the given (trimmed) text. */
-function labelWithText(labels: PreviewLabel[], text: string): PreviewLabel {
-  const found = labels.filter((l) => l.text === text)
-  expect(found.length, `expected a Preview Label with text ${JSON.stringify(text)}`).toBeGreaterThan(0)
-  return found[0]
-}
-
-const rangeOf = (doc: string, searchText: string) => ({
-  from: doc.indexOf(searchText),
-  to: doc.indexOf(searchText) + searchText.length,
-})
+import {
+  fixture,
+  insertedDom,
+  labelWithText,
+  labelsOf,
+  navigatorFor,
+  occurrenceRanges,
+  rangeOf,
+} from './helpers'
 
 describe('extractPreviewLabels', () => {
   it('extracts every non-empty <text> fragment of the sample diagram as a Preview Label', () => {
@@ -150,13 +102,6 @@ describe('extractPreviewLabels', () => {
 })
 
 describe('extractFromDocument (live preview DOM pairing)', () => {
-  /** The sanitised fixture SVG inserted into a live DOM element, exactly like the preview surface's v-html. */
-  function insertedDom(name: string): HTMLElement {
-    const host = document.createElement('div')
-    host.innerHTML = sanitisedSvg(name)
-    return host
-  }
-
   it('pairs each Preview Label with its own live <text> element: labels.svg has 10 <text> elements but only 9 labels (the whitespace-only fragment is skipped) and the pairing is NOT shifted', () => {
     const host = insertedDom('labels')
     const allText = Array.from(host.querySelectorAll('text'))
@@ -214,9 +159,7 @@ describe('loop conditions and case labels (loopcase fixture)', () => {
   })
 
   it('navigates a loop condition and a case label like any action label', () => {
-    const sourceNavigator = createSourceNavigator()
-    const labels = labelsOf('loopcase')
-    const doc = fixture('loopcase').source
+    const { sourceNavigator, labels, doc } = navigatorFor('loopcase')
     for (const text of ['More items?', 'Which mode?', 'Fast mode', 'Safe mode']) {
       const label = labelWithText(labels, text)
       expect(sourceNavigator.isClickable(label, doc)).toBe(true)
@@ -238,9 +181,7 @@ describe('findOccurrences', () => {
 
 describe('clickability', () => {
   it('a Preview Label is clickable iff its search text occurs in the current document', () => {
-    const sourceNavigator = createSourceNavigator()
-    const labels = labelsOf('sample')
-    const doc = fixture('sample').source
+    const { sourceNavigator, labels, doc } = navigatorFor('sample')
     expect(sourceNavigator.isClickable(labelWithText(labels, 'Receive order'), doc)).toBe(true)
     expect(sourceNavigator.isClickable(labelWithText(labels, 'Order valid?'), doc)).toBe(true)
     expect(sourceNavigator.isClickable(labelWithText(labels, 'yes'), doc)).toBe(true)
@@ -253,57 +194,49 @@ describe('clickability', () => {
 
 describe('navigate (Source Navigation ranges and cycling)', () => {
   it('resolves the first click on a text to its first occurrence {from, to}', () => {
-    const sourceNavigator = createSourceNavigator()
-    const labels = labelsOf('sample')
-    const doc = fixture('sample').source
+    const { sourceNavigator, labels, doc } = navigatorFor('sample')
     const range = sourceNavigator.navigate(labelWithText(labels, 'Receive order'), doc)
     expect(range).toEqual(rangeOf(doc, 'Receive order'))
     expect(doc.slice(range!.from, range!.to)).toBe('Receive order')
   })
 
   it('cycles repeated clicks on a duplicate label through all occurrences and wraps', () => {
-    const sourceNavigator = createSourceNavigator()
-    const labels = labelsOf('sample')
-    const doc = fixture('sample').source
+    const { sourceNavigator, labels, doc } = navigatorFor('sample')
     const ship = labelWithText(labels, 'Ship order')
-    const [first, second] = findOccurrences(doc, 'Ship order')
-    expect(sourceNavigator.navigate(ship, doc)).toEqual({ from: first, to: first + 'Ship order'.length })
-    expect(sourceNavigator.navigate(ship, doc)).toEqual({ from: second, to: second + 'Ship order'.length })
-    expect(sourceNavigator.navigate(ship, doc)).toEqual({ from: first, to: first + 'Ship order'.length }) // wraps
+    const [first, second] = occurrenceRanges(doc, 'Ship order')
+    expect(second).toBeDefined() // the duplicated action label has two occurrences
+    expect(sourceNavigator.navigate(ship, doc)).toEqual(first)
+    expect(sourceNavigator.navigate(ship, doc)).toEqual(second)
+    expect(sourceNavigator.navigate(ship, doc)).toEqual(first) // wraps
   })
 
   it('resets the cycle when a different search text is clicked', () => {
-    const sourceNavigator = createSourceNavigator()
-    const labels = labelsOf('sample')
-    const doc = fixture('sample').source
+    const { sourceNavigator, labels, doc } = navigatorFor('sample')
     const ship = labelWithText(labels, 'Ship order')
-    const [first, second] = findOccurrences(doc, 'Ship order')
-    expect(sourceNavigator.navigate(ship, doc)!.from).toBe(first)
-    expect(sourceNavigator.navigate(ship, doc)!.from).toBe(second)
+    const [first, second] = occurrenceRanges(doc, 'Ship order')
+    expect(sourceNavigator.navigate(ship, doc)).toEqual(first)
+    expect(sourceNavigator.navigate(ship, doc)).toEqual(second)
     sourceNavigator.navigate(labelWithText(labels, 'Pick items'), doc) // different text
-    expect(sourceNavigator.navigate(ship, doc)!.from).toBe(first) // cycle restarted
+    expect(sourceNavigator.navigate(ship, doc)).toEqual(first) // cycle restarted
   })
 
   it('resets the cycle on any document change (changed document or explicit reset)', () => {
-    const sourceNavigator = createSourceNavigator()
-    const labels = labelsOf('sample')
-    const doc = fixture('sample').source
+    const { sourceNavigator, labels, doc } = navigatorFor('sample')
     const ship = labelWithText(labels, 'Ship order')
-    const [first, second] = findOccurrences(doc, 'Ship order')
-    expect(sourceNavigator.navigate(ship, doc)!.from).toBe(first)
-    expect(sourceNavigator.navigate(ship, doc)!.from).toBe(second)
+    const [, second] = occurrenceRanges(doc, 'Ship order')
+    expect(sourceNavigator.navigate(ship, doc)).toEqual(occurrenceRanges(doc, 'Ship order')[0])
+    expect(sourceNavigator.navigate(ship, doc)).toEqual(second)
     // a document change resets: the next click starts at the first occurrence again
     const changedDoc = `${doc}:extra action;\n@enduml\n`
-    expect(sourceNavigator.navigate(ship, changedDoc)!.from).toBe(changedDoc.indexOf('Ship order'))
-    expect(sourceNavigator.navigate(ship, changedDoc)!.from).toBe(second)
+    const changed = occurrenceRanges(changedDoc, 'Ship order') // same offsets: the edit appends at the end
+    expect(sourceNavigator.navigate(ship, changedDoc)).toEqual(changed[0])
+    expect(sourceNavigator.navigate(ship, changedDoc)).toEqual(changed[1])
     sourceNavigator.reset()
-    expect(sourceNavigator.navigate(ship, changedDoc)!.from).toBe(changedDoc.indexOf('Ship order'))
+    expect(sourceNavigator.navigate(ship, changedDoc)).toEqual(changed[0])
   })
 
   it('searches the current document, so the range always lands on valid positions', () => {
-    const sourceNavigator = createSourceNavigator()
-    const labels = labelsOf('sample')
-    const doc = fixture('sample').source
+    const { sourceNavigator, labels, doc } = navigatorFor('sample')
     // an edit that prepends text shifts every occurrence; the navigator must use the new document
     const edited = `# note\n${doc}`
     const range = sourceNavigator.navigate(labelWithText(labels, 'Validate payment'), edited)
@@ -311,17 +244,15 @@ describe('navigate (Source Navigation ranges and cycling)', () => {
   })
 
   it('resolves an unmatched (creole/escaped) label to no range', () => {
-    const sourceNavigator = createSourceNavigator()
-    const snowman = labelWithText(labelsOf('labels'), 'Snowman ☃ here')
-    expect(sourceNavigator.navigate(snowman, fixture('labels').source)).toBeNull()
+    const { sourceNavigator, labels, doc } = navigatorFor('labels')
+    const snowman = labelWithText(labels, 'Snowman ☃ here')
+    expect(sourceNavigator.navigate(snowman, doc)).toBeNull()
   })
 })
 
 describe('hyperlinks', () => {
   it('navigates a Hyperlink to its href inside the [[…]] in the source, not to its display text', () => {
-    const sourceNavigator = createSourceNavigator()
-    const labels = labelsOf('sample')
-    const doc = fixture('sample').source
+    const { sourceNavigator, labels, doc } = navigatorFor('sample')
     const link = labelWithText(labels, 'PlantUML documentation')
     expect(link.href).toBe('https://plantuml.com')
     const range = sourceNavigator.navigate(link, doc)
@@ -330,25 +261,21 @@ describe('hyperlinks', () => {
   })
 
   it('navigates an aliased Hyperlink ([[url Alias]]) to the url, not to the alias', () => {
-    const sourceNavigator = createSourceNavigator()
-    const labels = labelsOf('hyperlinks')
-    const doc = fixture('hyperlinks').source
+    const { sourceNavigator, labels, doc } = navigatorFor('hyperlinks')
     const aliased = labelWithText(labels, 'Aliased label')
     expect(aliased.searchText).toBe('https://example.com/aliased')
     expect(sourceNavigator.navigate(aliased, doc)).toEqual(rangeOf(doc, 'https://example.com/aliased'))
   })
 
   it('cycles hyperlink href occurrences like any other search text', () => {
-    const sourceNavigator = createSourceNavigator()
-    const labels = labelsOf('hyperlinks')
-    const doc = fixture('hyperlinks').source
+    const { sourceNavigator, labels, doc } = navigatorFor('hyperlinks')
     const docs = labelWithText(labels, 'PlantUML docs') // [[https://plantuml.com PlantUML docs]]
-    const [first, second] = findOccurrences(doc, 'https://plantuml.com')
-    expect(first).toBeGreaterThanOrEqual(0)
-    expect(second).toBeGreaterThan(first) // also used by the sample-like first hyperlink? no — same fixture only
-    expect(sourceNavigator.navigate(docs, doc)!.from).toBe(first)
-    expect(sourceNavigator.navigate(docs, doc)!.from).toBe(second)
-    expect(sourceNavigator.navigate(docs, doc)!.from).toBe(first) // wraps
+    const [first, second] = occurrenceRanges(doc, 'https://plantuml.com')
+    expect(first.from).toBeGreaterThanOrEqual(0)
+    expect(second.from).toBeGreaterThan(first.from) // two [[https://plantuml.com …]] links in the fixture
+    expect(sourceNavigator.navigate(docs, doc)).toEqual(first)
+    expect(sourceNavigator.navigate(docs, doc)).toEqual(second)
+    expect(sourceNavigator.navigate(docs, doc)).toEqual(first) // wraps
   })
 
   it('extracts hyperlinks of every scheme from the real fixture (PlantUML blanks javascript: hrefs)', () => {

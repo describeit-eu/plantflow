@@ -8,6 +8,8 @@ import { defineConfig } from 'vitest/config'
 export default defineConfig({
   test: {
     environment: 'jsdom',
+    // Only *.spec.ts files run; shared non-spec helpers (test/helpers.ts,
+    // fixtures loaded via ?raw) are imported by the specs, never matched here.
     include: ['test/**/*.spec.ts'],
     // Coverage (ticket #86): on-demand only via `npm run test:coverage`
     // (`vitest run --coverage`, exposed as :ui:testCoverage) — plain

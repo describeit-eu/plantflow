@@ -31,6 +31,21 @@ function manualTimers() {
   }
 }
 
+/**
+ * A render scheduler wired to a manual timer harness, plus the dispatched
+ * [source, seq] pairs — the common setup of the debounce specs.
+ */
+function schedulerWith(timers: ReturnType<typeof manualTimers>, delayMs = 300) {
+  const dispatched: Array<[string, number]> = []
+  const scheduler = createRenderScheduler({
+    delayMs,
+    dispatch: (source, seq) => dispatched.push([source, seq]),
+    setTimeoutFn: timers.setTimeoutFn,
+    clearTimeoutFn: timers.clearTimeoutFn,
+  })
+  return { scheduler, dispatched }
+}
+
 afterEach(() => {
   vi.useRealTimers()
 })
@@ -38,13 +53,7 @@ afterEach(() => {
 describe('createRenderScheduler (debounce + sequence stamping)', () => {
   it('dispatches the source with its sequence number once the delay elapsed — not before', () => {
     const timers = manualTimers()
-    const dispatched: Array<[string, number]> = []
-    const scheduler = createRenderScheduler({
-      delayMs: 300,
-      dispatch: (source, seq) => dispatched.push([source, seq]),
-      setTimeoutFn: timers.setTimeoutFn,
-      clearTimeoutFn: timers.clearTimeoutFn,
-    })
+    const { scheduler, dispatched } = schedulerWith(timers)
     expect(scheduler.latestSeq).toBe(0) // nothing scheduled yet
     scheduler.schedule(':Receive order;')
     expect(scheduler.latestSeq).toBe(1)
@@ -56,13 +65,7 @@ describe('createRenderScheduler (debounce + sequence stamping)', () => {
 
   it('debounces rapid edits: the older timer is cleared and only the newest source is dispatched, with the newest seq', () => {
     const timers = manualTimers()
-    const dispatched: Array<[string, number]> = []
-    const scheduler = createRenderScheduler({
-      delayMs: 300,
-      dispatch: (source, seq) => dispatched.push([source, seq]),
-      setTimeoutFn: timers.setTimeoutFn,
-      clearTimeoutFn: timers.clearTimeoutFn,
-    })
+    const { scheduler, dispatched } = schedulerWith(timers)
     scheduler.schedule(':first edit;')
     scheduler.schedule(SAMPLE_DIAGRAM) // the sample document is what the page schedules on open
     scheduler.schedule(':third edit;')
@@ -74,13 +77,7 @@ describe('createRenderScheduler (debounce + sequence stamping)', () => {
 
   it('a stale timer that still fires after cancel dispatches nothing', () => {
     const timers = manualTimers()
-    const dispatched: Array<[string, number]> = []
-    const scheduler = createRenderScheduler({
-      delayMs: 300,
-      dispatch: (source, seq) => dispatched.push([source, seq]),
-      setTimeoutFn: timers.setTimeoutFn,
-      clearTimeoutFn: timers.clearTimeoutFn,
-    })
+    const { scheduler, dispatched } = schedulerWith(timers)
     scheduler.schedule(':doomed;')
     scheduler.cancel() // e.g. the page is unmounted
     expect(timers.cleared).toEqual([1])
@@ -90,13 +87,7 @@ describe('createRenderScheduler (debounce + sequence stamping)', () => {
 
   it('cancel without a pending render is a no-op, and scheduling works again afterwards', () => {
     const timers = manualTimers()
-    const dispatched: Array<[string, number]> = []
-    const scheduler = createRenderScheduler({
-      delayMs: 300,
-      dispatch: (source, seq) => dispatched.push([source, seq]),
-      setTimeoutFn: timers.setTimeoutFn,
-      clearTimeoutFn: timers.clearTimeoutFn,
-    })
+    const { scheduler, dispatched } = schedulerWith(timers)
     scheduler.cancel()
     expect(timers.cleared).toEqual([]) // no timer to clear
     scheduler.schedule(':after cancel;')
@@ -106,13 +97,7 @@ describe('createRenderScheduler (debounce + sequence stamping)', () => {
 
   it('schedules again after a render fired', () => {
     const timers = manualTimers()
-    const dispatched: Array<[string, number]> = []
-    const scheduler = createRenderScheduler({
-      delayMs: 300,
-      dispatch: (source, seq) => dispatched.push([source, seq]),
-      setTimeoutFn: timers.setTimeoutFn,
-      clearTimeoutFn: timers.clearTimeoutFn,
-    })
+    const { scheduler, dispatched } = schedulerWith(timers)
     scheduler.schedule(':first;')
     timers.fire(1)
     scheduler.schedule(':second;')
