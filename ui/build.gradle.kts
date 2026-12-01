@@ -27,7 +27,7 @@ node {
 
 tasks {
   // Reproducible dependency install from the committed lockfile (npm ci).
-  val npmCi by registering(NpmTask::class) {
+  val npmCi = project.tasks.register<NpmTask>("npmCi") {
     group = "build"
     description = "Installs npm dependencies reproducibly from package-lock.json (npm ci)."
     args.set(listOf("ci", "--no-audit", "--no-fund"))
@@ -37,7 +37,7 @@ tasks {
   }
 
   // Regenerates the committed lockfile (npm install); run when dependencies change.
-  val npmUpdateLockfile by registering(NpmTask::class) {
+  project.tasks.register<NpmTask>("npmUpdateLockfile") {
     group = "build"
     description = "Runs npm install to regenerate the committed package-lock.json."
     args.set(listOf("install", "--no-audit", "--no-fund"))
@@ -47,7 +47,7 @@ tasks {
   }
 
   // Production build: nuxt build -> ui/.output (served standalone, not part of cli).
-  val npmBuild by registering(NpmTask::class) {
+  val npmBuild = project.tasks.register<NpmTask>("npmBuild") {
     group = "build"
     description = "Builds the Nuxt production output into .output/ (nuxt build)."
     args.set(listOf("run", "build"))
@@ -63,7 +63,7 @@ tasks {
 
   // Development server (nuxt dev): long-running, stop with Ctrl+C.
   // Serves the UI on http://localhost:3000 (override with PORT/HOST).
-  val dev by registering(NpmTask::class) {
+  project.tasks.register<NpmTask>("dev") {
     group = "application"
     description = "Starts the Nuxt development server on http://localhost:3000 (nuxt dev)."
     args.set(listOf("run", "dev"))
@@ -71,7 +71,7 @@ tasks {
   }
 
   // Generates .nuxt/tsconfig.json for editor/TypeScript support (nuxt prepare).
-  val npmPrepare by registering(NpmTask::class) {
+  project.tasks.register<NpmTask>("npmPrepare") {
     group = "build"
     description = "Generates .nuxt/tsconfig.json for editor and TypeScript support (nuxt prepare)."
     args.set(listOf("run", "prepare"))
@@ -81,7 +81,7 @@ tasks {
 
   // Standalone production server: serves ui/.output independently of :cli.
   // Long-running; stop with Ctrl+C. Port via PORT (default 3000), host via HOST.
-  val start by registering(NodeTask::class) {
+  project.tasks.register<NodeTask>("start") {
     group = "application"
     description = "Starts the standalone production server (ui/.output/server/index.mjs)."
     script.set(file(".output/server/index.mjs"))
@@ -92,7 +92,7 @@ tasks {
   // (ticket #86, spec #81): `npm run test` = `vitest run` in a jsdom
   // environment (see vitest.config.ts and test/). Wired into check, so
   // `./gradlew build` runs the specs and fails when one fails.
-  val test by registering(NpmTask::class) {
+  val test = project.tasks.register<NpmTask>("test") {
     group = "verification"
     description = "Runs the Vitest unit tests of the pure app/lib modules (npm run test)."
     args.set(listOf("run", "test"))
@@ -108,7 +108,7 @@ tasks {
   // `npm run test:coverage` = `vitest run --coverage` (see vitest.config.ts).
   // Deliberately NOT wired into check — plain `vitest run` (:ui:test) stays
   // the gate; run the report on demand via `./gradlew :ui:testCoverage`.
-  val testCoverage by registering(NpmTask::class) {
+  project.tasks.register<NpmTask>("testCoverage") {
     group = "verification"
     description = "Runs the Vitest coverage report of the pure app/lib modules (npm run test:coverage). Not part of check."
     args.set(listOf("run", "test:coverage"))
@@ -124,7 +124,7 @@ tasks {
   // Gradle-managed Node.js): boots .output/server/index.mjs on a test port and
   // fetches /, /editor and POST /api/render (503 while no Render Server runs).
   // Wired into check, so :ui:build (and the root build) run it.
-  val smokeTest by registering(NodeTask::class) {
+  val smokeTest = project.tasks.register<NodeTask>("smokeTest") {
     group = "verification"
     description = "HTTP smoke test: starts the production server and fetches /, /editor and POST /api/render."
     script.set(file("smoke-test.mjs"))

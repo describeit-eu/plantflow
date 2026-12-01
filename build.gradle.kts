@@ -21,16 +21,16 @@ allprojects {
 }
 
 // Shared dependency versions, read by the subprojects via rootProject.extra
-val groovyVersion by extra("5.1.2")
-val slf4jVersion by extra("2.0.19")
-val logbackVersion by extra("1.6.3")
-val junitVersion by extra("6.1.3")
-val spockVersion by extra("2.4-groovy-5.0")
-val jacksonVersion by extra("2.22.2")
-val picocliVersion by extra("4.7.7")
+extra.set("groovyVersion", "5.1.2")
+extra.set("slf4jVersion", "2.0.19")
+extra.set("logbackVersion", "1.6.3")
+extra.set("junitVersion", "6.1.3")
+extra.set("spockVersion", "2.4-groovy-5.0")
+extra.set("jacksonVersion", "2.22.2")
+extra.set("picocliVersion", "4.7.7")
 // MIT-licensed PlantUML (never the GPL net.sourceforge.plantuml:plantuml artifact);
 // used by the cli Render Server only (spec #81, ADR-0013, ticket #83)
-val plantumlVersion by extra("1.2026.10")
+extra.set("plantumlVersion", "1.2026.10")
 
 tasks {
     // The root build builds all three subprojects; make the ui production

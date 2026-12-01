@@ -14,11 +14,11 @@ java {
   }
 }
 
-val groovyVersion: String by rootProject.extra
-val slf4jVersion: String by rootProject.extra
-val junitVersion: String by rootProject.extra
-val spockVersion: String by rootProject.extra
-val jacksonVersion: String by rootProject.extra
+val groovyVersion = rootProject.extra["groovyVersion"] as String
+val slf4jVersion = rootProject.extra["slf4jVersion"] as String
+val junitVersion = rootProject.extra["junitVersion"] as String
+val spockVersion = rootProject.extra["spockVersion"] as String
+val jacksonVersion = rootProject.extra["jacksonVersion"] as String
 
 codenarc {
   toolVersion = "4.0.0"

@@ -13,13 +13,13 @@ java {
   }
 }
 
-val groovyVersion: String by rootProject.extra
-val slf4jVersion: String by rootProject.extra
-val logbackVersion: String by rootProject.extra
-val junitVersion: String by rootProject.extra
-val spockVersion: String by rootProject.extra
-val picocliVersion: String by rootProject.extra
-val plantumlVersion: String by rootProject.extra
+val groovyVersion = rootProject.extra["groovyVersion"] as String
+val slf4jVersion = rootProject.extra["slf4jVersion"] as String
+val logbackVersion = rootProject.extra["logbackVersion"] as String
+val junitVersion = rootProject.extra["junitVersion"] as String
+val spockVersion = rootProject.extra["spockVersion"] as String
+val picocliVersion = rootProject.extra["picocliVersion"] as String
+val plantumlVersion = rootProject.extra["plantumlVersion"] as String
 
 application {
   mainClass = "eu.describeit.plantflow.cli.PlantFlowCli"
