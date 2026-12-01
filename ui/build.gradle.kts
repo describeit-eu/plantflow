@@ -104,6 +104,22 @@ tasks {
     inputs.dir("test")
   }
 
+  // Vitest coverage report of the pure app/lib modules (ticket #86):
+  // `npm run test:coverage` = `vitest run --coverage` (see vitest.config.ts).
+  // Deliberately NOT wired into check — plain `vitest run` (:ui:test) stays
+  // the gate; run the report on demand via `./gradlew :ui:testCoverage`.
+  val testCoverage by registering(NpmTask::class) {
+    group = "verification"
+    description = "Runs the Vitest coverage report of the pure app/lib modules (npm run test:coverage). Not part of check."
+    args.set(listOf("run", "test:coverage"))
+    dependsOn(npmCi)
+    inputs.file("package.json")
+    inputs.file("package-lock.json")
+    inputs.file("vitest.config.ts")
+    inputs.dir("app/lib")
+    inputs.dir("test")
+  }
+
   // HTTP smoke test of the production build (smoke-test.mjs, run with the
   // Gradle-managed Node.js): boots .output/server/index.mjs on a test port and
   // fetches /, /editor and POST /api/render (503 while no Render Server runs).

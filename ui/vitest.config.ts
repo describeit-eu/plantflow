@@ -9,5 +9,13 @@ export default defineConfig({
   test: {
     environment: 'jsdom',
     include: ['test/**/*.spec.ts'],
+    // Coverage (ticket #86): on-demand only via `npm run test:coverage`
+    // (`vitest run --coverage`, exposed as :ui:testCoverage) — plain
+    // `vitest run` stays the :ui:check gate. Reports the pure app/lib modules.
+    coverage: {
+      provider: 'v8',
+      include: ['app/lib/**/*.ts'],
+      reporter: ['text', 'json'],
+    },
   },
 })
