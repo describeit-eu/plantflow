@@ -6,45 +6,31 @@
 // the click handler is exercised through routePreviewClick on the live fixture
 // DOM. The editor page's URL never changes on a Hyperlink click because every
 // anchor click is intercepted with preventDefault — asserted here through a
-// real cancelable MouseEvent's defaultPrevented.
+// real cancelable MouseEvent's defaultPrevented. The shared click harness
+// (preview + document, synthetic click, window.open spy, interception/open
+// assertions, label click) lives in test/helpers.ts.
 import { describe, expect, it, vi } from 'vitest'
-import { openHyperlinkIfAllowlisted, routePreviewClick, type WindowOpen } from '../app/lib/previewClick'
-import { createSourceNavigator, type LabeledTextElement, type SourceNavigator } from '../app/lib/sourceNavigator'
-import { fixture, occurrenceRanges, pairsOf, rawPairs, rangeOf } from './helpers'
-
-/**
- * Routes a synthetic click on the <text> element paired with the Preview Label
- * `text`, exactly like the /editor page's delegated click handler: a real
- * cancelable MouseEvent (so defaultPrevented observes the interception) whose
- * target is the label's live element.
- */
-function click(
-  host: HTMLElement,
-  pairs: LabeledTextElement[],
-  text: string,
-  doc: string,
-  windowOpen: WindowOpen = vi.fn(),
-  navigator: SourceNavigator = createSourceNavigator(),
-): { outcome: ReturnType<typeof routePreviewClick>; event: MouseEvent; windowOpen: WindowOpen; navigator: SourceNavigator } {
-  const pair = pairs.find((p) => p.label.text === text)
-  expect(pair, `expected a Preview Label with text ${JSON.stringify(text)}`).toBeDefined()
-  const event = new MouseEvent('click', { bubbles: true, cancelable: true })
-  const outcome = routePreviewClick({ target: pair!.el, preventDefault: () => event.preventDefault() }, navigator, {
-    surface: host,
-    labels: pairs,
-    document: doc,
-    windowOpen,
-  })
-  return { outcome, event, windowOpen, navigator }
-}
+import { openHyperlinkIfAllowlisted, routePreviewClick } from '../app/lib/previewClick'
+import { createSourceNavigator } from '../app/lib/sourceNavigator'
+import {
+  clickOn,
+  clickPreviewLabel,
+  expectIntercepted,
+  expectNotIntercepted,
+  expectOpenedInNewTab,
+  mockWindowOpen,
+  occurrenceRanges,
+  previewOf,
+  rangeOf,
+  rawPreview,
+} from './helpers'
 
 describe('openHyperlinkIfAllowlisted (the allowlist-gated Hyperlink policy behind the injectable window.open seam)', () => {
   it('opens an allowlisted http:, https: or mailto: href in a new tab with noopener,noreferrer', () => {
     for (const href of ['https://plantuml.com', 'http://example.com/insecure', 'mailto:someone@example.org', 'HTTPS://EXAMPLE.COM/X']) {
-      const open = vi.fn()
+      const open = mockWindowOpen()
       expect(openHyperlinkIfAllowlisted(href, open)).toBe(true)
-      expect(open).toHaveBeenCalledTimes(1)
-      expect(open).toHaveBeenCalledWith(href, '_blank', 'noopener,noreferrer') // new tab without opener access
+      expectOpenedInNewTab(open, href) // new tab without opener access
     }
   })
 
@@ -63,12 +49,12 @@ describe('openHyperlinkIfAllowlisted (the allowlist-gated Hyperlink policy behin
       '',
     ]
     for (const href of blocked) {
-      const open = vi.fn()
+      const open = mockWindowOpen()
       expect(openHyperlinkIfAllowlisted(href, open)).toBe(false)
       expect(open).not.toHaveBeenCalled()
     }
     for (const href of [null, undefined]) {
-      const open = vi.fn()
+      const open = mockWindowOpen()
       expect(openHyperlinkIfAllowlisted(href, open)).toBe(false)
       expect(open).not.toHaveBeenCalled()
     }
@@ -77,193 +63,178 @@ describe('openHyperlinkIfAllowlisted (the allowlist-gated Hyperlink policy behin
 
 describe('routePreviewClick (Hyperlink clicks in the Diagram Preview, ticket #87)', () => {
   it('clicking an https Hyperlink opens it in a new tab with noopener,noreferrer AND selects the href inside [[…]]', () => {
-    const { host, pairs } = pairsOf('hyperlinks')
-    const doc = fixture('hyperlinks').source
-    const open = vi.fn()
-    const { outcome, event } = click(host, pairs, 'PlantUML docs', doc, open)
-    expect(event.defaultPrevented).toBe(true) // the anchor click is intercepted: the page never navigates
-    expect(outcome.defaultPrevented).toBe(true)
-    expect(outcome.opened).toBe(true)
-    expect(open).toHaveBeenCalledTimes(1)
-    expect(open).toHaveBeenCalledWith('https://plantuml.com', '_blank', 'noopener,noreferrer')
-    expect(outcome.range).toEqual(rangeOf(doc, 'https://plantuml.com')) // the href, not the display text
-    expect(doc.slice(outcome.range!.from, outcome.range!.to)).toBe('https://plantuml.com')
+    const preview = previewOf('hyperlinks')
+    const open = mockWindowOpen()
+    const result = clickPreviewLabel(preview, 'PlantUML docs', open)
+    expectIntercepted(result) // the anchor click is intercepted: the page never navigates
+    expect(result.outcome.opened).toBe(true)
+    expectOpenedInNewTab(open, 'https://plantuml.com')
+    expect(result.outcome.range).toEqual(rangeOf(preview.doc, 'https://plantuml.com')) // the href, not the display text
+    expect(preview.doc.slice(result.outcome.range!.from, result.outcome.range!.to)).toBe('https://plantuml.com')
   })
 
   it('clicking http: and mailto: Hyperlinks opens them in a new tab too and selects their hrefs', () => {
-    const { host, pairs } = pairsOf('hyperlinks')
-    const doc = fixture('hyperlinks').source
+    const preview = previewOf('hyperlinks')
     for (const [text, href] of [
       ['plain http', 'http://example.com/insecure'],
       ['mail us', 'mailto:someone@example.org'],
     ] as const) {
-      const open = vi.fn()
-      const { outcome, event } = click(host, pairs, text, doc, open)
-      expect(event.defaultPrevented).toBe(true)
-      expect(outcome.opened).toBe(true)
-      expect(open).toHaveBeenCalledTimes(1)
-      expect(open).toHaveBeenCalledWith(href, '_blank', 'noopener,noreferrer')
-      expect(outcome.range).toEqual(rangeOf(doc, href))
+      const open = mockWindowOpen()
+      const result = clickPreviewLabel(preview, text, open)
+      expectIntercepted(result)
+      expect(result.outcome.opened).toBe(true)
+      expectOpenedInNewTab(open, href)
+      expect(result.outcome.range).toEqual(rangeOf(preview.doc, href))
     }
   })
 
   it('clicking a relative-target Hyperlink opens NOTHING and still selects the href', () => {
-    const { host, pairs } = pairsOf('hyperlinks')
-    const doc = fixture('hyperlinks').source
-    const open = vi.fn()
-    const { outcome, event } = click(host, pairs, 'relative target', doc, open)
-    expect(event.defaultPrevented).toBe(true) // still intercepted
-    expect(outcome.opened).toBe(false)
+    const preview = previewOf('hyperlinks')
+    const open = mockWindowOpen()
+    const result = clickPreviewLabel(preview, 'relative target', open)
+    expectIntercepted(result) // still intercepted
+    expect(result.outcome.opened).toBe(false)
     expect(open).not.toHaveBeenCalled()
-    expect(outcome.range).toEqual(rangeOf(doc, 'docs/guide.html'))
+    expect(result.outcome.range).toEqual(rangeOf(preview.doc, 'docs/guide.html'))
   })
 
   it('clicking a javascript: Hyperlink opens NOTHING (even with the href present in the DOM) and still selects the href', () => {
     // PlantUML itself blanks javascript: hrefs in the rendered SVG, so exercise
     // the policy on raw markup carrying the dangerous href as well.
-    const { host, pairs } = rawPairs(
+    const preview = rawPreview(
       '<svg xmlns="http://www.w3.org/2000/svg"><a href="javascript:alert(1)"><text x="1" y="2">evil</text></a></svg>',
+      ':[[javascript:alert(1) evil]];',
     )
-    const doc = ':[[javascript:alert(1) evil]];'
-    const open = vi.fn()
-    const { outcome, event } = click(host, pairs, 'evil', doc, open)
-    expect(event.defaultPrevented).toBe(true)
-    expect(outcome.opened).toBe(false)
+    const open = mockWindowOpen()
+    const result = clickPreviewLabel(preview, 'evil', open)
+    expectIntercepted(result)
+    expect(result.outcome.opened).toBe(false)
     expect(open).not.toHaveBeenCalled()
-    expect(outcome.range).toEqual(rangeOf(doc, 'javascript:alert(1)'))
+    expect(result.outcome.range).toEqual(rangeOf(preview.doc, 'javascript:alert(1)'))
   })
 
   it('clicking file: or data: Hyperlinks opens NOTHING and still selects the href', () => {
     for (const href of ['file:///etc/passwd', 'data:text/html;base64,PHNjcmlwdD5hbGVydCgxKTwvc2NyaXB0Pg==']) {
-      const { host, pairs } = rawPairs(
+      const preview = rawPreview(
         `<svg xmlns="http://www.w3.org/2000/svg"><a href="${href}"><text x="1" y="2">target</text></a></svg>`,
+        `:[[${href} target]];`,
       )
-      const doc = `:[[${href} target]];`
-      const open = vi.fn()
-      const { outcome, event } = click(host, pairs, 'target', doc, open)
-      expect(event.defaultPrevented).toBe(true)
-      expect(outcome.opened).toBe(false)
+      const open = mockWindowOpen()
+      const result = clickPreviewLabel(preview, 'target', open)
+      expectIntercepted(result)
+      expect(result.outcome.opened).toBe(false)
       expect(open).not.toHaveBeenCalled()
-      expect(outcome.range).toEqual(rangeOf(doc, href))
+      expect(result.outcome.range).toEqual(rangeOf(preview.doc, href))
     }
   })
 
   it("the real fixture's javascript: Hyperlink (PlantUML blanks its href) opens nothing and still navigates inside [[…]]", () => {
-    const { host, pairs } = pairsOf('hyperlinks')
-    const doc = fixture('hyperlinks').source
-    const open = vi.fn()
-    const { outcome, event } = click(host, pairs, 'dangerous', doc, open)
-    expect(event.defaultPrevented).toBe(true)
-    expect(outcome.opened).toBe(false)
+    const preview = previewOf('hyperlinks')
+    const open = mockWindowOpen()
+    const result = clickPreviewLabel(preview, 'dangerous', open)
+    expectIntercepted(result)
+    expect(result.outcome.opened).toBe(false)
     expect(open).not.toHaveBeenCalled()
     // with no href the label searches its display text, which occurs inside the [[…]]
-    expect(outcome.range).toEqual(rangeOf(doc, 'dangerous'))
+    expect(result.outcome.range).toEqual(rangeOf(preview.doc, 'dangerous'))
   })
 
   it('an aliased Hyperlink ([[url Alias]]) opens and navigates to the url, not to occurrences of the alias', () => {
-    const { host, pairs } = pairsOf('hyperlinks')
-    const doc = fixture('hyperlinks').source
-    const open = vi.fn()
-    const { outcome } = click(host, pairs, 'Aliased label', doc, open)
+    const preview = previewOf('hyperlinks')
+    const open = mockWindowOpen()
+    const { outcome } = clickPreviewLabel(preview, 'Aliased label', open)
     expect(outcome.opened).toBe(true)
-    expect(open).toHaveBeenCalledTimes(1)
-    expect(open).toHaveBeenCalledWith('https://example.com/aliased', '_blank', 'noopener,noreferrer')
-    expect(outcome.range).toEqual(rangeOf(doc, 'https://example.com/aliased'))
-    expect(doc.slice(outcome.range!.from, outcome.range!.to)).toBe('https://example.com/aliased')
-    expect(outcome.range).not.toEqual(rangeOf(doc, 'Aliased label'))
+    expectOpenedInNewTab(open, 'https://example.com/aliased')
+    expect(outcome.range).toEqual(rangeOf(preview.doc, 'https://example.com/aliased'))
+    expect(preview.doc.slice(outcome.range!.from, outcome.range!.to)).toBe('https://example.com/aliased')
+    expect(outcome.range).not.toEqual(rangeOf(preview.doc, 'Aliased label'))
   })
 
   it('repeated clicks on Hyperlinks cycle through the href occurrences (and keep opening), wrapping around', () => {
-    const { host, pairs } = pairsOf('hyperlinks')
-    const doc = fixture('hyperlinks').source
-    const open = vi.fn()
+    const preview = previewOf('hyperlinks')
+    const open = mockWindowOpen()
     const navigator = createSourceNavigator()
-    const [first, second] = occurrenceRanges(doc, 'https://plantuml.com') // two [[https://plantuml.com …]] Hyperlinks
+    const [first, second] = occurrenceRanges(preview.doc, 'https://plantuml.com') // two [[https://plantuml.com …]] Hyperlinks
     expect(second).toBeDefined()
-    expect(click(host, pairs, 'PlantUML docs', doc, open, navigator).outcome.range).toEqual(first)
+    expect(clickPreviewLabel(preview, 'PlantUML docs', open, navigator).outcome.range).toEqual(first)
     // the other label of the same href has the same search text: the cycle advances
-    expect(click(host, pairs, 'same url again', doc, open, navigator).outcome.range).toEqual(second)
-    expect(click(host, pairs, 'PlantUML docs', doc, open, navigator).outcome.range).toEqual(first) // wraps
-    expect(open).toHaveBeenCalledTimes(3)
-    for (const call of open.mock.calls) expect(call).toEqual(['https://plantuml.com', '_blank', 'noopener,noreferrer'])
+    expect(clickPreviewLabel(preview, 'same url again', open, navigator).outcome.range).toEqual(second)
+    expect(clickPreviewLabel(preview, 'PlantUML docs', open, navigator).outcome.range).toEqual(first) // wraps
+    expectOpenedInNewTab(open, 'https://plantuml.com', 3)
   })
 
   it('clicking a plain (non-Hyperlink) Preview Label opens nothing, is not intercepted, and selects the text', () => {
-    const { host, pairs } = pairsOf('sample')
-    const doc = fixture('sample').source
-    const open = vi.fn()
-    const { outcome, event } = click(host, pairs, 'Ship order', doc, open)
-    expect(event.defaultPrevented).toBe(false)
-    expect(outcome.defaultPrevented).toBe(false)
-    expect(outcome.opened).toBe(false)
+    const preview = previewOf('sample')
+    const open = mockWindowOpen()
+    const result = clickPreviewLabel(preview, 'Ship order', open)
+    expectNotIntercepted(result)
+    expect(result.outcome.opened).toBe(false)
     expect(open).not.toHaveBeenCalled()
-    expect(outcome.range).toEqual(rangeOf(doc, 'Ship order'))
+    expect(result.outcome.range).toEqual(rangeOf(preview.doc, 'Ship order'))
   })
 
   it('clicks outside any Preview Label (or with a non-element target) do nothing', () => {
-    const { host, pairs } = pairsOf('hyperlinks')
-    const doc = fixture('hyperlinks').source
+    const preview = previewOf('hyperlinks')
     const navigator = createSourceNavigator()
-    const open = vi.fn()
-    const event = new MouseEvent('click', { bubbles: true, cancelable: true })
-    const outcome = routePreviewClick(
-      { target: host.querySelector('ellipse')!, preventDefault: () => event.preventDefault() },
-      navigator,
-      { surface: host, labels: pairs, document: doc, windowOpen: open },
-    )
-    expect(outcome).toEqual({ defaultPrevented: false, opened: false, range: null })
-    expect(event.defaultPrevented).toBe(false)
+    const open = mockWindowOpen()
+    const base = { labels: preview.pairs, document: preview.doc }
+    const outside = clickOn(preview.host.querySelector('ellipse')!)
+    expect(routePreviewClick(outside.click, navigator, { surface: preview.host, ...base, windowOpen: open })).toEqual({
+      defaultPrevented: false,
+      opened: false,
+      range: null,
+    })
+    expect(outside.event.defaultPrevented).toBe(false)
     expect(open).not.toHaveBeenCalled()
     // a non-element target is ignored without throwing
-    expect(
-      routePreviewClick({ target: null, preventDefault: () => {} }, navigator, { surface: host, labels: pairs, document: doc }),
-    ).toEqual({ defaultPrevented: false, opened: false, range: null })
+    expect(routePreviewClick(clickOn(null).click, navigator, { surface: preview.host, ...base })).toEqual({
+      defaultPrevented: false,
+      opened: false,
+      range: null,
+    })
     // a missing surface, or a <text> outside the surface, is ignored too — but
     // the anchor interception still ran (pairs[0] is a Hyperlink label)
-    const pair = pairs[0]!
-    expect(
-      routePreviewClick({ target: pair.el, preventDefault: () => {} }, navigator, { surface: null, labels: pairs, document: doc }),
-    ).toEqual({ defaultPrevented: true, opened: false, range: null })
-    expect(
-      routePreviewClick(
-        { target: pair.el, preventDefault: () => {} },
-        navigator,
-        { surface: document.createElement('div'), labels: pairs, document: doc },
-      ),
-    ).toEqual({ defaultPrevented: true, opened: false, range: null })
+    const pair = preview.pairs[0]!
+    expect(routePreviewClick(clickOn(pair.el).click, navigator, { surface: null, ...base })).toEqual({
+      defaultPrevented: true,
+      opened: false,
+      range: null,
+    })
+    expect(routePreviewClick(clickOn(pair.el).click, navigator, { surface: document.createElement('div'), ...base })).toEqual({
+      defaultPrevented: true,
+      opened: false,
+      range: null,
+    })
   })
 
   it('defaults to the browser window.open when no seam is injected (the /editor page passes none)', () => {
-    const { host, pairs } = pairsOf('hyperlinks')
-    const doc = fixture('hyperlinks').source
+    const preview = previewOf('hyperlinks')
     const openSpy = vi.spyOn(window, 'open').mockImplementation(() => null)
     try {
-      const pair = pairs.find((p) => p.label.text === 'PlantUML docs')!
-      const event = new MouseEvent('click', { bubbles: true, cancelable: true })
-      const outcome = routePreviewClick({ target: pair.el, preventDefault: () => event.preventDefault() }, createSourceNavigator(), {
-        surface: host,
-        labels: pairs,
-        document: doc,
+      const pair = preview.pairs.find((p) => p.label.text === 'PlantUML docs')!
+      const { click } = clickOn(pair.el)
+      const outcome = routePreviewClick(click, createSourceNavigator(), {
+        surface: preview.host,
+        labels: preview.pairs,
+        document: preview.doc,
       })
       expect(outcome.opened).toBe(true)
-      expect(openSpy).toHaveBeenCalledTimes(1)
-      expect(openSpy).toHaveBeenCalledWith('https://plantuml.com', '_blank', 'noopener,noreferrer')
+      expectOpenedInNewTab(openSpy, 'https://plantuml.com')
     } finally {
       openSpy.mockRestore()
     }
   })
 
   it('an anchor whose href does not occur in the current document is still intercepted but opens nothing and navigates nowhere', () => {
-    const { host, pairs } = rawPairs(
+    const preview = rawPreview(
       '<svg xmlns="http://www.w3.org/2000/svg"><a href="https://not-in-doc.example/"><text x="1" y="2">ghost</text></a></svg>',
+      ':some action;',
     )
-    const doc = ':some action;'
-    const open = vi.fn()
-    const { outcome, event } = click(host, pairs, 'ghost', doc, open)
-    expect(event.defaultPrevented).toBe(true) // interception does not depend on clickability
-    expect(outcome.defaultPrevented).toBe(true)
-    expect(outcome.opened).toBe(false) // unmatched labels stay inert
+    const open = mockWindowOpen()
+    const result = clickPreviewLabel(preview, 'ghost', open)
+    expectIntercepted(result) // interception does not depend on clickability
+    expect(result.outcome.opened).toBe(false) // unmatched labels stay inert
     expect(open).not.toHaveBeenCalled()
-    expect(outcome.range).toBeNull()
+    expect(result.outcome.range).toBeNull()
   })
 })
