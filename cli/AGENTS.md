@@ -6,11 +6,12 @@ command implementations (`eu.describeit.plantflow.cli`), the version resource,
 the CLI specifications, and the `plantflow` distribution and launcher
 (`cli/build/install/plantflow/bin/plantflow` after `./gradlew :cli:installDist`).
 
-Planned (spec #81, ADR-0013 in `../docs/adr/`): a long-running `serve`
-subcommand, the Render Server, which renders PlantUML to SVG for the UI's
-Diagram Preview. It uses the MIT-licensed `net.sourceforge.plantuml:plantuml-mit`
-in `cli` only (never the GPL `plantuml` artifact, never in `core`), binds
-localhost by default, and forces PlantUML's `SANDBOX` security profile.
+`plantflow serve` (spec #81, ADR-0013 in `../docs/adr/`): a long-running
+`serve` subcommand, the Render Server, which renders PlantUML to SVG for the
+UI's Diagram Preview. It uses the MIT-licensed
+`net.sourceforge.plantuml:plantuml-mit` in `cli` only (never the GPL
+`plantuml` artifact, never in `core`), binds localhost by default, enforces
+the 1 MiB request limit, and forces PlantUML's `SANDBOX` security profile.
 
 ## Domain
 
