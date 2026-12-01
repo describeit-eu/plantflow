@@ -2,7 +2,11 @@
 
 ## Status
 
-Accepted; implementation pending.
+Accepted; implemented — the Render Server (`plantflow serve`, `cli`, tickets
+#83/#84), the `/editor` page with the live Diagram Preview via the same-origin
+Nitro proxy (`ui`, ticket #85), Source Navigation with its Vitest specs
+(`ui`, ticket #86), and Hyperlink clicks opening allowlisted targets in a new
+tab (`ui`, ticket #87) are landed.
 
 ## Context
 

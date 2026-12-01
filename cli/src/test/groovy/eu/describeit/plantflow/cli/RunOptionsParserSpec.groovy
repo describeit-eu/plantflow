@@ -1,15 +1,15 @@
 package eu.describeit.plantflow.cli
 
-import groovy.cli.picocli.OptionAccessor
 import spock.lang.Subject
 
 import java.lang.reflect.Constructor
 
 /**
  * Unit spec for {@link RunOptionsParser}: covers the seams that a behavioural
- * {@code PlantFlowCli.execute} run cannot reach — the private constructor, a
- * matched flag option that carries no value, an {@code @file} that exists but
- * cannot be read, and an {@code @file} whose read fails with an I/O error.
+ * {@code PlantFlowCli.execute} run cannot reach — the private constructor, an
+ * {@code @file} that exists but cannot be read, and an {@code @file} whose
+ * read fails with an I/O error. The shared option-value reader is covered by
+ * {@link CliOptionsSpec}.
  */
 @Subject(RunOptionsParser)
 class RunOptionsParserSpec extends CliSpecSupport {
@@ -22,44 +22,6 @@ class RunOptionsParserSpec extends CliSpecSupport {
 
         then:
         parser != null
-    }
-
-    def 'optionValue returns the string value of a matched option that carries a value'() {
-        given:
-        OptionAccessor options = parseArgs('run', 'flow.puml', '--max-steps', '5')
-
-        expect:
-        invokeStatic(RunOptionsParser, 'optionValue', options, CliDefinition.OPT_MAX_STEPS) == '5'
-    }
-
-    def 'optionValue returns the stringified value of a matched flag option that carries no value'() {
-        given:
-        OptionAccessor options = parseArgs('run', 'flow.puml', '--trace')
-
-        expect:
-        invokeStatic(RunOptionsParser, 'optionValue', options, CliDefinition.OPT_TRACE) == 'true'
-    }
-
-    def 'optionValue returns null for an option that was not given'() {
-        given:
-        OptionAccessor options = parseArgs('run', 'flow.puml')
-
-        expect:
-        invokeStatic(RunOptionsParser, 'optionValue', options, CliDefinition.OPT_TOKEN) == null
-    }
-
-    def 'optionValue returns null for a matched option whose value is null'() {
-        given: 'a matched --token whose value is null (no real parse produces this)'
-        def parseResult = Stub(picocli.CommandLine.ParseResult) {
-            hasMatchedOption(CliDefinition.OPT_TOKEN) >> true
-            matchedOptionValue(CliDefinition.OPT_TOKEN, null) >> null
-        }
-        OptionAccessor options = Stub(OptionAccessor) {
-            getParseResult() >> parseResult
-        }
-
-        expect:
-        invokeStatic(RunOptionsParser, 'optionValue', options, CliDefinition.OPT_TOKEN) == null
     }
 
     def 'parseSeedToken without --token returns a fresh default Token, not null'() {

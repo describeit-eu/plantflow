@@ -13,9 +13,9 @@ One piece of visible text in the Diagram Preview, corresponding to a single SVG 
 _Avoid_: Link, synthetic link, hotspot, link data
 
 **Hyperlink**:
-An explicit `[[…]]` target written in the diagram source and shown as a clickable Preview Label.
+An explicit `[[…]]` target written in the diagram source and shown as a clickable Preview Label. Clicking one never navigates the editor page itself (the anchor click is always intercepted); an allowlisted target (`http:`, `https:`, `mailto:`) additionally opens in a new tab with `noopener,noreferrer`, while every other scheme and every relative target is never opened. In both cases Source Navigation runs on the href, selecting the target inside `[[…]]`. An allowlisted Hyperlink whose href does not occur in the current document is not clickable (the spec #81 story 18 gate applies to every Preview Label action) and is therefore not opened — opening and Source Navigation only happen for clickable labels.
 _Avoid_: Link, real link, URL link
 
 **Source Navigation**:
-Selecting and highlighting the source text that matches a clicked Preview Label in the editor.
+Selecting, scrolling to and highlighting the source text that matches a clicked Preview Label in the editor. Matching is a raw, case-sensitive substring search in the current document; repeated clicks on the same Preview Label cycle through all occurrences and wrap, and the cycle resets on a different label or any edit. The highlight mark is cleared by the next Source Navigation or any edit.
 _Avoid_: Go to source, jump to definition, preview linking

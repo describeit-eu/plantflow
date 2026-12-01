@@ -17,25 +17,62 @@ it is never packaged into the `cli` distribution.
 
 ## Web UI (`ui`)
 
-`ui` is a standalone Nuxt 4 + TypeScript starter that renders a simply styled
-PlantFlow-branded placeholder page with default server-side rendering. It
-needs no globally installed Node.js: the `ui` Gradle subproject downloads and
-manages the pinned **Node.js 26.13.1 (LTS "Lithium")** runtime via the
-`com.github.node-gradle.node` plugin, and installs the pinned **Nuxt 4.7.0**
-(and TypeScript 5.9.3) reproducibly from the committed `package-lock.json`
-(`npm ci`).
+`ui` is a standalone Nuxt 4 + TypeScript app with default server-side
+rendering. It needs no globally installed Node.js: the `ui` Gradle subproject
+downloads and manages the pinned **Node.js 26.13.1 (LTS "Lithium")** runtime via
+the `com.github.node-gradle.node` plugin, and installs the pinned **Nuxt 4.7.0**
+(and TypeScript 5.9.3, CodeMirror 6, DOMPurify) reproducibly from the committed
+`package-lock.json` (`npm ci`).
+
+The UI has two pages: `/` renders the PlantFlow-branded placeholder card with
+an **Open editor** link, and `/editor` is a split view with a CodeMirror 6
+source editor (mounted client-only) on the left and a live **Diagram Preview**
+on the right. The editor opens with a built-in sample Activity Diagram; every
+edit re-renders the preview 300 ms after the last keystroke, and out-of-order
+responses are dropped. The preview's SVG is fetched from the UI's own origin
+(the Nitro route `POST /api/render` proxies to the Render Server — no CORS) and
+sanitised with DOMPurify's SVG profile before it is inserted inline. On a
+syntax error (`422`) the last good preview stays and the message and line are
+shown below it. Clicking a **Preview Label** in the preview performs **Source
+Navigation**: the matching source text (raw, case-sensitive substring match in
+the current document) is selected, scrolled into view and highlighted in the
+editor; repeated clicks on the same label cycle through all occurrences and
+wrap, and the cycle resets on a different label or any edit. Anchor clicks in
+the preview are always intercepted, so the page itself never navigates away.
+
+The Diagram Preview therefore needs the Render Server running — start it with
+[`plantflow serve`](#serve) (default `http://127.0.0.1:8080`). When it is down,
+`/editor` shows a "Render Server unavailable" notice and retries on the next
+edit. Point the UI at another Render Server address through the standard
+`NUXT_` environment variable (or `runtimeConfig.plantflowApiUrl` in
+`ui/nuxt.config.ts`, default `http://localhost:8080`):
+
+```bash
+NUXT_PLANTFLOW_API_URL=http://127.0.0.1:9000 ./gradlew :ui:start
+```
 
 Build the production output and run the standalone production server (it is
 served independently of the `cli` distribution):
 
 ```bash
-./gradlew :ui:build                 # managed Node.js + npm ci + nuxt build -> ui/.output
+./gradlew :ui:build                 # managed Node.js + npm ci + nuxt build -> ui/.output (+ HTTP smoke test)
+./gradlew :ui:test                  # Vitest unit tests of the pure app/lib modules (also run by :ui:check / build)
 ./gradlew :ui:start                 # standalone production server on http://localhost:3000
 # or directly with the managed runtime's node:
 node ui/.output/server/index.mjs    # PORT/HOST env vars override the defaults
 
-curl http://localhost:3000          # returns the PlantFlow-branded placeholder page
+curl http://localhost:3000          # placeholder page with the "Open editor" link
+curl http://localhost:3000/editor   # /editor page (SSR shell; the editor mounts client-side)
 ```
+
+`:ui:build` also runs the HTTP smoke test (`:ui:smokeTest`), which boots the
+production server on a test port and fetches `/`, `/editor` and
+`POST /api/render` (503 while no Render Server is running). The pure
+framework-free modules in `ui/app/lib` (the render pipeline and the Source
+Navigator behind the clickable Preview Labels) are covered by Vitest specs in
+`ui/test/` — real PlantUML 1.2026.10 SVG fixtures included — run by
+`:ui:test` (`npm test` = `vitest run`, jsdom environment), which `:ui:check`
+(and therefore `./gradlew build`) runs and fails on.
 
 For development, `./gradlew :ui:dev` starts the Nuxt development server using
 the Gradle-managed Node.js runtime and the locked npm dependencies
@@ -44,6 +81,7 @@ the Gradle-managed Node.js runtime and the locked npm dependencies
 ```bash
 ./gradlew :ui:dev                   # starts the Nuxt dev server; stop with Ctrl+C
 curl http://localhost:3000          # returns the PlantFlow-branded placeholder page
+curl http://localhost:3000/editor   # the /editor page
 ```
 
 The dev server listens on `http://localhost:3000` by default (override with
@@ -64,9 +102,9 @@ cli/build/install/plantflow/bin/plantflow --help     # usage: subcommands and op
 cli/build/install/plantflow/bin/plantflow --version  # prints "plantflow <version>"
 ```
 
-Every subcommand takes an Activity Diagram file (`<file.puml>`) and accepts
-`--json` to print one pretty-printed JSON document instead of text (this also
-applies to error output).
+Every subcommand except `serve` takes an Activity Diagram file (`<file.puml>`);
+each accepts `--json` to print one pretty-printed JSON document instead of text
+(this also applies to error output).
 
 ### `validate <file.puml>`
 
@@ -196,6 +234,68 @@ plantflow run flow.puml --trace
 #   ...
 # End Place Token(s):
 #   ...
+```
+
+### `serve`
+
+Starts the **Render Server** ([ADR-0013](docs/adr/0013-diagram-preview-rendered-by-cli-render-server.md)):
+a long-running HTTP server that renders PlantUML source to SVG, e.g. for the
+web UI's Diagram Preview. It uses the JDK's built-in HTTP server and the
+MIT-licensed `net.sourceforge.plantuml:plantuml-mit` library (the `cli`
+subproject only — `core` has no PlantUML dependency). The server prints its
+listening address and runs until interrupted (Ctrl+C triggers a graceful
+shutdown).
+
+Render only: no Activity Diagram validation is applied, so any diagram
+PlantUML accepts is rendered.
+
+**Defaults:** the server binds to `127.0.0.1:8080` — loopback only, so it is
+not reachable from the network unless you explicitly choose another host with
+`--host`.
+
+**Sandboxed rendering:** every render runs under PlantUML's `SANDBOX`
+security profile, enforced by the server itself in code — not through
+environment variables or system properties set by the operator. A diagram
+therefore cannot read local files or fetch URLs through `!include`,
+`!includeurl` or similar directives, even if the environment sets a more
+permissive PlantUML security profile (such an include is refused with `422`).
+
+```bash
+plantflow serve                              # Render Server listening on http://127.0.0.1:8080
+plantflow serve --host 0.0.0.0 --port 9000   # custom bind address (overrides the loopback default)
+```
+
+`serve` options:
+
+| Option | Description |
+| ------ | ----------- |
+| `--host <host>` | Host the Render Server binds to. Default: `127.0.0.1` (loopback only). |
+| `--port <N>` | Port the Render Server binds to. Default: `8080`; `0` picks an ephemeral port. |
+
+#### `POST /api/render`
+
+The render endpoint. Request body: JSON `{"source": "<PlantUML text>"}`
+(UTF-8). A request body larger than 1 MiB (1,048,576 bytes) is rejected with
+`413` without being rendered.
+
+| Status | Body | Meaning |
+| ------ | ---- | ------- |
+| `200` | `{"svg": "<svg …>"}` | The rendered PlantUML SVG document. |
+| `422` | `{"error": {"line": <1-based line or null>, "message": "<PlantUML error text>"}}` | PlantUML syntax error (also a refused `!include`/`!includeurl` under `SANDBOX`). PlantUML's error image is never returned. |
+| `413` | `{"error": {"message": "…"}}` | Request body over 1 MiB (1,048,576 bytes) — rejected without rendering. |
+| `400` | `{"error": {"message": "…"}}` | Malformed JSON, or a missing/non-string `source`. |
+| `405` | `{"error": {"message": "…"}}` | Any method other than `POST`. |
+
+```bash
+curl -s -X POST http://127.0.0.1:8080/api/render \
+  -H 'Content-Type: application/json' \
+  -d '{"source": "@startuml\nstart\n:Hello world;\nend\n@enduml"}'
+# { "svg" : "<svg xmlns=\"http://www.w3.org/2000/svg\" …" }
+
+curl -s -X POST http://127.0.0.1:8080/api/render \
+  -H 'Content-Type: application/json' \
+  -d '{"source": "@startuml\nstart\n:foo;\n:bar\nend\n@enduml"}'
+# { "error" : { "line" : 3, "message" : "Syntax Error? …" } }   (HTTP 422)
 ```
 
 ### Writing a Handler Provider

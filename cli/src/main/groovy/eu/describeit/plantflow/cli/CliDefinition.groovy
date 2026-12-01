@@ -18,6 +18,7 @@ class CliDefinition {
     static final String CMD_VALIDATE = 'validate'
     static final String CMD_INSPECT = 'inspect'
     static final String CMD_RUN = 'run'
+    static final String CMD_SERVE = 'serve'
 
     static final String OPT_HELP = 'help'
     static final String OPT_VERSION = 'version'
@@ -27,6 +28,8 @@ class CliDefinition {
     static final String OPT_CONTEXT = 'context'
     static final String OPT_MAX_STEPS = 'max-steps'
     static final String OPT_TRACE = 'trace'
+    static final String OPT_HOST = 'host'
+    static final String OPT_PORT = 'port'
 
     /** Options that apply to every subcommand. */
     static final List<String> GLOBAL_OPTIONS = [OPT_HELP, OPT_VERSION, OPT_JSON]
@@ -34,9 +37,24 @@ class CliDefinition {
     /** Options that only apply to {@code run} (spec #63). */
     static final List<String> RUN_ONLY_OPTIONS = [OPT_CLASSPATH, OPT_TOKEN, OPT_CONTEXT, OPT_MAX_STEPS, OPT_TRACE]
 
+    /** Options that only apply to {@code serve} (ticket #83, the Render Server). */
+    static final List<String> SERVE_ONLY_OPTIONS = [OPT_HOST, OPT_PORT]
+
     private static final String FILE_ARG = '<file.puml>'
     private static final String USAGE_LINE = 'plantflow [options] <command> [file.puml]'
     private static final String ARG_JSON_VALUE = 'json'
+    private static final String ARG_NUMBER = 'N'
+
+    /**
+     * Whether {@code subcommand} takes a {@code <file.puml>} positional argument.
+     * {@code serve} takes none (it starts the Render Server); every other
+     * subcommand takes exactly one. This is the single predicate behind both the
+     * usage footer ({@link #fileArgOf}) and the positional-argument check in
+     * {@link PlantFlowCli}.
+     */
+    static boolean takesFileArg(String subcommand) {
+        return subcommand != CMD_SERVE
+    }
 
     private final Map<String, Set<String>> subcommandOptions = [:]
 
@@ -44,6 +62,7 @@ class CliDefinition {
         register(CMD_VALIDATE, [])
         register(CMD_INSPECT, [])
         register(CMD_RUN, RUN_ONLY_OPTIONS)
+        register(CMD_SERVE, SERVE_ONLY_OPTIONS)
     }
 
     /**
@@ -77,6 +96,11 @@ class CliDefinition {
         return defineOptions(cli)
     }
 
+    /** The {@code <file.puml>} suffix of {@code cmd} in the usage footer, empty when it takes no file. */
+    private static String fileArgOf(String cmd) {
+        return takesFileArg(cmd) ? " ${FILE_ARG}" : ''
+    }
+
     /**
      * Registers every option on the builder. The closure returns the builder
      * itself: {@code with} propagates the closure result, so the return value
@@ -91,14 +115,16 @@ class CliDefinition {
             classpath(longOpt: OPT_CLASSPATH, args: 1, argName: 'path', 'Extra classpath entries for handler discovery (run only)')
             token(longOpt: OPT_TOKEN, args: 1, argName: ARG_JSON_VALUE, 'Seed Token as inline JSON or @file (run only)')
             context(longOpt: OPT_CONTEXT, args: 1, argName: ARG_JSON_VALUE, 'Initial Execution Context as inline JSON or @file (run only)')
-            'max-steps'(longOpt: OPT_MAX_STEPS, args: 1, argName: 'N', 'Stop after N firings (run only)')
+            'max-steps'(longOpt: OPT_MAX_STEPS, args: 1, argName: ARG_NUMBER, 'Stop after N firings (run only)')
             trace(longOpt: OPT_TRACE, 'Print every Firing (run only)')
+            host(longOpt: OPT_HOST, args: 1, argName: OPT_HOST, "Host the Render Server binds to (serve only, default ${ServeCommand.DEFAULT_HOST})")
+            'port'(longOpt: OPT_PORT, args: 1, argName: ARG_NUMBER, "Port the Render Server binds to (serve only, default ${ServeCommand.DEFAULT_PORT})")
             cli
         }
     }
 
     private String footerText() {
-        List<String> lines = subcommands().collect { String cmd -> "  ${cmd} ${FILE_ARG}" }
+        List<String> lines = subcommands().collect { String cmd -> "  ${cmd}${fileArgOf(cmd)}" }
         return 'commands:\n' + lines.join('\n')
     }
 }

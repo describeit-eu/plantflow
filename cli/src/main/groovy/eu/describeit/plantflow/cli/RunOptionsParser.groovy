@@ -31,11 +31,11 @@ final class RunOptionsParser {
 
     static Params parse(OptionAccessor options) {
         Params params = new Params()
-        params.seedToken = parseSeedToken(optionValue(options, CliDefinition.OPT_TOKEN))
-        params.context = parseContext(optionValue(options, CliDefinition.OPT_CONTEXT))
-        params.maxSteps = parseMaxSteps(optionValue(options, CliDefinition.OPT_MAX_STEPS))
+        params.seedToken = parseSeedToken(CliOptions.optionValue(options, CliDefinition.OPT_TOKEN))
+        params.context = parseContext(CliOptions.optionValue(options, CliDefinition.OPT_CONTEXT))
+        params.maxSteps = parseMaxSteps(CliOptions.optionValue(options, CliDefinition.OPT_MAX_STEPS))
         params.trace = options.parseResult.hasMatchedOption(CliDefinition.OPT_TRACE)
-        params.classpathEntries = parseClasspath(optionValue(options, CliDefinition.OPT_CLASSPATH))
+        params.classpathEntries = parseClasspath(CliOptions.optionValue(options, CliDefinition.OPT_CLASSPATH))
         return params
     }
 
@@ -53,14 +53,6 @@ final class RunOptionsParser {
             throw new UsageError("--${CliDefinition.OPT_CLASSPATH} entry does not exist: '${missing}'")
         }
         return entries
-    }
-
-    private static String optionValue(OptionAccessor options, String name) {
-        if (!options.parseResult.hasMatchedOption(name)) {
-            return null
-        }
-        Object value = options.parseResult.matchedOptionValue(name, null)
-        return value == null ? null : value.toString()
     }
 
     private static Token parseSeedToken(String raw) {

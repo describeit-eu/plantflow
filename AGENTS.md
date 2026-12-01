@@ -12,13 +12,14 @@ coordinates them and contains no source code.
 - `cli/` — the `plantflow` command-line application depending on `core`: the
   picocli-based commands, the version resource, the CLI specifications, and the
   `plantflow` distribution and launcher (`cli/build/install/plantflow/bin`).
-  Planned (spec #81, ADR-0013): the `plantflow serve` Render Server that
-  renders PlantUML to SVG for the UI. Guidance: `cli/AGENTS.md`.
+  `plantflow serve` (spec #81, ADR-0013): the Render Server that renders
+  PlantUML to SVG for the UI. Guidance: `cli/AGENTS.md`.
 - `ui/` — the standalone PlantFlow-branded Nuxt UI: a TypeScript starter with a
   Gradle-managed Node.js runtime, installed from a committed npm lockfile, whose
   production server (`ui/.output`) is served independently of `cli`.
-  Planned (spec #81): an `/editor` page whose Diagram Preview is rendered by
-  `plantflow serve`. Guidance: `ui/AGENTS.md`.
+  `/editor` (spec #81, ADR-0013): a CodeMirror editor plus a Diagram Preview
+  whose SVG is rendered by `plantflow serve` through a same-origin proxy.
+  Guidance: `ui/AGENTS.md`.
 
 Build everything from the root: `./gradlew build` builds all subprojects.
 
