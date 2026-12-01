@@ -67,7 +67,8 @@ first one (global numbering). On consumption rules: `../docs/agents/domain.md`.
   5.9.3, `codemirror` 6.0.2, `@codemirror/state` 6.7.6, `@codemirror/view`
   6.44.2, `dompurify` 3.5.0; devDependencies `vitest` 5.1.2, `vite` 8.4.0 —
   the peer Vitest 5 needs, and the same major that Nuxt 4.7's vite-builder
-  already uses — and `jsdom` 31.0.1) and installed reproducibly from the
+  already uses — `jsdom` 31.0.1, and `@vitest/coverage-v8` 5.1.2, the exact
+  peer version of `vitest` 5.1.2) and installed reproducibly from the
   committed `package-lock.json` via `npm ci` (`:ui:npmCi`). Regenerate the
   lockfile with `./gradlew :ui:npmUpdateLockfile` whenever dependencies change,
   and commit it.
@@ -77,7 +78,10 @@ first one (global numbering). On consumption rules: `../docs/agents/domain.md`.
   used. Do not bypass it with a system Node.js in build tasks.
 - **Tasks**: `./gradlew :ui:build` (npm ci + `nuxt build` into `ui/.output` +
   the HTTP smoke test), `./gradlew :ui:test` (npm ci + `vitest run`, the
-  pure-module unit tests), `./gradlew :ui:dev` (Nuxt development server on
+  pure-module unit tests), `./gradlew :ui:testCoverage` (npm ci +
+  `vitest run --coverage`: the on-demand v8 coverage report of the pure
+  `app/lib` modules, reporters text + json — deliberately NOT wired into
+  `check`, plain `vitest run` stays the gate), `./gradlew :ui:dev` (Nuxt development server on
   http://localhost:3000, `PORT`/`HOST` override; stop with Ctrl+C),
   `./gradlew :ui:start` (standalone production server),
   `./gradlew :ui:smokeTest` (HTTP smoke test alone: boots the production
@@ -85,9 +89,10 @@ first one (global numbering). On consumption rules: `../docs/agents/domain.md`.
   `check` depends on `:ui:test` and `:ui:smokeTest`, so `./gradlew build` runs
   both. `clean` removes `.nuxt`/`.output` but keeps `node_modules` (restorable
   via `npm ci`).
-- Generated files (`node_modules/`, `.nuxt/`, `.output/`, `dist/`) are
-  git-ignored; only sources (incl. `smoke-test.mjs`, `vitest.config.ts` and
-  `test/`), `package.json`, and `package-lock.json` are committed.
+- Generated files (`node_modules/`, `.nuxt/`, `.output/`, `dist/`,
+  `coverage/`) are git-ignored; only sources (incl. `smoke-test.mjs`,
+  `vitest.config.ts` and `test/`), `package.json`, and `package-lock.json`
+  are committed.
 
 ## Quality
 

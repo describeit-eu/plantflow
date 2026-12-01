@@ -6,7 +6,7 @@
 // Like the /editor page, the specs sanitise the SVG with DOMPurify's SVG
 // profile before extracting Preview Labels.
 import DOMPurify from 'dompurify'
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   createSourceNavigator,
   extractFromDocument,
@@ -388,5 +388,51 @@ describe('isAllowedHyperlinkScheme (the Hyperlink policy consumed by ticket #87)
     // leading whitespace/control chars are stripped like a browser would before scheme resolution
     expect(isAllowedHyperlinkScheme('  javascript:alert(1)')).toBe(false)
     expect(isAllowedHyperlinkScheme('\thttps://ok.example/')).toBe(true)
+  })
+})
+
+describe('parser robustness (no DOMParser outcome may throw)', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it('returns [] when every available parser throws', () => {
+    class ThrowingDOMParser {
+      parseFromString(): Document {
+        throw new Error('no parser available')
+      }
+    }
+    vi.stubGlobal('DOMParser', ThrowingDOMParser)
+    expect(extractPreviewLabels('<svg xmlns="http://www.w3.org/2000/svg"><text>hi</text></svg>')).toEqual([])
+  })
+
+  it('skips a parsed document that has no document element', () => {
+    class NoRootDOMParser {
+      parseFromString(): Document {
+        return { documentElement: null } as unknown as Document
+      }
+    }
+    vi.stubGlobal('DOMParser', NoRootDOMParser)
+    expect(extractPreviewLabels('<svg xmlns="http://www.w3.org/2000/svg"><text>hi</text></svg>')).toEqual([])
+  })
+
+  it('skips a parsed document that still contains a parsererror', () => {
+    class ParserErrorDOMParser {
+      parseFromString(): Document {
+        return {
+          documentElement: { localName: 'html' },
+          getElementsByTagName: (tag: string) => (tag === 'parsererror' ? [{}] : []),
+        } as unknown as Document
+      }
+    }
+    vi.stubGlobal('DOMParser', ParserErrorDOMParser)
+    expect(extractPreviewLabels('<svg xmlns="http://www.w3.org/2000/svg"><text>hi</text></svg>')).toEqual([])
+  })
+
+  it('ignores a <text> element whose textContent is null', () => {
+    const fakeRoot = {
+      querySelectorAll: () => [{ textContent: null }],
+    } as unknown as ParentNode
+    expect(extractFromDocument(fakeRoot)).toEqual([])
   })
 })
