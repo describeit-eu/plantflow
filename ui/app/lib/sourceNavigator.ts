@@ -1,8 +1,11 @@
 // The Source Navigator (ticket #86; spec #81 section "Source Navigator"): the
 // framework-free, testable seam between the Diagram Preview and the editor.
-// No Vue and no CodeMirror imports — given sanitised SVG markup and the current
-// editor document it extracts Preview Labels, decides which are clickable, and
-// resolves a click to a selection range {from, to} with occurrence cycling.
+// No Vue and no CodeMirror imports — given sanitised SVG markup (or the live
+// inserted preview DOM) and the current editor document it extracts Preview
+// Labels, decides which are clickable, and resolves a click to a selection
+// range {from, to} with occurrence cycling. Labels extracted from the live DOM
+// are paired with their <text> elements (extractFromDocument), so the
+// element↔label pairing stays 1:1 even when empty <text> fragments are present.
 //
 // Matching is raw, case-sensitive, non-overlapping substring search over the
 // CURRENT document (never over the source snapshot the SVG was rendered from).
@@ -20,6 +23,20 @@ export interface PreviewLabel {
   readonly searchText: string
 }
 
+/**
+ * A Preview Label paired with the LIVE SVG <text> element it was extracted
+ * from in the inserted preview DOM. Pairing element and label in one object
+ * (instead of zipping two separately parsed lists by index) keeps the 1:1
+ * correspondence by construction, even when the markup contains empty
+ * <text> fragments that carry no label.
+ */
+export interface LabeledTextElement {
+  /** The live <text> element of the preview DOM. */
+  readonly el: Element
+  /** The Preview Label extracted from that element. */
+  readonly label: PreviewLabel
+}
+
 /** A 0-based character-offset selection range in the editor document. */
 export interface SelectionRange {
   readonly from: number
@@ -30,6 +47,12 @@ export interface SelectionRange {
 export interface SourceNavigator {
   /** Extracts every non-empty <text> fragment of sanitised SVG markup as a Preview Label. */
   extractLabels: (svgMarkup: string) => PreviewLabel[]
+  /**
+   * Extracts every non-empty <text> fragment of a live DOM root (a Document,
+   * or the preview surface holding the inserted SVG) as a Preview Label
+   * PAIRED with its <text> element, in document order.
+   */
+  extractFromDocument: (root: ParentNode) => LabeledTextElement[]
   /** A Preview Label is clickable iff its search text occurs at least once in the document. */
   isClickable: (label: PreviewLabel, document: string) => boolean
   /**
@@ -116,6 +139,39 @@ function anchorHref(anchor: Element): string | null {
 }
 
 /**
+ * The Preview Label of one SVG <text> element, or null when the element
+ * carries no label. The rules — trimmed text, the closest ancestor <a>'s
+ * href (`href` or `xlink:href`) as the Hyperlink search text, empty <text>
+ * elements and empty search texts ignored — are identical for string-parsed
+ * and live-DOM elements, so both extraction paths share this implementation.
+ */
+function labelOfElement(el: Element): PreviewLabel | null {
+  const text = (el.textContent ?? '').trim()
+  const anchor = closestAnchor(el)
+  const href = anchor ? anchorHref(anchor) : null
+  if (text.length === 0 && href === null) return null // empty <text> ignored
+  const searchText = href ?? text
+  if (searchText.length === 0) return null
+  return { text, href, searchText }
+}
+
+/**
+ * Extracts every non-empty SVG <text> fragment of `root` (a Document or any
+ * element, e.g. the preview surface holding the inserted SVG) as a Preview
+ * Label PAIRED with its live DOM element, in document order. Deriving the
+ * labels from the live inserted DOM — and skipping the empty fragments on
+ * the same pass — keeps the element↔label pairing 1:1 by construction.
+ */
+export function extractFromDocument(root: ParentNode): LabeledTextElement[] {
+  const pairs: LabeledTextElement[] = []
+  for (const el of Array.from(root.querySelectorAll('text'))) {
+    const label = labelOfElement(el)
+    if (label) pairs.push({ el, label })
+  }
+  return pairs
+}
+
+/**
  * Extracts every non-empty SVG <text> fragment as a Preview Label (trimmed
  * text). For a fragment inside an <a> (a Hyperlink) the search text is the
  * anchor's href (`href` or `xlink:href`); empty <text> elements are ignored.
@@ -124,17 +180,7 @@ function anchorHref(anchor: Element): string | null {
 export function extractPreviewLabels(svgMarkup: string): PreviewLabel[] {
   const doc = parseSvg(svgMarkup)
   if (!doc) return []
-  const labels: PreviewLabel[] = []
-  for (const el of Array.from(doc.querySelectorAll('text'))) {
-    const text = (el.textContent ?? '').trim()
-    const anchor = closestAnchor(el)
-    const href = anchor ? anchorHref(anchor) : null
-    if (text.length === 0 && href === null) continue // empty <text> ignored
-    const searchText = href ?? text
-    if (searchText.length === 0) continue
-    labels.push({ text, href, searchText })
-  }
-  return labels
+  return extractFromDocument(doc).map((pair) => pair.label)
 }
 
 /** Creates a Source Navigator with its own occurrence-cycling state. */
@@ -150,6 +196,7 @@ export function createSourceNavigator(): SourceNavigator {
 
   return {
     extractLabels: extractPreviewLabels,
+    extractFromDocument,
 
     isClickable(label, document) {
       return findOccurrences(document, label.searchText).length > 0
@@ -169,8 +216,8 @@ export function createSourceNavigator(): SourceNavigator {
       } else {
         cycleIndex = (cycleIndex + 1) % occurrences.length // advance and wrap
       }
-      const from = occurrences[cycleIndex]
-      if (from === undefined) return null // unreachable: occurrences is non-empty
+      // occurrences is non-empty and cycleIndex was taken modulo its length above
+      const from = occurrences[cycleIndex]!
       return { from, to: from + label.searchText.length }
     },
 

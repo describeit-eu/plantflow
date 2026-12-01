@@ -13,7 +13,7 @@ One piece of visible text in the Diagram Preview, corresponding to a single SVG 
 _Avoid_: Link, synthetic link, hotspot, link data
 
 **Hyperlink**:
-An explicit `[[…]]` target written in the diagram source and shown as a clickable Preview Label. Only `http:`, `https:` and `mailto:` targets are ever opened (in a new tab); any other scheme or a relative target never opens, while Source Navigation still runs on the href.
+An explicit `[[…]]` target written in the diagram source and shown as a clickable Preview Label. Only `http:`, `https:` and `mailto:` targets are on the allowlist — every other scheme and every relative target is never opened — while Source Navigation still runs on the href. (Opening allowlisted targets is ticket #87.)
 _Avoid_: Link, real link, URL link
 
 **Source Navigation**:

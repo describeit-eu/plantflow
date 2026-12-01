@@ -10,7 +10,7 @@ import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { SAMPLE_DIAGRAM } from '../lib/sampleDiagram'
 import { createRenderScheduler, SequenceTracker } from '../lib/renderPipeline'
 import { sanitizeSvg } from '../lib/sanitizeSvg'
-import { createSourceNavigator, type PreviewLabel, type SelectionRange } from '../lib/sourceNavigator'
+import { createSourceNavigator, type LabeledTextElement, type SelectionRange } from '../lib/sourceNavigator'
 
 // Nothing is persisted: a reload restores the built-in sample diagram.
 const source = ref<string>(SAMPLE_DIAGRAM)
@@ -18,17 +18,24 @@ const svg = ref<string>('') // sanitised inline SVG of the last good render
 const syntaxError = ref<{ line: number | null; message: string } | null>(null)
 const unavailable = ref<boolean>(false)
 
+/** The handle the SourceEditor component exposes to this page. */
+type SourceEditorHandle = {
+  /** Selects, scrolls to, highlights and focuses `range` in the editor. */
+  selectRange: (range: SelectionRange) => void
+}
+
 // CodeMirror view handle (exposed by SourceEditor) and the preview surface.
-const sourceEditor = ref<{ selectRange: (range: SelectionRange) => void } | null>(null)
+const sourceEditor = ref<SourceEditorHandle | null>(null)
 const previewSurface = ref<HTMLElement | null>(null)
 
-// The Source Navigator: extracts Preview Labels from the sanitised SVG and
+// The Source Navigator: extracts Preview Labels from the live preview DOM and
 // resolves clicks to selection ranges, with occurrence cycling. All matching
 // happens against the CURRENT editor document, never a stale snapshot.
-const navigator = createSourceNavigator()
-// Preview Labels of the currently shown SVG, in document order — the i-th label
-// belongs to the i-th <text> element of the inserted markup.
-let currentLabels: PreviewLabel[] = []
+const sourceNavigator = createSourceNavigator()
+// Preview Labels of the currently shown preview, each PAIRED with its live
+// <text> element in the inserted DOM — derived from the DOM itself after each
+// render, so empty <text> fragments can never shift the element↔label pairing.
+let currentLabels: LabeledTextElement[] = []
 
 // Debounced render pipeline: each request carries a sequence number and
 // out-of-order responses are dropped (a slow, stale render never wins).
@@ -102,7 +109,7 @@ onMounted(() => {
   previewSurface.value?.addEventListener('click', onPreviewClick)
 })
 watch(source, (doc) => {
-  navigator.reset() // any document change resets the occurrence cycle
+  sourceNavigator.reset() // any document change resets the occurrence cycle
   void refreshPreviewLabels() // clickability is judged against the current document
   if (import.meta.client) scheduler.schedule(doc) // never during SSR
 })
@@ -112,6 +119,18 @@ onBeforeUnmount(() => {
 })
 
 /**
+ * The ONE place the preview's <text> elements are queried: extracts the
+ * Preview Labels of the LIVE inserted SVG, each paired with its own <text>
+ * element (empty fragments are skipped on the same pass, so the element↔label
+ * pairing is 1:1 by construction — never an index zip against a separately
+ * parsed string).
+ */
+function previewLabels(): LabeledTextElement[] {
+  const surface = previewSurface.value
+  return surface ? sourceNavigator.extractFromDocument(surface) : []
+}
+
+/**
  * After each successful render, marks the clickable Preview Labels of the
  * freshly inserted SVG with the clickable class (pointer cursor + hover
  * style). Only labels whose search text occurs in the current document are
@@ -119,26 +138,23 @@ onBeforeUnmount(() => {
  */
 async function refreshPreviewLabels(): Promise<void> {
   await nextTick() // wait for v-html to insert the new SVG
-  const surface = previewSurface.value
-  if (!surface) return
-  currentLabels = navigator.extractLabels(svg.value)
-  const textElements = Array.from(surface.querySelectorAll('text'))
-  textElements.forEach((el, index) => {
-    const label = currentLabels[index]
-    if (label && navigator.isClickable(label, source.value)) {
+  currentLabels = previewLabels()
+  for (const { el, label } of currentLabels) {
+    if (sourceNavigator.isClickable(label, source.value)) {
       el.classList.add('preview-label-clickable')
     } else {
       el.classList.remove('preview-label-clickable')
     }
-  })
+  }
 }
 
 /**
  * Preview click → Source Navigation (ticket #86, spec #81). Anchor clicks are
  * always intercepted (preventDefault), so the editor page never navigates away;
  * routing the target through the Hyperlink scheme policy (opening in a new
- * tab) is ticket #87 — here the click only navigates to the source. The range
- * is resolved against the CURRENT editor document.
+ * tab) is ticket #87 — here the click only navigates to the source. The clicked
+ * element is mapped to its label through the stored live-DOM pairing, and the
+ * range is resolved against the CURRENT editor document.
  */
 function onPreviewClick(event: MouseEvent): void {
   const target = event.target
@@ -147,10 +163,9 @@ function onPreviewClick(event: MouseEvent): void {
   const textEl = target.closest('text')
   const surface = previewSurface.value
   if (!textEl || !surface || !surface.contains(textEl)) return
-  const index = Array.from(surface.querySelectorAll('text')).indexOf(textEl)
-  const label = currentLabels[index]
-  if (!label || !navigator.isClickable(label, source.value)) return
-  const range = navigator.navigate(label, source.value)
+  const pair = currentLabels.find(({ el }) => el === textEl)
+  if (!pair || !sourceNavigator.isClickable(pair.label, source.value)) return
+  const range = sourceNavigator.navigate(pair.label, source.value)
   if (!range) return
   sourceEditor.value?.selectRange(range) // select + scrollIntoView + highlight + focus
 }

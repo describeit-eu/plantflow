@@ -1,0 +1,14 @@
+@startuml
+start
+:Prepare batch;
+while (More items?) is (yes)
+  :Process item;
+endwhile (no)
+switch (Which mode?)
+case (Fast mode)
+  :Run fast;
+case (Safe mode)
+  :Run safe;
+endswitch
+end
+@enduml
