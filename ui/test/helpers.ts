@@ -9,8 +9,10 @@ import { expect } from 'vitest'
 import { sanitizeSvg } from '../app/lib/sanitizeSvg'
 import {
   createSourceNavigator,
+  extractFromDocument,
   extractPreviewLabels,
   findOccurrences,
+  type LabeledTextElement,
   type PreviewLabel,
   type SelectionRange,
   type SourceNavigator,
@@ -62,6 +64,16 @@ export function insertedDom(name: string): HTMLElement {
   const host = document.createElement('div')
   host.innerHTML = sanitisedSvg(name)
   return host
+}
+
+/**
+ * The sanitised fixture SVG inserted into a live DOM host, together with its
+ * Preview Labels each PAIRED with their live <text> element — exactly what the
+ * /editor page derives from the preview surface after each render.
+ */
+export function pairsOf(name: string): { host: HTMLElement; pairs: LabeledTextElement[] } {
+  const host = insertedDom(name)
+  return { host, pairs: extractFromDocument(host) }
 }
 
 /** The first extracted Preview Label with the given (trimmed) text. */

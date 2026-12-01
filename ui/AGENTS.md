@@ -16,8 +16,12 @@ Source Navigation landed with ticket #86 (spec #81): clicking a clickable
 Preview Label in the Diagram Preview selects, scrolls to and highlights the
 matching source text in the editor, with occurrence cycling; the pure logic
 lives in `app/lib/sourceNavigator.ts` and is covered by Vitest (`:ui:test`).
-Still open is ticket #87: opening allowlisted Hyperlink targets in a new tab
-(the scheme allowlist predicate already lives in the Source Navigator module).
+Hyperlink clicks landed with ticket #87: clicking a Hyperlink never navigates
+the editor page (anchor clicks are intercepted), an allowlisted href (`http:`,
+`https:`, `mailto:` — the predicate lives in `sourceNavigator.ts`) opens in a
+new tab with `noopener,noreferrer` through the injectable `windowOpen` seam in
+`app/lib/previewClick.ts`, and Source Navigation runs on the href in both
+cases.
 
 ## Domain
 
@@ -56,10 +60,15 @@ first one (global numbering). On consumption rules: `../docs/agents/domain.md`.
   clickability (raw, case-sensitive, non-overlapping substring search in the
   current document) and resolves clicks to `{from, to}` ranges with occurrence
   cycling; it also owns the Hyperlink scheme allowlist (`http:`, `https:`,
-  `mailto:`; consumed by ticket #87). `app/pages/editor.vue` marks clickable
-  labels in the preview (class `preview-label-clickable`), intercepts anchor
-  clicks and routes preview clicks through the navigator against the current
-  document; `app/components/SourceEditor.vue` exposes `selectRange`, which
+  `mailto:`). `app/lib/previewClick.ts` routes preview clicks (ticket #87): every
+  anchor click is intercepted (`preventDefault`, so the page never navigates
+  away), an allowlisted Hyperlink href opens in a new tab with
+  `noopener,noreferrer` via the injectable `windowOpen` seam (every other
+  scheme or relative target never opens), and Source Navigation runs on the
+  href in both cases. `app/pages/editor.vue` marks clickable labels in the
+  preview (class `preview-label-clickable`) and routes preview clicks through
+  `routePreviewClick` against the current document;
+  `app/components/SourceEditor.vue` exposes `selectRange`, which
   dispatches the CodeMirror selection with `scrollIntoView`, adds the highlight
   mark decoration over the same range and focuses the editor. The mark is
   cleared by the next Source Navigation and by any document change.

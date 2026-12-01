@@ -6,11 +6,15 @@
 // Source Navigation (ticket #86): clicking a clickable Preview Label in the
 // preview selects, scrolls to and highlights the matching source text in the
 // editor; the pure logic lives in app/lib/sourceNavigator.ts (the test seam).
+// Hyperlink clicks (ticket #87): an allowlisted href (http:, https:, mailto:)
+// additionally opens in a new tab with noopener,noreferrer — the window.open
+// call sits behind the injectable seam in app/lib/previewClick.ts.
 import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { SAMPLE_DIAGRAM } from '../lib/sampleDiagram'
 import { createRenderScheduler, SequenceTracker } from '../lib/renderPipeline'
 import { sanitizeSvg } from '../lib/sanitizeSvg'
 import { createSourceNavigator, type LabeledTextElement, type SelectionRange } from '../lib/sourceNavigator'
+import { routePreviewClick } from '../lib/previewClick'
 
 // Nothing is persisted: a reload restores the built-in sample diagram.
 const source = ref<string>(SAMPLE_DIAGRAM)
@@ -149,25 +153,24 @@ async function refreshPreviewLabels(): Promise<void> {
 }
 
 /**
- * Preview click → Source Navigation (ticket #86, spec #81). Anchor clicks are
- * always intercepted (preventDefault), so the editor page never navigates away;
- * routing the target through the Hyperlink scheme policy (opening in a new
- * tab) is ticket #87 — here the click only navigates to the source. The clicked
- * element is mapped to its label through the stored live-DOM pairing, and the
- * range is resolved against the CURRENT editor document.
+ * Preview click → interception + Hyperlink policy + Source Navigation (tickets
+ * #86/#87, spec #81). The pure routing lives in app/lib/previewClick.ts (the
+ * test seam): every anchor click is intercepted (preventDefault), so the
+ * editor page never navigates away; an allowlisted Hyperlink href (http:,
+ * https:, mailto:) opens in a new tab with noopener,noreferrer while every
+ * other scheme or relative target never opens; and Source Navigation runs on
+ * the label's search text (the href for a Hyperlink) in both cases. The
+ * clicked element is mapped to its label through the stored live-DOM pairing,
+ * and the range is resolved against the CURRENT editor document.
  */
 function onPreviewClick(event: MouseEvent): void {
-  const target = event.target
-  if (!(target instanceof Element)) return
-  if (target.closest('a')) event.preventDefault() // anchor clicks are always intercepted
-  const textEl = target.closest('text')
-  const surface = previewSurface.value
-  if (!textEl || !surface || !surface.contains(textEl)) return
-  const pair = currentLabels.find(({ el }) => el === textEl)
-  if (!pair || !sourceNavigator.isClickable(pair.label, source.value)) return
-  const range = sourceNavigator.navigate(pair.label, source.value)
-  if (!range) return
-  sourceEditor.value?.selectRange(range) // select + scrollIntoView + highlight + focus
+  const outcome = routePreviewClick(event, sourceNavigator, {
+    surface: previewSurface.value,
+    labels: currentLabels,
+    document: source.value,
+    // windowOpen defaults to the browser's window.open
+  })
+  if (outcome.range) sourceEditor.value?.selectRange(outcome.range) // select + scrollIntoView + highlight + focus
 }
 
 </script>
