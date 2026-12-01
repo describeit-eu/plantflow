@@ -84,7 +84,7 @@ tasks {
   val start by registering(NodeTask::class) {
     group = "application"
     description = "Starts the standalone production server (ui/.output/server/index.mjs)."
-    args.set(listOf(".output/server/index.mjs"))
+    script.set(file(".output/server/index.mjs"))
     dependsOn(npmBuild)
   }
 
