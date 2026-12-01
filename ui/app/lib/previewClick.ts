@@ -36,9 +36,10 @@ export const browserWindowOpen: WindowOpen = (url, target, windowFeatures) => {
  * The Hyperlink policy of a preview click (ticket #87, spec #81): an
  * allowlisted href (http:, https:, mailto:) is opened in a new tab with
  * noopener,noreferrer (no opener access); every other scheme or a relative
- * target is NEVER opened. Returns whether anything was opened.
+ * target is NEVER opened — the allowlist gate is in the name. Returns whether
+ * anything was opened. The `open` seam defaults to the browser's window.open.
  */
-export function openHyperlink(href: string | null | undefined, open: WindowOpen = browserWindowOpen): boolean {
+export function openHyperlinkIfAllowlisted(href: string | null | undefined, open: WindowOpen = browserWindowOpen): boolean {
   if (href == null || !isAllowedHyperlinkScheme(href)) return false
   open(href, '_blank', 'noopener,noreferrer')
   return true
@@ -66,6 +67,9 @@ export interface PreviewClickOutcome {
   readonly range: SelectionRange | null
 }
 
+/** The inert outcome of a click that routes nowhere: intercepted or not, but neither opened nor navigated. */
+const inert = (defaultPrevented: boolean): PreviewClickOutcome => ({ defaultPrevented, opened: false, range: null })
+
 /**
  * Routes one click on the Diagram Preview (tickets #86 + #87). The clicked
  * element is mapped to its Preview Label through the stored live-DOM pairing;
@@ -81,7 +85,7 @@ export function routePreviewClick(
   options: PreviewClickOptions,
 ): PreviewClickOutcome {
   const target = event.target
-  if (!(target instanceof Element)) return { defaultPrevented: false, opened: false, range: null }
+  if (!(target instanceof Element)) return inert(false)
   let defaultPrevented = false
   if (target.closest('a')) {
     // Every anchor click is intercepted: the editor page never navigates away.
@@ -91,15 +95,16 @@ export function routePreviewClick(
   const textEl = target.closest('text')
   const surface = options.surface
   if (!textEl || !surface || !surface.contains(textEl)) {
-    return { defaultPrevented, opened: false, range: null }
+    return inert(defaultPrevented)
   }
   const pair = options.labels.find(({ el }) => el === textEl)
   if (!pair || !navigator.isClickable(pair.label, options.document)) {
-    return { defaultPrevented, opened: false, range: null }
+    return inert(defaultPrevented)
   }
   // Hyperlink policy (#87): open an allowlisted href in a new tab; never any
-  // other scheme or a relative target.
-  const opened = openHyperlink(pair.label.href, options.windowOpen ?? browserWindowOpen)
+  // other scheme or a relative target. The windowOpen default is applied by
+  // openHyperlinkIfAllowlisted's default parameter (undefined falls through).
+  const opened = openHyperlinkIfAllowlisted(pair.label.href, options.windowOpen)
   // Source Navigation (#86) runs on the href in BOTH cases (opened or not).
   const range = navigator.navigate(pair.label, options.document)
   return { defaultPrevented, opened, range }

@@ -8,9 +8,9 @@
 // anchor click is intercepted with preventDefault — asserted here through a
 // real cancelable MouseEvent's defaultPrevented.
 import { describe, expect, it, vi } from 'vitest'
-import { openHyperlink, routePreviewClick, type WindowOpen } from '../app/lib/previewClick'
-import { createSourceNavigator, extractFromDocument, type LabeledTextElement, type SourceNavigator } from '../app/lib/sourceNavigator'
-import { fixture, occurrenceRanges, pairsOf, rangeOf } from './helpers'
+import { openHyperlinkIfAllowlisted, routePreviewClick, type WindowOpen } from '../app/lib/previewClick'
+import { createSourceNavigator, type LabeledTextElement, type SourceNavigator } from '../app/lib/sourceNavigator'
+import { fixture, occurrenceRanges, pairsOf, rawPairs, rangeOf } from './helpers'
 
 /**
  * Routes a synthetic click on the <text> element paired with the Preview Label
@@ -38,11 +38,11 @@ function click(
   return { outcome, event, windowOpen, navigator }
 }
 
-describe('openHyperlink (the Hyperlink policy behind the injectable window.open seam)', () => {
+describe('openHyperlinkIfAllowlisted (the allowlist-gated Hyperlink policy behind the injectable window.open seam)', () => {
   it('opens an allowlisted http:, https: or mailto: href in a new tab with noopener,noreferrer', () => {
     for (const href of ['https://plantuml.com', 'http://example.com/insecure', 'mailto:someone@example.org', 'HTTPS://EXAMPLE.COM/X']) {
       const open = vi.fn()
-      expect(openHyperlink(href, open)).toBe(true)
+      expect(openHyperlinkIfAllowlisted(href, open)).toBe(true)
       expect(open).toHaveBeenCalledTimes(1)
       expect(open).toHaveBeenCalledWith(href, '_blank', 'noopener,noreferrer') // new tab without opener access
     }
@@ -64,12 +64,12 @@ describe('openHyperlink (the Hyperlink policy behind the injectable window.open 
     ]
     for (const href of blocked) {
       const open = vi.fn()
-      expect(openHyperlink(href, open)).toBe(false)
+      expect(openHyperlinkIfAllowlisted(href, open)).toBe(false)
       expect(open).not.toHaveBeenCalled()
     }
     for (const href of [null, undefined]) {
       const open = vi.fn()
-      expect(openHyperlink(href, open)).toBe(false)
+      expect(openHyperlinkIfAllowlisted(href, open)).toBe(false)
       expect(open).not.toHaveBeenCalled()
     }
   })
@@ -121,10 +121,9 @@ describe('routePreviewClick (Hyperlink clicks in the Diagram Preview, ticket #87
   it('clicking a javascript: Hyperlink opens NOTHING (even with the href present in the DOM) and still selects the href', () => {
     // PlantUML itself blanks javascript: hrefs in the rendered SVG, so exercise
     // the policy on raw markup carrying the dangerous href as well.
-    const host = document.createElement('div')
-    host.innerHTML =
-      '<svg xmlns="http://www.w3.org/2000/svg"><a href="javascript:alert(1)"><text x="1" y="2">evil</text></a></svg>'
-    const pairs = extractFromDocument(host)
+    const { host, pairs } = rawPairs(
+      '<svg xmlns="http://www.w3.org/2000/svg"><a href="javascript:alert(1)"><text x="1" y="2">evil</text></a></svg>',
+    )
     const doc = ':[[javascript:alert(1) evil]];'
     const open = vi.fn()
     const { outcome, event } = click(host, pairs, 'evil', doc, open)
@@ -136,9 +135,9 @@ describe('routePreviewClick (Hyperlink clicks in the Diagram Preview, ticket #87
 
   it('clicking file: or data: Hyperlinks opens NOTHING and still selects the href', () => {
     for (const href of ['file:///etc/passwd', 'data:text/html;base64,PHNjcmlwdD5hbGVydCgxKTwvc2NyaXB0Pg==']) {
-      const host = document.createElement('div')
-      host.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg"><a href="${href}"><text x="1" y="2">target</text></a></svg>`
-      const pairs = extractFromDocument(host)
+      const { host, pairs } = rawPairs(
+        `<svg xmlns="http://www.w3.org/2000/svg"><a href="${href}"><text x="1" y="2">target</text></a></svg>`,
+      )
       const doc = `:[[${href} target]];`
       const open = vi.fn()
       const { outcome, event } = click(host, pairs, 'target', doc, open)
@@ -179,7 +178,7 @@ describe('routePreviewClick (Hyperlink clicks in the Diagram Preview, ticket #87
     const doc = fixture('hyperlinks').source
     const open = vi.fn()
     const navigator = createSourceNavigator()
-    const [first, second] = occurrenceRanges(doc, 'https://plantuml.com') // two [[https://plantuml.com …]] links
+    const [first, second] = occurrenceRanges(doc, 'https://plantuml.com') // two [[https://plantuml.com …]] Hyperlinks
     expect(second).toBeDefined()
     expect(click(host, pairs, 'PlantUML docs', doc, open, navigator).outcome.range).toEqual(first)
     // the other label of the same href has the same search text: the cycle advances
@@ -255,10 +254,9 @@ describe('routePreviewClick (Hyperlink clicks in the Diagram Preview, ticket #87
   })
 
   it('an anchor whose href does not occur in the current document is still intercepted but opens nothing and navigates nowhere', () => {
-    const host = document.createElement('div')
-    host.innerHTML =
-      '<svg xmlns="http://www.w3.org/2000/svg"><a href="https://not-in-doc.example/"><text x="1" y="2">ghost</text></a></svg>'
-    const pairs = extractFromDocument(host)
+    const { host, pairs } = rawPairs(
+      '<svg xmlns="http://www.w3.org/2000/svg"><a href="https://not-in-doc.example/"><text x="1" y="2">ghost</text></a></svg>',
+    )
     const doc = ':some action;'
     const open = vi.fn()
     const { outcome, event } = click(host, pairs, 'ghost', doc, open)

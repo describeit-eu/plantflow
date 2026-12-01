@@ -76,6 +76,18 @@ export function pairsOf(name: string): { host: HTMLElement; pairs: LabeledTextEl
   return { host, pairs: extractFromDocument(host) }
 }
 
+/**
+ * Raw markup inserted into a live DOM host, together with its Preview Labels
+ * each PAIRED with their live <text> element — same shape as pairsOf, but for
+ * markup the real fixtures cannot carry (e.g. a javascript: href that
+ * PlantUML blanks in its rendered SVG).
+ */
+export function rawPairs(markup: string): { host: HTMLElement; pairs: LabeledTextElement[] } {
+  const host = document.createElement('div')
+  host.innerHTML = markup
+  return { host, pairs: extractFromDocument(host) }
+}
+
 /** The first extracted Preview Label with the given (trimmed) text. */
 export function labelWithText(labels: PreviewLabel[], text: string): PreviewLabel {
   const found = labels.filter((l) => l.text === text)
