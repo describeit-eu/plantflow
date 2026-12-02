@@ -1,14 +1,3 @@
-// Vitest specs for the preview click routing (ticket #87, spec #81 sections
-// "Source Navigator" and "Preview ↔ editor wiring"; Source Navigation itself
-// is ticket #86). The fixtures under test/fixtures are REAL PlantUML 1.2026.10
-// SVG (see test/helpers.ts). The window.open call sits behind the injectable
-// `windowOpen` seam, so these specs assert open/no-open without a real browser;
-// the click handler is exercised through routePreviewClick on the live fixture
-// DOM. The editor page's URL never changes on a Hyperlink click because every
-// anchor click is intercepted with preventDefault — asserted here through a
-// real cancelable MouseEvent's defaultPrevented. The shared click harness
-// (preview + document, synthetic click, window.open spy, interception/open
-// assertions, label click) lives in test/helpers.ts.
 import { describe, expect, it, vi } from 'vitest'
 import { openHyperlinkIfAllowlisted, routePreviewClick } from '../app/lib/previewClick'
 import { createSourceNavigator } from '../app/lib/sourceNavigator'
@@ -30,7 +19,7 @@ describe('openHyperlinkIfAllowlisted (the allowlist-gated Hyperlink policy behin
     for (const href of ['https://plantuml.com', 'http://example.com/insecure', 'mailto:someone@example.org', 'HTTPS://EXAMPLE.COM/X']) {
       const open = mockWindowOpen()
       expect(openHyperlinkIfAllowlisted(href, open)).toBe(true)
-      expectOpenedInNewTab(open, href) // new tab without opener access
+      expectOpenedInNewTab(open, href) 
     }
   })
 
@@ -42,10 +31,10 @@ describe('openHyperlinkIfAllowlisted (the allowlist-gated Hyperlink policy behin
       'data:text/html;base64,PHNjcmlwdD5hbGVydCgxKTwvc2NyaXB0Pg==',
       'vbscript:msgbox(1)',
       'tel:+1234567890',
-      'docs/guide.html', // relative
-      '//evil.example/x', // protocol-relative
+      'docs/guide.html', 
+      '//evil.example/x', 
       '/absolute/path',
-      '  javascript:alert(1)', // leading whitespace stripped like a browser would
+      '  javascript:alert(1)', 
       '',
     ]
     for (const href of blocked) {
@@ -66,10 +55,10 @@ describe('routePreviewClick (Hyperlink clicks in the Diagram Preview, ticket #87
     const preview = previewOf('hyperlinks')
     const open = mockWindowOpen()
     const result = clickPreviewLabel(preview, 'PlantUML docs', open)
-    expectIntercepted(result) // the anchor click is intercepted: the page never navigates
+    expectIntercepted(result) 
     expect(result.outcome.opened).toBe(true)
     expectOpenedInNewTab(open, 'https://plantuml.com')
-    expect(result.outcome.range).toEqual(rangeOf(preview.doc, 'https://plantuml.com')) // the href, not the display text
+    expect(result.outcome.range).toEqual(rangeOf(preview.doc, 'https://plantuml.com')) 
     expect(preview.doc.slice(result.outcome.range!.from, result.outcome.range!.to)).toBe('https://plantuml.com')
   })
 
@@ -92,15 +81,13 @@ describe('routePreviewClick (Hyperlink clicks in the Diagram Preview, ticket #87
     const preview = previewOf('hyperlinks')
     const open = mockWindowOpen()
     const result = clickPreviewLabel(preview, 'relative target', open)
-    expectIntercepted(result) // still intercepted
+    expectIntercepted(result) 
     expect(result.outcome.opened).toBe(false)
     expect(open).not.toHaveBeenCalled()
     expect(result.outcome.range).toEqual(rangeOf(preview.doc, 'docs/guide.html'))
   })
 
   it('clicking a javascript: Hyperlink opens NOTHING (even with the href present in the DOM) and still selects the href', () => {
-    // PlantUML itself blanks javascript: hrefs in the rendered SVG, so exercise
-    // the policy on raw markup carrying the dangerous href as well.
     const preview = rawPreview(
       '<svg xmlns="http://www.w3.org/2000/svg"><a href="javascript:alert(1)"><text x="1" y="2">evil</text></a></svg>',
       ':[[javascript:alert(1) evil]];',
@@ -135,7 +122,6 @@ describe('routePreviewClick (Hyperlink clicks in the Diagram Preview, ticket #87
     expectIntercepted(result)
     expect(result.outcome.opened).toBe(false)
     expect(open).not.toHaveBeenCalled()
-    // with no href the label searches its display text, which occurs inside the [[…]]
     expect(result.outcome.range).toEqual(rangeOf(preview.doc, 'dangerous'))
   })
 
@@ -154,12 +140,11 @@ describe('routePreviewClick (Hyperlink clicks in the Diagram Preview, ticket #87
     const preview = previewOf('hyperlinks')
     const open = mockWindowOpen()
     const navigator = createSourceNavigator()
-    const [first, second] = occurrenceRanges(preview.doc, 'https://plantuml.com') // two [[https://plantuml.com …]] Hyperlinks
+    const [first, second] = occurrenceRanges(preview.doc, 'https://plantuml.com') 
     expect(second).toBeDefined()
     expect(clickPreviewLabel(preview, 'PlantUML docs', open, navigator).outcome.range).toEqual(first)
-    // the other label of the same href has the same search text: the cycle advances
     expect(clickPreviewLabel(preview, 'same url again', open, navigator).outcome.range).toEqual(second)
-    expect(clickPreviewLabel(preview, 'PlantUML docs', open, navigator).outcome.range).toEqual(first) // wraps
+    expect(clickPreviewLabel(preview, 'PlantUML docs', open, navigator).outcome.range).toEqual(first) 
     expectOpenedInNewTab(open, 'https://plantuml.com', 3)
   })
 
@@ -186,14 +171,11 @@ describe('routePreviewClick (Hyperlink clicks in the Diagram Preview, ticket #87
     })
     expect(outside.event.defaultPrevented).toBe(false)
     expect(open).not.toHaveBeenCalled()
-    // a non-element target is ignored without throwing
     expect(routePreviewClick(clickOn(null).click, navigator, { surface: preview.host, ...base })).toEqual({
       defaultPrevented: false,
       opened: false,
       range: null,
     })
-    // a missing surface, or a <text> outside the surface, is ignored too — but
-    // the anchor interception still ran (pairs[0] is a Hyperlink label)
     const pair = preview.pairs[0]!
     expect(routePreviewClick(clickOn(pair.el).click, navigator, { surface: null, ...base })).toEqual({
       defaultPrevented: true,
@@ -232,8 +214,8 @@ describe('routePreviewClick (Hyperlink clicks in the Diagram Preview, ticket #87
     )
     const open = mockWindowOpen()
     const result = clickPreviewLabel(preview, 'ghost', open)
-    expectIntercepted(result) // interception does not depend on clickability
-    expect(result.outcome.opened).toBe(false) // unmatched labels stay inert
+    expectIntercepted(result) 
+    expect(result.outcome.opened).toBe(false) 
     expect(open).not.toHaveBeenCalled()
     expect(result.outcome.range).toBeNull()
   })

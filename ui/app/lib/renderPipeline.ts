@@ -1,23 +1,13 @@
-// Framework-free render pipeline for the Diagram Preview (test seam of the
-// /editor page): debounces edits and stamps every request with a sequence
-// number so that out-of-order responses are dropped. No Vue, no CodeMirror,
-// no DOM — the timers are injectable.
-
 export interface RenderSchedulerOptions {
-  /** Debounce delay in milliseconds (the page uses 300 ms after the last edit). */
   delayMs: number
-  /** Called with the newest source and its sequence number once the delay elapsed. */
   dispatch: (source: string, seq: number) => void
   setTimeoutFn?: (handler: () => void, ms: number) => unknown
   clearTimeoutFn?: (handle: unknown) => void
 }
 
 export interface RenderScheduler {
-  /** Sequence number of the latest scheduled render (0 before the first one). */
   readonly latestSeq: number
-  /** (Re)schedules a render of `source`. */
   schedule: (source: string) => void
-  /** Cancels a pending render, e.g. when the page is unmounted. */
   cancel: () => void
 }
 
@@ -56,11 +46,6 @@ export function createRenderScheduler(options: RenderSchedulerOptions): RenderSc
   }
 }
 
-/**
- * Tracks the newest applied response: `accept(seq)` returns false for any
- * response older than the newest one already applied, so a slow, stale render
- * never replaces a newer preview.
- */
 export class SequenceTracker {
   private appliedSeq = 0
 

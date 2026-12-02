@@ -70,6 +70,21 @@ tasks {
     dependsOn(npmBuild)
   }
 
+  val lint = project.tasks.register<NpmTask>("lint") {
+    group = "verification"
+    description = "Runs the no-comments ratchet lint (npm run lint): fails when comment lines exceed lint/no-comments-baseline.json."
+    args.set(listOf("run", "lint"))
+    dependsOn(npmCi)
+    inputs.file("package.json")
+    inputs.dir("app")
+    inputs.dir("server")
+    inputs.dir("test")
+    inputs.file("lint/no-comments.mjs")
+    inputs.file("lint/no-comments-baseline.json")
+    inputs.file("nuxt.config.ts")
+    inputs.file("vitest.config.ts")
+  }
+
   val test = project.tasks.register<NpmTask>("test") {
     group = "verification"
     description = "Runs the Vitest unit tests of the pure app/lib modules (npm run test)."
@@ -103,7 +118,7 @@ tasks {
   }
 
   named("check") {
-    dependsOn(smokeTest, test)
+    dependsOn(smokeTest, test, lint)
   }
 
   assemble {

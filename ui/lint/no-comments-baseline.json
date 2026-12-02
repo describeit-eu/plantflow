@@ -1,0 +1,22 @@
+{
+  "app/app.vue": 0,
+  "app/components/SourceEditor.vue": 0,
+  "app/lib/editorNavigation.ts": 0,
+  "app/lib/previewClick.ts": 0,
+  "app/lib/renderPipeline.ts": 0,
+  "app/lib/sampleDiagram.ts": 0,
+  "app/lib/sanitizeSvg.ts": 0,
+  "app/lib/sourceNavigator.ts": 0,
+  "app/pages/editor.vue": 0,
+  "app/pages/index.vue": 0,
+  "nuxt.config.ts": 0,
+  "server/api/render.post.ts": 0,
+  "test/editorNavigation.spec.ts": 0,
+  "test/helpers.ts": 0,
+  "test/previewClick.spec.ts": 0,
+  "test/renderPipeline.spec.ts": 0,
+  "test/sanitizeSvg.spec.ts": 0,
+  "test/sourceNavigator.spec.ts": 0,
+  "test/vite-env.d.ts": 0,
+  "vitest.config.ts": 0
+}

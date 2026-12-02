@@ -1,6 +1,3 @@
-// Vitest specs for the SVG sanitiser: the Render Server's SVG is untrusted,
-// and the /editor page only ever inserts what sanitizeSvg returns (the
-// Diagram Preview). The jsdom environment provides the DOM DOMPurify needs.
 import DOMPurify from 'dompurify'
 import { describe, expect, it } from 'vitest'
 import { sanitizeSvg } from '../app/lib/sanitizeSvg'
