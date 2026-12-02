@@ -5,6 +5,9 @@ Groovy 5 (JDK 25) and Spock for BDD style testing, and owns the picocli-based
 command implementations (`eu.describeit.plantflow.cli`), the version resource,
 the CLI specifications, and the `plantflow` distribution and launcher
 (`cli/build/install/plantflow/bin/plantflow` after `./gradlew :cli:installDist`).
+`./gradlew :cli:serve` (group `application`) runs `installDist` first and then
+the generated launcher's `serve` subcommand; extra options pass through with
+`-PserveArgs="--host … --port …"`.
 
 `plantflow serve` (spec #81, ADR-0013 in `../docs/adr/`): a long-running
 `serve` subcommand, the Render Server, which renders PlantUML to SVG for the

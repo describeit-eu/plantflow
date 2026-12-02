@@ -15,6 +15,61 @@ reinstalls from the committed `package-lock.json` when it is actually needed).
 The UI production output stays in `ui/.output` and is served independently;
 it is never packaged into the `cli` distribution.
 
+## Gradle build setup
+
+The root `build.gradle.kts` only coordinates the subprojects — it contains no
+source code. All shared settings live there so the subprojects stay
+consistent: group `eu.describeit`, version `1.0-SNAPSHOT`, `mavenCentral()`,
+and the pinned dependency versions in `rootProject.extra` (Groovy 5.1.2, SLF4J
+2.0.19, Logback 1.6.3, JUnit 6.1.3, Spock 2.4-groovy-5.0, Jackson 2.22.2,
+picocli 4.7.7, PlantUML-MIT 1.2026.10). PlantUML is always the MIT-licensed
+`net.sourceforge.plantuml:plantuml-mit` artifact — never the GPL `plantuml`
+artifact — and only in `cli` (`core` has no PlantUML dependency; see
+[`serve`](#serve)). The `base` plugin gives the root project its own
+`build`/`assemble`/`clean` lifecycle tasks, wired to the `ui` subproject as
+described above.
+
+`core` and `cli` are built with the JDK 25 toolchain. Their tests run on JUnit
+5 (Jupiter + platform launcher) and Spock; byte-buddy and objenesis are on the
+test classpath to enable Spock class mocking of concrete types. `core` exposes
+shared test fixtures (`java-test-fixtures`: provider test doubles, ServiceLoader
+registration, external-provider compiler) that the `cli` tests also consume
+via `testFixtures(project(":core"))`. `core` depends on `slf4j-api` only — its
+classes log through `groovy.util.logging.Slf4j`, and the Logback backend is
+supplied by the `cli` app. `cli` declares `picocli` explicitly because
+`groovy-cli-picocli` exposes it as runtime-only while the CLI uses picocli
+types directly. The version printed by `plantflow --version` comes from
+`plantflow-version.properties`, expanded by `:cli:processResources`.
+
+Quality tooling for `core` and `cli` is configured centrally in the root build
+file: CodeNarc 4.0.0, strict (`config/codenarc/rules.groovy` with
+`maxPriority1Violations = 0`; test ruleset `config/codenarc/test-rules.groovy`),
+JaCoCo with XML+HTML reports (`test` is finalized by `jacocoTestReport`, which
+is finalized by the Cobertura conversion `jacocoTestReportToCobertura`), and
+Pitest (JUnit 5 plugin, `-FGROOVY`, XML+HTML reports, one thread per available
+processor, at least 2). The Pitest extension is set through Groovy
+bean-property interop so the root script does not need the plugin's classes on
+its compile classpath. See [docs/agents/quality.md](docs/agents/quality.md)
+for the subproject-qualified commands. In `cli`, Pitest excludes `main()` — it
+only delegates to `execute()` and calls `System.exit`, which cannot be
+intercepted in-process on JDK 25 (SecurityManager is permanently disabled);
+that path is covered by the forked-JVM test in `PlantFlowCliSpec`.
+
+The `ui` subproject manages its own frontend tooling through Gradle tasks:
+`:ui:npmCi` (`npm ci` from the committed lockfile), `:ui:npmUpdateLockfile`
+(regenerates the committed `package-lock.json` via `npm install` — run it
+whenever dependencies change), `:ui:npmBuild` (`nuxt build` into `ui/.output`),
+`:ui:npmPrepare` (generates `.nuxt/tsconfig.json` for editor/TypeScript
+support), plus `:ui:dev`, `:ui:start`, `:ui:test`, `:ui:smokeTest` described
+below, and `:ui:testCoverage` (`vitest run --coverage`, on demand only —
+deliberately not wired into `check`; `:ui:test` stays the gate). The
+Gradle-managed Node.js runtime and its npm cache live in the git-ignored
+`ui/.gradle/` directory.
+
+`./gradlew :cli:serve` (task group `application`, defined in
+`cli/build.gradle.kts`) depends on `:cli:installDist` and then runs the
+generated launcher's `serve` subcommand — see [`serve`](#serve) below.
+
 ## Web UI (`ui`)
 
 `ui` is a standalone Nuxt 4 + TypeScript app with default server-side
@@ -47,11 +102,13 @@ installed, build the distribution and start the server using its generated
 launcher:
 
 ```bash
+./gradlew :cli:serve                 # installs the distribution if needed, then starts the Render Server
+# or explicitly, in two steps:
 ./gradlew :cli:installDist
 cli/build/install/plantflow/bin/plantflow serve
 ```
 
-On Windows, run `gradlew.bat :cli:installDist`, then use
+On Windows, run `gradlew.bat :cli:serve`, or the two-step variant with
 `cli\build\install\plantflow\bin\plantflow.bat serve`. Alternatively, add
 `cli/build/install/plantflow/bin` to your `PATH` and run `plantflow serve`.
 When the server is down, `/editor` shows a "Render Server unavailable" notice
@@ -267,17 +324,21 @@ therefore cannot read local files or fetch URLs through `!include`,
 permissive PlantUML security profile (such an include is refused with `422`).
 
 ```bash
-./gradlew :cli:installDist
-cli/build/install/plantflow/bin/plantflow serve
+./gradlew :cli:serve                 # installDist + plantflow serve, one step
 # Render Server listening on http://127.0.0.1:8080
 
-cli/build/install/plantflow/bin/plantflow serve --host 0.0.0.0 --port 9000
+./gradlew :cli:serve -PserveArgs="--host 0.0.0.0 --port 9000"
 # custom bind address (overrides the loopback default)
+
+# or explicitly, in two steps:
+./gradlew :cli:installDist
+cli/build/install/plantflow/bin/plantflow serve
 ```
 
-The launcher is created by `./gradlew :cli:installDist` and requires JDK 25.
-On Windows, use `gradlew.bat :cli:installDist` to create it and
-`cli\build\install\plantflow\bin\plantflow.bat` to run it.
+The launcher is created by `./gradlew :cli:installDist` (which `:cli:serve`
+runs first) and requires JDK 25.
+On Windows, use `gradlew.bat :cli:serve`, or the two-step variant with
+`cli\build\install\plantflow\bin\plantflow.bat`.
 If the distribution's `bin` directory is on your `PATH`, you can use the
 shorter `plantflow serve` command.
 

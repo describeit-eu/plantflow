@@ -19,9 +19,6 @@ application {
 }
 
 pitest {
-  // main() only delegates to execute() and calls System.exit, which cannot be
-  // intercepted in-process on JDK 25 (SecurityManager is permanently disabled);
-  // its behaviour is covered by the forked-JVM test in PlantFlowCliSpec.
   excludedMethods.set(listOf("main"))
 }
 
@@ -30,26 +27,38 @@ dependencies {
 
   implementation("org.apache.groovy:groovy:$groovyVersion")
   implementation("org.apache.groovy:groovy-cli-picocli:$groovyVersion")
-  // groovy-cli-picocli exposes picocli as runtime-only; the CLI uses picocli types directly
   implementation("info.picocli:picocli:$picocliVersion")
 
-  // Render Server (ticket #83, ADR-0013): MIT-licensed PlantUML, cli only — never
-  // in :core and never the GPL net.sourceforge.plantuml:plantuml artifact
   implementation("net.sourceforge.plantuml:plantuml-mit:$plantumlVersion")
 
-  // Logging dependencies
   implementation("org.slf4j:slf4j-api:${slf4jVersion}")
   implementation("ch.qos.logback:logback-classic:${logbackVersion}")
 
-  // Test dependencies
   testImplementation(testFixtures(project(":core")))
 }
 
-// Expose the project version to the CLI at runtime (--version)
 tasks.processResources {
   val projectVersion = version.toString()
   inputs.property("projectVersion", projectVersion)
   filesMatching("eu/describeit/plantflow/cli/plantflow-version.properties") {
     expand("version" to projectVersion)
+  }
+}
+
+val serveLauncher = layout.buildDirectory.file(
+  "install/plantflow/bin/plantflow${if (System.getProperty("os.name").startsWith("Windows")) ".bat" else ""}"
+)
+val serveArgs = (findProperty("serveArgs") as String?)
+  ?.split(Regex("\\s+"))
+  ?.filter { it.isNotBlank() }
+  ?: emptyList<String>()
+tasks.register<Exec>("serve") {
+  group = "application"
+  description = "Installs the plantflow distribution and starts the Render Server (plantflow serve, default http://127.0.0.1:8080); stop with Ctrl+C."
+  dependsOn("installDist")
+  if (System.getProperty("os.name").startsWith("Windows")) {
+    commandLine("cmd", "/c", serveLauncher.get().asFile.absolutePath, "serve", *serveArgs.toTypedArray())
+  } else {
+    commandLine(serveLauncher.get().asFile.absolutePath, "serve", *serveArgs.toTypedArray())
   }
 }
