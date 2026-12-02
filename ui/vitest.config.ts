@@ -1,8 +1,10 @@
-// Vitest configuration for the pure, framework-free modules in app/lib
-// (ticket #86, spec #81). jsdom environment: the Source Navigator parses SVG
-// with DOMParser and the specs sanitise fixtures with DOMPurify, both of which
-// need a DOM. Only pure-module unit tests live here — no component or
-// end-to-end tests (see AGENTS.md).
+// Vitest configuration for the unit tests of the app/lib modules (ticket #86,
+// spec #81). jsdom environment: the Source Navigator parses SVG with
+// DOMParser and the specs sanitise fixtures with DOMPurify, both of which need
+// a DOM. The modules are pure and framework-free — except
+// app/lib/editorNavigation.ts, the CodeMirror half of Source Navigation, which
+// test/editorNavigation.spec.ts exercises against a real EditorView in jsdom.
+// No component or end-to-end tests (see AGENTS.md).
 import { defineConfig } from 'vitest/config'
 
 export default defineConfig({

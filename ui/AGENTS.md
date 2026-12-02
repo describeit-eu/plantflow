@@ -39,12 +39,20 @@ first one (global numbering). On consumption rules: `../docs/agents/domain.md`.
   Keep default SSR; the CodeMirror editor is mounted client-only via
   `<ClientOnly>`. No CSS framework.
 - **Frontend tests (Vitest rule)**: Vitest unit tests exist, but only for the
-  pure, framework-free modules in `app/lib` (no Vue, no CodeMirror imports —
-  the test seam) — no component tests and no end-to-end tests. They run in a
-  jsdom environment (DOMParser/DOMPurify need a DOM) via the npm `test` script
-  (`vitest run`, configured in `vitest.config.ts`, specs and real PlantUML SVG
-  fixtures in `test/`), exposed as the Gradle task `:ui:test` and wired into
-  `:ui:check`, so `./gradlew build` runs them and fails when a spec fails.
+  modules in `app/lib` — no component tests and no end-to-end tests. They run
+  in a jsdom environment (DOMParser/DOMPurify need a DOM) via the npm `test`
+  script (`vitest run`, configured in `vitest.config.ts`, specs and real
+  PlantUML SVG fixtures in `test/`), exposed as the Gradle task `:ui:test` and
+  wired into `:ui:check`, so `./gradlew build` runs them and fails when a spec
+  fails. The `app/lib` modules are pure and framework-free (no Vue, no
+  CodeMirror imports — the test seam), with ONE exception:
+  `app/lib/editorNavigation.ts`, the CodeMirror half of Source Navigation
+  (the `applySourceNavigation` dispatch behind `SourceEditor.vue`'s exposed
+  `selectRange`), is exercised by `test/editorNavigation.spec.ts` against a
+  real `EditorView` in the jsdom environment — that spec is the regression
+  net for the `selection.main`-on-a-`SelectionRange` crash (dispatch threw
+  "Cannot read properties of undefined (reading 'to')" on every Preview
+  Label click).
 - **Render proxy and preview**: the browser only talks to the UI's own origin.
   `server/api/render.post.ts` forwards `POST /api/render` to
   `runtimeConfig.plantflowApiUrl` and relays status + body unchanged (503 with
@@ -68,9 +76,10 @@ first one (global numbering). On consumption rules: `../docs/agents/domain.md`.
   href in both cases. `app/pages/editor.vue` marks clickable labels in the
   preview (class `preview-label-clickable`) and routes preview clicks through
   `routePreviewClick` against the current document;
-  `app/components/SourceEditor.vue` exposes `selectRange`, which
-  dispatches the CodeMirror selection with `scrollIntoView`, adds the highlight
-  mark decoration over the same range and focuses the editor. The mark is
+  `app/components/SourceEditor.vue` exposes `selectRange`, which delegates to
+  `applySourceNavigation` in `app/lib/editorNavigation.ts`: it dispatches the
+  CodeMirror selection with `scrollIntoView`, adds the highlight mark
+  decoration over the same range and focuses the editor. The mark is
   cleared by the next Source Navigation and by any document change.
 - **npm**: dependencies are pinned in `package.json` (Nuxt 4.7.0, TypeScript
   5.9.3, `codemirror` 6.0.2, `@codemirror/state` 6.7.6, `@codemirror/view`

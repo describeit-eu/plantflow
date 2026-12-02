@@ -4,11 +4,13 @@
 // CodeMirror needs a DOM — during SSR nothing is rendered here.
 // Exposes selectRange for Source Navigation (ticket #86, spec #81): the
 // /editor page calls it with the range the Source Navigator module resolved
-// from a clicked Preview Label.
+// from a clicked Preview Label; the CodeMirror dispatch itself lives in
+// app/lib/editorNavigation.ts (covered by test/editorNavigation.spec.ts).
 import { onBeforeUnmount, onMounted, ref } from 'vue'
-import { EditorSelection, EditorState, StateEffect, StateField } from '@codemirror/state'
-import { Decoration, EditorView, type DecorationSet } from '@codemirror/view'
+import { EditorState } from '@codemirror/state'
+import { EditorView } from '@codemirror/view'
 import { basicSetup } from 'codemirror'
+import { applySourceNavigation, navigationHighlightField } from '../lib/editorNavigation'
 import type { SelectionRange } from '../lib/sourceNavigator'
 
 const props = defineProps<{ modelValue: string }>()
@@ -27,25 +29,6 @@ const editorTheme = EditorView.theme(
   { dark: true },
 )
 
-// Source Navigation highlight (spec #81): a mark decoration over the range of
-// the last Preview Label click, kept visible after the editor loses focus. The
-// next Source Navigation replaces it (via the effect below) and any document
-// change clears it, so the mark never points at stale text.
-const setNavigationHighlight = StateEffect.define<DecorationSet>()
-const navigationHighlightField = StateField.define<DecorationSet>({
-  create: () => Decoration.none,
-  update: (value, tr) => {
-    let next = value.map(tr.changes)
-    for (const effect of tr.effects) {
-      if (effect.is(setNavigationHighlight)) next = effect.value
-    }
-    if (tr.docChanged) next = Decoration.none // any edit clears the mark
-    return next
-  },
-  provide: (field) => EditorView.decorations.from(field),
-})
-const navigationHighlightMark = Decoration.mark({ class: 'cm-source-navigation-highlight' })
-
 /**
  * Source Navigation: selects `range` in the editor, scrolls it into view, adds
  * the highlight mark over the same range and focuses the editor, so the user
@@ -53,15 +36,7 @@ const navigationHighlightMark = Decoration.mark({ class: 'cm-source-navigation-h
  */
 function selectRange(range: SelectionRange): void {
   if (!view) return
-  const selection = EditorSelection.range(range.from, range.to)
-  view.dispatch({
-    selection,
-    effects: [
-      EditorView.scrollIntoView(selection.main, { y: 'center' }),
-      setNavigationHighlight.of(Decoration.set([navigationHighlightMark.range(range.from, range.to)])),
-    ],
-  })
-  view.focus()
+  applySourceNavigation(view, range)
 }
 
 defineExpose({ selectRange })
