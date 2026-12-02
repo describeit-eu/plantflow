@@ -15,10 +15,13 @@ per subproject, scoped to that subproject's own code and tests. All commands bel
 ### Configuration
 
 - **Gradle plugin**: `codenarc`
+- **Tool version**: 4.0.0, console report format
 - **Main ruleset**: `config/codenarc/rules.groovy`
 - **Test ruleset**: `config/codenarc/test-rules.groovy` (currently empty)
 - **Fail build on violations**: Yes (`isIgnoreFailures = false`)
 - **Max priority 1 violations**: 0 (`maxPriority1Violations = 0`)
+
+Configured centrally in the root `build.gradle.kts` for `:core` and `:cli`.
 
 ### Tasks
 
@@ -43,7 +46,8 @@ per subproject, scoped to that subproject's own code and tests. All commands bel
 
 - **Gradle Plugin**: `jacoco`
 - **Report formats**: XML, HTML
-- **Integration**: Test task finalizes with `jacocoTestReport`
+- **Integration**: `test` is finalized by `jacocoTestReport`, which is finalized by
+  `jacocoTestReportToCobertura` (the Cobertura conversion consumes JaCoCo's generated XML report)
 
 ### Tasks
 
@@ -74,8 +78,19 @@ per subproject, scoped to that subproject's own code and tests. All commands bel
 ### Configuration
 
 - **Plugin**: `info.solidsoft.pitest`
+- **JUnit 5 plugin**: 1.2.3
+- **Target classes/tests**: `eu.describeit.plantflow.*`
+- **Threads**: available processors, at least 2
+- **Features**: `-FGROOVY` (covers Groovy)
 - **Output formats**: XML, HTML
 - **Timestamped reports**: Disabled
+
+Configured centrally in the root `build.gradle.kts` through Groovy
+bean-property interop, so the root script does not need the PIT plugin's
+classes on its compile classpath. In `:cli`, `main` is in `excludedMethods`:
+it only delegates to `execute()` and calls `System.exit`, which cannot be
+intercepted in-process on JDK 25 (SecurityManager is permanently disabled) —
+that path is covered by the forked-JVM test in `PlantFlowCliSpec`.
 
 ### Tasks
 

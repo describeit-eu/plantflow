@@ -23,6 +23,40 @@ coordinates them and contains no source code.
 
 Build everything from the root: `./gradlew build` builds all subprojects.
 
+## Build
+
+The root `build.gradle.kts` only coordinates the subprojects — it contains no
+source code. Shared settings live there so the subprojects stay consistent:
+group `eu.describeit`, version `1.0-SNAPSHOT`, `mavenCentral()`, and the pinned
+dependency versions in `rootProject.extra` (Groovy 5.1.2, SLF4J 2.0.19,
+Logback 1.6.3, JUnit 6.1.3, Spock 2.4-groovy-5.0, Jackson 2.22.2, picocli
+4.7.7, PlantUML-MIT 1.2026.10). PlantUML is always the MIT-licensed
+`net.sourceforge.plantuml:plantuml-mit` artifact — never the GPL `plantuml`
+artifact — and only in `cli` (ADR-0013; `core` has no PlantUML dependency).
+
+`core` and `cli` use the JDK 25 toolchain. Tests run on JUnit 5 (Jupiter +
+platform launcher) and Spock; byte-buddy and objenesis enable Spock class
+mocking of concrete types. `core` exposes shared test fixtures
+(`java-test-fixtures`: provider test doubles, ServiceLoader registration,
+external-provider compiler) that `cli` tests also consume via
+`testFixtures(project(":core"))`. `core` depends on `slf4j-api` only — its
+classes log through `groovy.util.logging.Slf4j`, and the Logback backend is
+supplied by the `cli` app. `cli` declares `picocli` explicitly because
+`groovy-cli-picocli` exposes it as runtime-only while the CLI uses picocli
+types directly. The version printed by `plantflow --version` comes from
+`plantflow-version.properties`, expanded by `:cli:processResources`.
+
+The root `build`/`assemble`/`clean` lifecycle tasks (via the `base` plugin)
+are wired to the `ui` subproject: root `build` depends on `:ui:build`, root
+`clean` on `:ui:clean` (which keeps `ui/node_modules`, restorable via
+`npm ci`). `./gradlew :cli:serve` (group `application`, defined in
+`cli/build.gradle.kts`) depends on `:cli:installDist` and then runs the
+generated launcher's `serve` subcommand, with `-PserveArgs` pass-through —
+see `cli/AGENTS.md`. The `ui` Gradle tasks (`:ui:npmCi`, `:ui:npmUpdateLockfile`,
+`:ui:npmBuild`, `:ui:npmPrepare`, `:ui:dev`, `:ui:start`, `:ui:test`,
+`:ui:testCoverage`, `:ui:smokeTest`) and the git-ignored `ui/.gradle/` Node.js
+runtime and npm cache are documented in `ui/AGENTS.md`.
+
 ## Issues
 
 Use `gh` CLI for all GitHub issue operations. On conventions: `docs/agents/issue-tracker.md`.
