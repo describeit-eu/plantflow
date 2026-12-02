@@ -1,14 +1,4 @@
 <script setup lang="ts">
-// /editor (spec #81, ADR-0013): split view with a CodeMirror 6 source editor
-// on the left and the Diagram Preview on the right. Edits re-render the
-// preview 300 ms after the last keystroke through the same-origin Nitro proxy
-// POST /api/render (which forwards to the cli Render Server, `plantflow serve`).
-// Source Navigation (ticket #86): clicking a clickable Preview Label in the
-// preview selects, scrolls to and highlights the matching source text in the
-// editor; the pure logic lives in app/lib/sourceNavigator.ts (the test seam).
-// Hyperlink clicks (ticket #87): an allowlisted href (http:, https:, mailto:)
-// additionally opens in a new tab with noopener,noreferrer — the window.open
-// call sits behind the injectable seam in app/lib/previewClick.ts.
 import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { SAMPLE_DIAGRAM } from '../lib/sampleDiagram'
 import { createRenderScheduler, SequenceTracker } from '../lib/renderPipeline'
@@ -16,33 +6,21 @@ import { sanitizeSvg } from '../lib/sanitizeSvg'
 import { createSourceNavigator, type LabeledTextElement, type SelectionRange } from '../lib/sourceNavigator'
 import { routePreviewClick } from '../lib/previewClick'
 
-// Nothing is persisted: a reload restores the built-in sample diagram.
 const source = ref<string>(SAMPLE_DIAGRAM)
-const svg = ref<string>('') // sanitised inline SVG of the last good render
+const svg = ref<string>('')
 const syntaxError = ref<{ line: number | null; message: string } | null>(null)
 const unavailable = ref<boolean>(false)
 
-/** The handle the SourceEditor component exposes to this page. */
 type SourceEditorHandle = {
-  /** Selects, scrolls to, highlights and focuses `range` in the editor. */
   selectRange: (range: SelectionRange) => void
 }
 
-// CodeMirror view handle (exposed by SourceEditor) and the preview surface.
 const sourceEditor = ref<SourceEditorHandle | null>(null)
 const previewSurface = ref<HTMLElement | null>(null)
 
-// The Source Navigator: extracts Preview Labels from the live preview DOM and
-// resolves clicks to selection ranges, with occurrence cycling. All matching
-// happens against the CURRENT editor document, never a stale snapshot.
 const sourceNavigator = createSourceNavigator()
-// Preview Labels of the currently shown preview, each PAIRED with its live
-// <text> element in the inserted DOM — derived from the DOM itself after each
-// render, so empty <text> fragments can never shift the element↔label pairing.
 let currentLabels: LabeledTextElement[] = []
 
-// Debounced render pipeline: each request carries a sequence number and
-// out-of-order responses are dropped (a slow, stale render never wins).
 const scheduler = createRenderScheduler({
   delayMs: 300,
   dispatch: (doc, seq) => {
@@ -51,12 +29,10 @@ const scheduler = createRenderScheduler({
 })
 const sequences = new SequenceTracker()
 
-// The proxy relays status + body unchanged; a non-JSON body reads as null.
 async function parseJsonBody<T>(response: Response): Promise<T | null> {
   return (await response.json().catch(() => null)) as T | null
 }
 
-// The `{line, message}` preview-error object built by the 422/else branches.
 function renderError(
   error: { line?: unknown; message?: unknown } | undefined,
   fallbackMessage: string,
@@ -76,27 +52,24 @@ async function sendRender(doc: string, seq: number): Promise<void> {
       body: JSON.stringify({ source: doc }),
     })
   } catch {
-    // Network failure talking to the UI's own origin: same as 503.
     if (sequences.accept(seq)) unavailable.value = true
     return
   }
-  if (!sequences.accept(seq)) return // a newer response was already applied
+  if (!sequences.accept(seq)) return
 
   if (response.status === 200) {
     const data = await parseJsonBody<{ svg?: unknown }>(response)
     if (typeof data?.svg === 'string') {
-      svg.value = sanitizeSvg(data.svg) // untrusted SVG, sanitised before inline insertion
+      svg.value = sanitizeSvg(data.svg)
       syntaxError.value = null
       unavailable.value = false
-      void refreshPreviewLabels() // mark clickable Preview Labels of the new preview
+      void refreshPreviewLabels()
     }
   } else if (response.status === 422) {
     const data = await parseJsonBody<{ error?: { line?: unknown; message?: unknown } }>(response)
-    // Keep the last good preview; show message + line below it.
     syntaxError.value = renderError(data?.error, 'Syntax error')
     unavailable.value = false
   } else if (response.status === 503) {
-    // Render Server unreachable: the editor keeps working, the next edit retries.
     unavailable.value = true
   } else {
     const data = await parseJsonBody<{ error?: { message?: unknown } }>(response)
@@ -106,42 +79,26 @@ async function sendRender(doc: string, seq: number): Promise<void> {
 }
 
 onMounted(() => {
-  // Initial render of the sample diagram on load (never during SSR).
   if (import.meta.client) scheduler.schedule(source.value)
-  // One delegated click handler on the preview surface: it survives the
-  // v-html replacement of the SVG after every render.
   previewSurface.value?.addEventListener('click', onPreviewClick)
 })
 watch(source, (doc) => {
-  sourceNavigator.reset() // any document change resets the occurrence cycle
-  void refreshPreviewLabels() // clickability is judged against the current document
-  if (import.meta.client) scheduler.schedule(doc) // never during SSR
+  sourceNavigator.reset()
+  void refreshPreviewLabels()
+  if (import.meta.client) scheduler.schedule(doc)
 })
 onBeforeUnmount(() => {
   scheduler.cancel()
   previewSurface.value?.removeEventListener('click', onPreviewClick)
 })
 
-/**
- * The ONE place the preview's <text> elements are queried: extracts the
- * Preview Labels of the LIVE inserted SVG, each paired with its own <text>
- * element (empty fragments are skipped on the same pass, so the element↔label
- * pairing is 1:1 by construction — never an index zip against a separately
- * parsed string).
- */
 function previewLabels(): LabeledTextElement[] {
   const surface = previewSurface.value
   return surface ? sourceNavigator.extractFromDocument(surface) : []
 }
 
-/**
- * After each successful render, marks the clickable Preview Labels of the
- * freshly inserted SVG with the clickable class (pointer cursor + hover
- * style). Only labels whose search text occurs in the current document are
- * clickable; unmatched (e.g. creole-transformed) labels stay inert.
- */
 async function refreshPreviewLabels(): Promise<void> {
-  await nextTick() // wait for v-html to insert the new SVG
+  await nextTick()
   currentLabels = previewLabels()
   for (const { el, label } of currentLabels) {
     if (sourceNavigator.isClickable(label, source.value)) {
@@ -152,25 +109,13 @@ async function refreshPreviewLabels(): Promise<void> {
   }
 }
 
-/**
- * Preview click → interception + Hyperlink policy + Source Navigation (tickets
- * #86/#87, spec #81). The pure routing lives in app/lib/previewClick.ts (the
- * test seam): every anchor click is intercepted (preventDefault), so the
- * editor page never navigates away; an allowlisted Hyperlink href (http:,
- * https:, mailto:) opens in a new tab with noopener,noreferrer while every
- * other scheme or relative target never opens; and Source Navigation runs on
- * the label's search text (the href for a Hyperlink) in both cases. The
- * clicked element is mapped to its label through the stored live-DOM pairing,
- * and the range is resolved against the CURRENT editor document.
- */
 function onPreviewClick(event: MouseEvent): void {
   const outcome = routePreviewClick(event, sourceNavigator, {
     surface: previewSurface.value,
     labels: currentLabels,
     document: source.value,
-    // windowOpen defaults to the browser's window.open
   })
-  if (outcome.range) sourceEditor.value?.selectRange(outcome.range) // select + scrollIntoView + highlight + focus
+  if (outcome.range) sourceEditor.value?.selectRange(outcome.range)
 }
 
 </script>
@@ -293,14 +238,11 @@ function onPreviewClick(event: MouseEvent): void {
   padding: 0.5rem;
 }
 
-/* Scaling of the inline SVG is left to the browser. */
 .preview-surface :deep(svg) {
   max-width: 100%;
   height: auto;
 }
 
-/* Clickable Preview Labels (Source Navigation, ticket #86): only labels whose
-   search text occurs in the current document get this class. */
 .preview-surface :deep(text.preview-label-clickable) {
   cursor: pointer;
 }

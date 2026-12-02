@@ -1,16 +1,7 @@
-// Vitest specs for the framework-free render pipeline (the test seam of the
-// /editor page's Diagram Preview): debounce + sequence stamping of render
-// requests, and stale-response tracking. The timers are injectable, so the
-// specs drive them manually and no real time passes.
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { SAMPLE_DIAGRAM } from '../app/lib/sampleDiagram'
 import { createRenderScheduler, SequenceTracker } from '../app/lib/renderPipeline'
 
-/**
- * A manual timer harness: captures the scheduled handlers instead of running
- * them, records the cleared handles, and lets a spec fire any captured handler
- * — including one that was "cleared" (a stale timer that still fires).
- */
 function manualTimers() {
   const handlers = new Map<unknown, () => void>()
   const cleared: unknown[] = []
@@ -31,10 +22,6 @@ function manualTimers() {
   }
 }
 
-/**
- * A render scheduler wired to a manual timer harness, plus the dispatched
- * [source, seq] pairs — the common setup of the debounce specs.
- */
 function schedulerWith(timers: ReturnType<typeof manualTimers>, delayMs = 300) {
   const dispatched: Array<[string, number]> = []
   const scheduler = createRenderScheduler({
@@ -54,10 +41,10 @@ describe('createRenderScheduler (debounce + sequence stamping)', () => {
   it('dispatches the source with its sequence number once the delay elapsed — not before', () => {
     const timers = manualTimers()
     const { scheduler, dispatched } = schedulerWith(timers)
-    expect(scheduler.latestSeq).toBe(0) // nothing scheduled yet
+    expect(scheduler.latestSeq).toBe(0) 
     scheduler.schedule(':Receive order;')
     expect(scheduler.latestSeq).toBe(1)
-    expect(dispatched).toEqual([]) // still inside the debounce delay
+    expect(dispatched).toEqual([]) 
     timers.fire(1)
     expect(dispatched).toEqual([[':Receive order;', 1]])
     expect(scheduler.latestSeq).toBe(1)
@@ -67,21 +54,21 @@ describe('createRenderScheduler (debounce + sequence stamping)', () => {
     const timers = manualTimers()
     const { scheduler, dispatched } = schedulerWith(timers)
     scheduler.schedule(':first edit;')
-    scheduler.schedule(SAMPLE_DIAGRAM) // the sample document is what the page schedules on open
+    scheduler.schedule(SAMPLE_DIAGRAM) 
     scheduler.schedule(':third edit;')
     expect(scheduler.latestSeq).toBe(3)
-    expect(timers.cleared).toEqual([1, 2]) // both earlier timers were cancelled
+    expect(timers.cleared).toEqual([1, 2]) 
     timers.fire(3)
-    expect(dispatched).toEqual([[':third edit;', 3]]) // only the latest source, once
+    expect(dispatched).toEqual([[':third edit;', 3]]) 
   })
 
   it('a stale timer that still fires after cancel dispatches nothing', () => {
     const timers = manualTimers()
     const { scheduler, dispatched } = schedulerWith(timers)
     scheduler.schedule(':doomed;')
-    scheduler.cancel() // e.g. the page is unmounted
+    scheduler.cancel() 
     expect(timers.cleared).toEqual([1])
-    timers.fire(1) // the clear did not take effect in time — the stale callback still runs
+    timers.fire(1) 
     expect(dispatched).toEqual([])
   })
 
@@ -89,7 +76,7 @@ describe('createRenderScheduler (debounce + sequence stamping)', () => {
     const timers = manualTimers()
     const { scheduler, dispatched } = schedulerWith(timers)
     scheduler.cancel()
-    expect(timers.cleared).toEqual([]) // no timer to clear
+    expect(timers.cleared).toEqual([]) 
     scheduler.schedule(':after cancel;')
     timers.fire(1)
     expect(dispatched).toEqual([[':after cancel;', 1]])
@@ -101,7 +88,7 @@ describe('createRenderScheduler (debounce + sequence stamping)', () => {
     scheduler.schedule(':first;')
     timers.fire(1)
     scheduler.schedule(':second;')
-    expect(timers.cleared).toEqual([]) // the fired timer needs no clearing
+    expect(timers.cleared).toEqual([]) 
     timers.fire(2)
     expect(dispatched).toEqual([
       [':first;', 1],
@@ -121,7 +108,6 @@ describe('createRenderScheduler (debounce + sequence stamping)', () => {
     expect(dispatched).toEqual([])
     vi.advanceTimersByTime(1)
     expect(dispatched).toEqual([[SAMPLE_DIAGRAM, 1]])
-    // cancel through the default clearTimeout as well
     scheduler.schedule(':cancelled;')
     scheduler.cancel()
     vi.advanceTimersByTime(1000)
@@ -133,9 +119,9 @@ describe('SequenceTracker (stale render responses)', () => {
   it('accepts the newest response and rejects any older one', () => {
     const tracker = new SequenceTracker()
     expect(tracker.accept(3)).toBe(true)
-    expect(tracker.accept(2)).toBe(false) // older than the newest applied: stale, dropped
+    expect(tracker.accept(2)).toBe(false) 
     expect(tracker.accept(1)).toBe(false)
-    expect(tracker.accept(3)).toBe(true) // equal to the newest is not older: accepted
+    expect(tracker.accept(3)).toBe(true) 
     expect(tracker.accept(4)).toBe(true)
     expect(tracker.accept(4)).toBe(true)
     expect(tracker.accept(0)).toBe(false)

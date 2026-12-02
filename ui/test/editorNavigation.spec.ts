@@ -1,11 +1,3 @@
-// Vitest specs for the CodeMirror half of Source Navigation (ticket #86; spec
-// #81 section "Preview ↔ editor wiring"): app/lib/editorNavigation.ts,
-// exercised against a REAL EditorView in the jsdom environment. This is the
-// one app/lib module that imports CodeMirror (the bridge between the pure
-// Source Navigator and the SourceEditor component), and the regression net for
-// the selectRange crash: passing `selection.main` (undefined on a
-// SelectionRange) to EditorView.scrollIntoView made every Preview Label click
-// throw "Cannot read properties of undefined (reading 'to')" inside dispatch.
 import { afterEach, describe, expect, it } from 'vitest'
 import { EditorState } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
@@ -14,7 +6,6 @@ import { rangeOf } from './helpers'
 
 const DOC = '@startuml\nstart\n:Receive order;\n:Ship order;\n:Ship order;\n:See the [[https://plantuml.com PlantUML documentation]];\nend\n@enduml\n'
 
-/** A real CodeMirror editor on a live DOM host, with the navigation highlight field installed. */
 function createEditor(doc: string = DOC): EditorView {
   const host = document.createElement('div')
   document.body.appendChild(host)
@@ -32,7 +23,6 @@ afterEach(() => {
   document.body.innerHTML = ''
 })
 
-/** The text covered by the Source Navigation highlight marks currently rendered in the editor DOM. */
 function highlightedTexts(): string[] {
   return Array.from(view!.dom.querySelectorAll('.cm-source-navigation-highlight')).map((el) => el.textContent ?? '')
 }

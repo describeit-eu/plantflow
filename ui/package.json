@@ -13,7 +13,9 @@
     "prepare": "nuxt prepare",
     "preview": "node .output/server/index.mjs",
     "test": "vitest run",
-    "test:coverage": "vitest run --coverage"
+    "test:coverage": "vitest run --coverage",
+    "lint": "node lint/no-comments.mjs",
+    "lint:update": "node lint/no-comments.mjs --update"
   },
   "dependencies": {
     "@codemirror/state": "6.7.6",

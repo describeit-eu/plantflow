@@ -1,11 +1,4 @@
 <script setup lang="ts">
-// CodeMirror 6 source editor for plain PlantUML text (no syntax highlighting).
-// The parent page mounts this component client-only via <ClientOnly>, because
-// CodeMirror needs a DOM — during SSR nothing is rendered here.
-// Exposes selectRange for Source Navigation (ticket #86, spec #81): the
-// /editor page calls it with the range the Source Navigator module resolved
-// from a clicked Preview Label; the CodeMirror dispatch itself lives in
-// app/lib/editorNavigation.ts (covered by test/editorNavigation.spec.ts).
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { EditorState } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
@@ -19,7 +12,6 @@ const emit = defineEmits<{ 'update:modelValue': [value: string] }>()
 const host = ref<HTMLElement | null>(null)
 let view: EditorView | null = null
 
-// Minimal dark theme matching the PlantFlow page.
 const editorTheme = EditorView.theme(
   {
     '&': { backgroundColor: '#10241a', color: '#e8f5ee' },
@@ -29,11 +21,6 @@ const editorTheme = EditorView.theme(
   { dark: true },
 )
 
-/**
- * Source Navigation: selects `range` in the editor, scrolls it into view, adds
- * the highlight mark over the same range and focuses the editor, so the user
- * can start typing at the selected text immediately.
- */
 function selectRange(range: SelectionRange): void {
   if (!view) return
   applySourceNavigation(view, range)
@@ -85,7 +72,6 @@ onBeforeUnmount(() => {
   outline: none;
 }
 
-/* Source Navigation highlight mark (stays visible after the editor loses focus). */
 .source-editor :deep(.cm-source-navigation-highlight) {
   background-color: rgba(126, 226, 168, 0.32);
   border-radius: 2px;

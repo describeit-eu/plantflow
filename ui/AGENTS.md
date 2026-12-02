@@ -38,6 +38,14 @@ first one (global numbering). On consumption rules: `../docs/agents/domain.md`.
   `.nuxt/tsconfig.json` (run `./gradlew :ui:npmPrepare` or any build first).
   Keep default SSR; the CodeMirror editor is mounted client-only via
   `<ClientOnly>`. No CSS framework.
+- **No comments (lint rule)**: comments are banned in the `ui` sources (`app/`,
+  `server/`, `test/`, `nuxt.config.ts`, `vitest.config.ts`). `npm run lint`
+  (`node lint/no-comments.mjs`, Gradle task `:ui:lint`, wired into `check`)
+  fails when any file's comment-line count exceeds its entry in
+  `lint/no-comments-baseline.json` — a ratchet: the baseline only ever goes
+  down (`npm run lint:update` after deleting comments). If a comment carries a
+  non-obvious decision, record it in this file or an ADR instead of in code.
+  `/// <reference ... />` directives are not comments and stay allowed.
 - **Frontend tests (Vitest rule)**: Vitest unit tests exist, but only for the
   modules in `app/lib` — no component tests and no end-to-end tests. They run
   in a jsdom environment (DOMParser/DOMPurify need a DOM) via the npm `test`
@@ -58,9 +66,11 @@ first one (global numbering). On consumption rules: `../docs/agents/domain.md`.
   `runtimeConfig.plantflowApiUrl` and relays status + body unchanged (503 with
   a distinguishable error when the Render Server is unreachable). The returned
   SVG is untrusted: `app/lib/sanitizeSvg.ts` sanitises it with DOMPurify's SVG
-  profile before inline insertion. Edit → render debounce (300 ms) and
-  sequence numbering live in the framework-free `app/lib/renderPipeline.ts`;
-  the sample document is `app/lib/sampleDiagram.ts`.
+  profile before inline insertion, and returns an empty string when DOMPurify
+  is unsupported — unsanitised markup is never inserted. Edit → render
+  debounce (300 ms) and sequence numbering live in the framework-free
+  `app/lib/renderPipeline.ts`; a slow, stale render response is always dropped
+  in favour of a newer one. The sample document is `app/lib/sampleDiagram.ts`.
 - **Source Navigation** (ticket #86, spec #81): `app/lib/sourceNavigator.ts` is
   the framework-free test seam — given sanitised SVG markup and the current
   document it extracts Preview Labels (one per non-empty SVG `<text>`
@@ -68,7 +78,15 @@ first one (global numbering). On consumption rules: `../docs/agents/domain.md`.
   clickability (raw, case-sensitive, non-overlapping substring search in the
   current document) and resolves clicks to `{from, to}` ranges with occurrence
   cycling; it also owns the Hyperlink scheme allowlist (`http:`, `https:`,
-  `mailto:`). `app/lib/previewClick.ts` routes preview clicks (ticket #87): every
+  `mailto:`). Decision records: labels extracted from the live inserted DOM
+  are paired with their `<text>` elements 1:1 by construction (empty fragments
+  are skipped on the same pass) — never index-zipped against a separately
+  parsed string; SVG markup is parsed as strict `image/svg+xml` first with a
+  `text/html` fallback, because DOMPurify-serialised markup can contain HTML
+  entities that are undefined in XML; the Hyperlink scheme is matched
+  case-insensitively after stripping leading whitespace/C0 control characters,
+  which a browser would also strip before resolving the scheme, so a padded
+  `" javascript:…"` href can never slip through. `app/lib/previewClick.ts` routes preview clicks (ticket #87): every
   anchor click is intercepted (`preventDefault`, so the page never navigates
   away), an allowlisted Hyperlink href opens in a new tab with
   `noopener,noreferrer` via the injectable `windowOpen` seam (every other
