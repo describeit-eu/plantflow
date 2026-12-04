@@ -1,4 +1,4 @@
-package eu.describeit.plantflow.cli
+package eu.describeit.plantflow.cli.server
 
 import spock.lang.Subject
 

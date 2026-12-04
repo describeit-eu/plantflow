@@ -1,4 +1,4 @@
-package eu.describeit.plantflow.cli
+package eu.describeit.plantflow.cli.render
 
 import net.sourceforge.plantuml.BlockUml
 import net.sourceforge.plantuml.ErrorUml
@@ -25,7 +25,7 @@ import java.lang.reflect.Field
  * profile.
  */
 @Subject(PlantUmlRenderer)
-class PlantUmlRendererSpec extends CliSpecSupport {
+class PlantUmlRendererSpec extends RenderSpecSupport {
 
     private final PlantUmlRenderer renderer = new PlantUmlRenderer()
 

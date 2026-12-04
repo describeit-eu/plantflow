@@ -1,6 +1,7 @@
 package eu.describeit.plantflow.cli
 
 import eu.describeit.plantflow.Marshaller
+import eu.describeit.plantflow.cli.server.RenderServerSpecSupport
 import groovy.cli.picocli.OptionAccessor
 import spock.lang.Subject
 import spock.lang.Timeout

@@ -1,6 +1,8 @@
-package eu.describeit.plantflow.cli
+package eu.describeit.plantflow.cli.server
 
 import com.sun.net.httpserver.HttpServer
+import eu.describeit.plantflow.cli.ServeCommand
+import eu.describeit.plantflow.cli.render.PlantUmlRenderer
 import groovy.transform.CompileStatic
 
 /**

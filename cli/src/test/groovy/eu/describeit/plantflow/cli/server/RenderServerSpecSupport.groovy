@@ -1,6 +1,10 @@
-package eu.describeit.plantflow.cli
+package eu.describeit.plantflow.cli.server
 
 import eu.describeit.plantflow.Marshaller
+import eu.describeit.plantflow.cli.CliDefinition
+import eu.describeit.plantflow.cli.ServeCommand
+import eu.describeit.plantflow.cli.render.PlantUmlRenderer
+import eu.describeit.plantflow.cli.render.RenderSpecSupport
 import groovy.cli.picocli.OptionAccessor
 
 import java.net.ConnectException
@@ -19,7 +23,7 @@ import java.time.Duration
  * forked {@code serve} JVMs, running {@code serve} on an interrupted thread).
  * The {@code serve}-command specs use the same base for the HTTP seam.
  */
-abstract class RenderServerSpecSupport extends CliSpecSupport {
+abstract class RenderServerSpecSupport extends RenderSpecSupport {
 
     /** The stdout prefix of the {@code serve} listening-address line. */
     protected static final String LISTENING_PREFIX = 'Render Server listening on '

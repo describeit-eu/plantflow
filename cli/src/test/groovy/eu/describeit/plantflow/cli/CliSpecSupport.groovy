@@ -1,11 +1,11 @@
 package eu.describeit.plantflow.cli
 
 import eu.describeit.plantflow.Marshaller
+import eu.describeit.plantflow.cli.render.PlantUmlRenderer
 import eu.describeit.plantflow.engine.Marking
 import eu.describeit.plantflow.engine.Place
 import eu.describeit.plantflow.engine.Token
 import groovy.cli.picocli.OptionAccessor
-import net.sourceforge.plantuml.security.SecurityProfile
 import spock.lang.Specification
 import spock.lang.TempDir
 
@@ -304,16 +304,6 @@ abstract class CliSpecSupport extends Specification {
     /** A diagram source whose {@code !include} reads the given local file — refused under the enforced {@code SANDBOX} profile (ticket #84). */
     protected static String includeLocalFileSource(File file) {
         return "@startuml\n!include ${file.absolutePath}\n:action;\n@enduml"
-    }
-
-    /**
-     * Installs PlantUML's permissive {@code INSECURE} profile, as a
-     * {@code PLANTUML_SECURITY_PROFILE} operator env var would set it, so the
-     * render must enforce {@code SANDBOX} itself; the class-level
-     * {@code cleanup} restores {@code SANDBOX} afterwards.
-     */
-    protected static void installPermissiveProfile() {
-        PlantUmlRenderer.setSecurityProfile(SecurityProfile.INSECURE)
     }
 
     // --- forked-JVM helpers ---------------------------------------------------------------

@@ -1,4 +1,4 @@
-package eu.describeit.plantflow.cli
+package eu.describeit.plantflow.cli.render
 
 import groovy.transform.CompileStatic
 import net.sourceforge.plantuml.BlockUml

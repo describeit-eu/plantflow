@@ -1,9 +1,11 @@
-package eu.describeit.plantflow.cli
+package eu.describeit.plantflow.cli.server
 
 import com.fasterxml.jackson.core.JsonProcessingException
 import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpHandler
 import eu.describeit.plantflow.Marshaller
+import eu.describeit.plantflow.cli.render.PlantUmlRenderer
+import eu.describeit.plantflow.cli.render.RenderOutcome
 import groovy.transform.CompileStatic
 
 /**

@@ -1,5 +1,6 @@
-package eu.describeit.plantflow.cli
+package eu.describeit.plantflow.cli.server
 
+import eu.describeit.plantflow.cli.render.PlantUmlRenderer
 import spock.lang.Subject
 
 import java.net.http.HttpResponse
