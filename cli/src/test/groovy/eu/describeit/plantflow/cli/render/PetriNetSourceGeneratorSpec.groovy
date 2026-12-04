@@ -148,6 +148,15 @@ class PetriNetSourceGeneratorSpec extends Specification {
             ['!procedure X()', '!end procedure']
     }
 
+    def 'loadLibrarySource reads the vendored library from the classpath'() {
+        expect:
+        String source = PetriNetSourceGenerator.loadLibrarySource(PetriNetSourceGenerator.LIBRARY_RESOURCE_PATH)
+        source.readLines().count { String line -> line == '@startuml' } == 1
+        source.contains('Author: Eden_06')
+        source.contains('License: MIT Licence')
+        source.contains('Version: 0.1.2')
+    }
+
     def 'loadLibrarySource fails loudly when the vendored resource is not on the classpath'() {
         when:
         PetriNetSourceGenerator.loadLibrarySource('/no/such/plantuml-petrinets.iuml')
@@ -197,12 +206,7 @@ class PetriNetSourceGeneratorSpec extends Specification {
     }
 
     private static List<String> libraryLines() {
-        return PetriNetSourceGenerator.stripDiagramWrapper(libraryText())
-    }
-
-    private static String libraryText() {
-        InputStream stream = PetriNetSourceGenerator.getResourceAsStream(PetriNetSourceGenerator.LIBRARY_RESOURCE_PATH)
-        assert stream != null: 'vendored plantuml-petrinets.iuml missing from the classpath'
-        return stream.getText('UTF-8')
+        return PetriNetSourceGenerator.stripDiagramWrapper(
+            PetriNetSourceGenerator.loadLibrarySource(PetriNetSourceGenerator.LIBRARY_RESOURCE_PATH))
     }
 }

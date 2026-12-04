@@ -68,10 +68,10 @@ class PetriNetSourceGenerator {
 
     private static void appendNodes(List<String> lines, PetriNetStructure net) {
         for (Place place : net.places) {
-            lines.add(INDENT + "Place(\"${escapeLabel(place.label)}\",P${place.index})")
+            lines.add(INDENT + "Place(\"${escapeLabel(place.label)}\",${placeAlias(place)})")
         }
         for (Transition transition : net.transitions) {
-            lines.add(INDENT + "HTrans(\"${escapeLabel(transition.label)}\",T${transition.index})")
+            lines.add(INDENT + "HTrans(\"${escapeLabel(transition.label)}\",${transitionAlias(transition)})")
         }
     }
 
@@ -79,10 +79,18 @@ class PetriNetSourceGenerator {
         IncidenceMatrix matrix = net.incidenceMatrix
         for (Place place : net.places) {
             for (Transition transition : net.transitions) {
-                addArc(lines, "P${place.index}", "T${transition.index}", matrix.getInputWeight(place.index, transition.index))
-                addArc(lines, "T${transition.index}", "P${place.index}", matrix.getOutputWeight(place.index, transition.index))
+                addArc(lines, placeAlias(place), transitionAlias(transition), matrix.getInputWeight(place.index, transition.index))
+                addArc(lines, transitionAlias(transition), placeAlias(place), matrix.getOutputWeight(place.index, transition.index))
             }
         }
+    }
+
+    private static String placeAlias(Place place) {
+        return "P${place.index}"
+    }
+
+    private static String transitionAlias(Transition transition) {
+        return "T${transition.index}"
     }
 
     private static void addArc(List<String> lines, String from, String to, int weight) {

@@ -59,3 +59,27 @@ Standards: pass (no hard violations; four minor smells, two actionable). Spec: p
 ACs met; ADR draft accepted as #95's input; renderability caveat flagged for #93). Worst per
 axis: Standards — alias-scheme duplication; Spec — the `@startuml`+`digraph` renderability risk
 for the follow-up ticket, documented in ADR-0014.
+
+## Resolution
+
+Implemented on branch `feature/92-vendor-petrinets-generator` (Refs: #92):
+
+1. **Alias-scheme duplication** — extracted private static helpers `placeAlias(Place)` and
+   `transitionAlias(Transition)` in `PetriNetSourceGenerator.groovy`; both `appendNodes` and
+   `appendArcs` now use them. Output stays byte-identical — the golden assertions in
+   `PetriNetSourceGeneratorSpec` (full-block equality, arc lines, escaping) pass unchanged.
+2. **Spec re-implementing the resource load** — `PetriNetSourceGeneratorSpec.libraryText()`
+   removed; `libraryLines()` now calls the package-private seam
+   `PetriNetSourceGenerator.loadLibrarySource(PetriNetSourceGenerator.LIBRARY_RESOURCE_PATH)`
+   (then `stripDiagramWrapper`). Added a positive spec for the seam
+   ("loadLibrarySource reads the vendored library from the classpath") alongside the existing
+   failure spec.
+3. **`addArc(lines, from, to, weight)` data clump** — left as-is: the method already centralises
+   arc emission and its four parameters are one cohesive tuple (from alias, to alias, weight);
+   introducing an arc value type would add a class without changing behaviour and would obscure
+   the golden-line mapping, so no refactor.
+
+Build results: `./gradlew :cli:check --console=plain` green (tests + CodeNarc strict +
+coverage); `./gradlew :cli:pitest --console=plain` green — 535 mutations, 524 killed (98%),
+0 without coverage; all 33 mutations in `PetriNetSourceGenerator` killed, zero survivors.
+ADR-0014 draft, generated source format, and feature scope untouched (owned by #95/#93).
