@@ -5,7 +5,6 @@ import eu.describeit.plantflow.engine.PetriNetBuilder
 import eu.describeit.plantflow.engine.PetriNetStructure
 import eu.describeit.plantflow.engine.Place
 import eu.describeit.plantflow.engine.Transition
-import spock.lang.Specification
 import spock.lang.Subject
 
 /**
@@ -17,7 +16,7 @@ import spock.lang.Subject
  * weight labels, the top-down {@code digraph}, and determinism.
  */
 @Subject(PetriNetSourceGenerator)
-class PetriNetSourceGeneratorSpec extends Specification {
+class PetriNetSourceGeneratorSpec extends RenderSpecSupport {
 
     private final PetriNetSourceGenerator generator = new PetriNetSourceGenerator()
 
@@ -29,19 +28,15 @@ class PetriNetSourceGeneratorSpec extends Specification {
         String source = generator.generate(net)
 
         then:
-        List<String> expectedLines = ['@startuml', '!pragma layout smetana'] + libraryLines() +
-            ['digraph PTnet {',
-             '  Place("p0",P0)',
-             '  Place("p1",P1)',
-             '  HTrans("t0",T0)',
-             '  HTrans("t1",T1)',
-             '  Arc(P0,T0,"2")',
-             '  Arc(T1,P0)',
-             '  Arc(T0,P1,"3")',
-             '  Arc(P1,T1)',
-             '}',
-             '@enduml']
-        source == expectedLines.join('\n') + '\n'
+        source == expectedSource([
+            '  Place("p0",P0)',
+            '  Place("p1",P1)',
+            '  HTrans("t0",T0)',
+            '  HTrans("t1",T1)',
+            '  Arc(P0,T0,"2")',
+            '  Arc(T1,P0)',
+            '  Arc(T0,P1,"3")',
+            '  Arc(P1,T1)'])
         source.readLines().count { String line -> line == '@startuml' } == 1
         source.readLines().count { String line -> line == '@enduml' } == 1
     }
@@ -87,8 +82,7 @@ class PetriNetSourceGeneratorSpec extends Specification {
         String source = generator.generate(net)
 
         then:
-        List<String> arcLines = source.readLines().findAll { String line -> line.trim().startsWith('Arc(') }
-        arcLines == ['  Arc(P0,T0,"2")', '  Arc(T1,P0)', '  Arc(T0,P1,"3")', '  Arc(P1,T1)']
+        linesStartingWith(source, 'Arc(') == ['  Arc(P0,T0,"2")', '  Arc(T1,P0)', '  Arc(T0,P1,"3")', '  Arc(P1,T1)']
     }
 
     def 'backslash and double-quote in labels are escaped'() {
@@ -140,60 +134,46 @@ class PetriNetSourceGeneratorSpec extends Specification {
 
         then:
         source.contains('  Place("only place",P0)')
-        !source.readLines().any { String line -> line.trim().startsWith('Arc(') }
+        linesStartingWith(source, 'Arc(').isEmpty()
     }
 
     def 'a net whose places list is null emits its transitions and no arcs'() {
         given: 'a structure with one transition but a null places list, so both place loops are skipped'
         Transition only = new Transition(0, 'lonely action', null, null)
-        PetriNetStructure net = Stub(PetriNetStructure) {
-            getPlaces() >> null
-            getTransitions() >> [only]
-            getIncidenceMatrix() >> new IncidenceMatrix(new int[0][1], new int[0][1])
-        }
+        PetriNetStructure net = stubNet(null, [only], new IncidenceMatrix(new int[0][1], new int[0][1]))
 
         when:
         String source = generator.generate(net)
 
         then:
         source.contains('  HTrans("lonely action",T0)')
-        !source.readLines().any { String line -> line.trim().startsWith('Place(') }
-        !source.readLines().any { String line -> line.trim().startsWith('Arc(') }
+        linesStartingWith(source, 'Place(').isEmpty()
+        linesStartingWith(source, 'Arc(').isEmpty()
     }
 
     def 'a net whose transitions list is null emits its places and no arcs'() {
         given: 'a structure with one place but a null transitions list, so both transition loops are skipped'
         Place only = new Place(0, 'only place')
-        PetriNetStructure net = Stub(PetriNetStructure) {
-            getPlaces() >> [only]
-            getTransitions() >> null
-            getIncidenceMatrix() >> new IncidenceMatrix(new int[1][0], new int[1][0])
-        }
+        PetriNetStructure net = stubNet([only], null, new IncidenceMatrix(new int[1][0], new int[1][0]))
 
         when:
         String source = generator.generate(net)
 
         then:
         source.contains('  Place("only place",P0)')
-        !source.readLines().any { String line -> line.trim().startsWith('HTrans(') }
-        !source.readLines().any { String line -> line.trim().startsWith('Arc(') }
+        linesStartingWith(source, 'HTrans(').isEmpty()
+        linesStartingWith(source, 'Arc(').isEmpty()
     }
 
     def 'an empty net emits an empty digraph: header and footer only'() {
         given: 'a structure with neither places nor transitions'
-        PetriNetStructure net = Stub(PetriNetStructure) {
-            getPlaces() >> []
-            getTransitions() >> []
-            getIncidenceMatrix() >> new IncidenceMatrix(new int[0][0], new int[0][0])
-        }
+        PetriNetStructure net = stubNet([], [], new IncidenceMatrix(new int[0][0], new int[0][0]))
 
         when:
         String source = generator.generate(net)
 
         then:
-        List<String> expectedLines = ['@startuml', '!pragma layout smetana'] + libraryLines() +
-            ['digraph PTnet {', '}', '@enduml']
-        source == expectedLines.join('\n') + '\n'
+        source == expectedSource([])
     }
 
     def 'stripDiagramWrapper removes the library own @startuml/@enduml wrapper lines'() {
@@ -202,13 +182,9 @@ class PetriNetSourceGeneratorSpec extends Specification {
             ['!procedure X()', '!end procedure']
     }
 
-    def 'loadLibrarySource reads the vendored library from the classpath'() {
+    def 'loadLibrarySource reads the vendored library from the classpath verbatim'() {
         expect:
-        String source = PetriNetSourceGenerator.loadLibrarySource(PetriNetSourceGenerator.LIBRARY_RESOURCE_PATH)
-        source.readLines().count { String line -> line == '@startuml' } == 1
-        source.contains('Author: Eden_06')
-        source.contains('License: MIT Licence')
-        source.contains('Version: 0.1.2')
+        PetriNetSourceGenerator.loadLibrarySource(PetriNetSourceGenerator.LIBRARY_RESOURCE_PATH) == vendoredLibraryText()
     }
 
     def 'loadLibrarySource fails loudly when the vendored resource is not on the classpath'() {
@@ -220,7 +196,7 @@ class PetriNetSourceGeneratorSpec extends Specification {
         e.message.contains('/no/such/plantuml-petrinets.iuml')
     }
 
-    // --- fixtures ---------------------------------------------------------------------------
+    // --- fixtures and helpers -----------------------------------------------------------------
 
     private static PetriNetStructure sequentialNet() {
         PetriNetBuilder builder = new PetriNetBuilder()
@@ -259,8 +235,29 @@ class PetriNetSourceGeneratorSpec extends Specification {
         return builder.build()
     }
 
+    /** The vendored library lines as the generator inlines them: the resource minus its own @startuml/@enduml wrapper. */
     private static List<String> libraryLines() {
-        return PetriNetSourceGenerator.stripDiagramWrapper(
-            PetriNetSourceGenerator.loadLibrarySource(PetriNetSourceGenerator.LIBRARY_RESOURCE_PATH))
+        return PetriNetSourceGenerator.stripDiagramWrapper(vendoredLibraryText())
+    }
+
+    /** The full expected generated source: @startuml, the smetana pragma, the inlined library, the digraph with {@code digraphBodyLines}, @enduml. */
+    private static String expectedSource(List<String> digraphBodyLines) {
+        List<String> lines = ['@startuml', '!pragma layout smetana'] + libraryLines() +
+            (['digraph PTnet {'] + digraphBodyLines + ['}', '@enduml'])
+        return lines.join('\n') + '\n'
+    }
+
+    /** The lines of {@code source} whose trimmed text starts with {@code prefix}, e.g. the {@code Arc(} lines. */
+    private static List<String> linesStartingWith(String source, String prefix) {
+        return source.readLines().findAll { String line -> line.trim().startsWith(prefix) }
+    }
+
+    /** A PetriNetStructure stub with the given places, transitions and Incidence Matrix (the null-list seams). */
+    private PetriNetStructure stubNet(List<Place> places, List<Transition> transitions, IncidenceMatrix matrix) {
+        return Stub(PetriNetStructure) {
+            getPlaces() >> places
+            getTransitions() >> transitions
+            getIncidenceMatrix() >> matrix
+        }
     }
 }

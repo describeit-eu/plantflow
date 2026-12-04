@@ -1,7 +1,5 @@
 package eu.describeit.plantflow.cli.render
 
-import spock.lang.Specification
-
 import java.security.MessageDigest
 
 /**
@@ -13,13 +11,13 @@ import java.security.MessageDigest
  * git blob c4dfa73f743e899337480285c70329d872239ce9); see ADR-0014 for the full
  * provenance record.
  */
-class VendoredPetrinetsLibrarySpec extends Specification {
+class VendoredPetrinetsLibrarySpec extends RenderSpecSupport {
 
     private static final String UPSTREAM_SHA256 = '37de5e46413800205451a6cb48e2e4f88c14bdfab9958d0b4665a581fea40b23'
 
     def 'the vendored plantuml-petrinets.iuml is byte-verbatim upstream v0.1.2 (SHA-256 pinned)'() {
         when:
-        byte[] bytes = resourceBytes()
+        byte[] bytes = vendoredLibraryBytes()
 
         then:
         bytes.length == 4759
@@ -28,7 +26,7 @@ class VendoredPetrinetsLibrarySpec extends Specification {
 
     def 'the author/licence header of the library is preserved as attribution'() {
         when:
-        String text = new String(resourceBytes(), 'UTF-8')
+        String text = vendoredLibraryText()
 
         then:
         text.startsWith("/'")
@@ -40,22 +38,12 @@ class VendoredPetrinetsLibrarySpec extends Specification {
 
     def 'the resource carries exactly one @startuml/@enduml wrapper for the generator to strip'() {
         when:
-        List<String> lines = new String(resourceBytes(), 'UTF-8').readLines()
+        List<String> lines = vendoredLibraryText().readLines()
 
         then:
         lines.count { String line -> line.trim() == '@startuml' } == 1
         lines.count { String line -> line.trim() == '@enduml' } == 1
         lines.first().trim() != '@startuml'
         lines.last().trim() == '@enduml'
-    }
-
-    private static byte[] resourceBytes() {
-        InputStream stream = VendoredPetrinetsLibrarySpec.getResourceAsStream(PetriNetSourceGenerator.LIBRARY_RESOURCE_PATH)
-        assert stream != null: 'vendored plantuml-petrinets.iuml missing from the classpath'
-        try {
-            return stream.bytes
-        } finally {
-            stream.close()
-        }
     }
 }
