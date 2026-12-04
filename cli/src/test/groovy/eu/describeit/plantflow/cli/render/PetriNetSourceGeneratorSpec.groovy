@@ -1,5 +1,6 @@
 package eu.describeit.plantflow.cli.render
 
+import eu.describeit.plantflow.engine.IncidenceMatrix
 import eu.describeit.plantflow.engine.PetriNetBuilder
 import eu.describeit.plantflow.engine.PetriNetStructure
 import eu.describeit.plantflow.engine.Place
@@ -140,6 +141,59 @@ class PetriNetSourceGeneratorSpec extends Specification {
         then:
         source.contains('  Place("only place",P0)')
         !source.readLines().any { String line -> line.trim().startsWith('Arc(') }
+    }
+
+    def 'a net whose places list is null emits its transitions and no arcs'() {
+        given: 'a structure with one transition but a null places list, so both place loops are skipped'
+        Transition only = new Transition(0, 'lonely action', null, null)
+        PetriNetStructure net = Stub(PetriNetStructure) {
+            getPlaces() >> null
+            getTransitions() >> [only]
+            getIncidenceMatrix() >> new IncidenceMatrix(new int[0][1], new int[0][1])
+        }
+
+        when:
+        String source = generator.generate(net)
+
+        then:
+        source.contains('  HTrans("lonely action",T0)')
+        !source.readLines().any { String line -> line.trim().startsWith('Place(') }
+        !source.readLines().any { String line -> line.trim().startsWith('Arc(') }
+    }
+
+    def 'a net whose transitions list is null emits its places and no arcs'() {
+        given: 'a structure with one place but a null transitions list, so both transition loops are skipped'
+        Place only = new Place(0, 'only place')
+        PetriNetStructure net = Stub(PetriNetStructure) {
+            getPlaces() >> [only]
+            getTransitions() >> null
+            getIncidenceMatrix() >> new IncidenceMatrix(new int[1][0], new int[1][0])
+        }
+
+        when:
+        String source = generator.generate(net)
+
+        then:
+        source.contains('  Place("only place",P0)')
+        !source.readLines().any { String line -> line.trim().startsWith('HTrans(') }
+        !source.readLines().any { String line -> line.trim().startsWith('Arc(') }
+    }
+
+    def 'an empty net emits an empty digraph: header and footer only'() {
+        given: 'a structure with neither places nor transitions'
+        PetriNetStructure net = Stub(PetriNetStructure) {
+            getPlaces() >> []
+            getTransitions() >> []
+            getIncidenceMatrix() >> new IncidenceMatrix(new int[0][0], new int[0][0])
+        }
+
+        when:
+        String source = generator.generate(net)
+
+        then:
+        List<String> expectedLines = ['@startuml', '!pragma layout smetana'] + libraryLines() +
+            ['digraph PTnet {', '}', '@enduml']
+        source == expectedLines.join('\n') + '\n'
     }
 
     def 'stripDiagramWrapper removes the library own @startuml/@enduml wrapper lines'() {
