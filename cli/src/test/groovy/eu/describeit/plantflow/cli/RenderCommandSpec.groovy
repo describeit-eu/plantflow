@@ -45,6 +45,22 @@ class RenderCommandSpec extends CliSpecSupport {
         stdout().isEmpty()
     }
 
+    def 'a renderer that throws a message-less exception exits 1 and reports the exception class name'() {
+        given:
+        PlantUmlRenderer throwing = Stub(PlantUmlRenderer) {
+            render(_) >> { throw new IllegalStateException() }
+        }
+        File puml = writePuml('valid.puml', SEQUENTIAL_PUML)
+
+        when:
+        int exitCode = new RenderCommand(throwing).run(puml, false, outStream(), errStream())
+
+        then:
+        exitCode == 1
+        stderr() == 'Render error: Rendering failed: IllegalStateException\n'
+        stdout().isEmpty()
+    }
+
     def 'a file that claims to be readable but cannot be read exits 1 with the I/O error message'() {
         given: 'a File that claims to be readable but whose path does not exist'
         File broken = stubFile(tempDir.resolve('gone.puml').toString(), true, true)
