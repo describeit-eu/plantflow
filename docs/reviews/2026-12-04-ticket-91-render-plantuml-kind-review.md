@@ -61,3 +61,21 @@ cleanup). Spec: pass (all #91 ACs met; no incorrect behaviour; two deliberate sc
 recorded above). Worst issue per axis: Standards — the fourth copy of the unreadable-file
 guard (pre-existing pattern); Spec — no `render` section in `README.md` (docs gap, addressed
 by ticket #95's docs pass / follow-up).
+
+## Resolution
+
+- **Docs gap (Spec axis):** closed — `README.md` now has a `render <file.puml>` section
+  (blind SANDBOX-enforced render, SVG on stdout, exit codes 0/1/2), matching the style of
+  the other subcommand sections. The `--kind petrinet` mode and the `--json` envelope are
+  deliberately left undocumented here; they land in later tickets of spec #90.
+- **Duplication smells (Standards axis):** accepted as-is for #91. The unreadable-file
+  guard copies, the `UTF_8`/"Rendering failed: " prefix duplication, and the
+  `(json, out, err)` data clump are pre-existing patterns inherited from the sibling
+  commands (`ValidateCommand`, `InspectCommand`, `RunCommand`, `RenderHandler`), not
+  introduced by this diff — refactoring them here would be scope creep. They are
+  candidates for a future cleanup ticket (e.g. one shared `CliOutput` helper for the
+  unreadable-file guard).
+- **Deliberate scope notes:** no code change, as recorded above — the catch-all render
+  error mirrors the Render Server's 500 path (ADR-0013), and the read-time `IOException`
+  uses the render-error shape; the ticket only specifies the unreadable/missing-file
+  report.
