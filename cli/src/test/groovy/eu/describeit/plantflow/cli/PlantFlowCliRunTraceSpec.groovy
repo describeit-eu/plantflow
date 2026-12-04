@@ -172,14 +172,8 @@ class PlantFlowCliRunTraceSpec extends CliSpecSupport {
 
     @Unroll
     def 'run-only option --trace given to #subcommand exits 2'() {
-        given:
-        File puml = writePuml('sequential.puml', SEQUENTIAL_PUML)
-
-        when:
-        int exitCode = runCli(subcommand, puml.path, '--trace')
-
-        then:
-        assertUsageError(exitCode, "Option '--trace' is not applicable to subcommand '${subcommand}'")
+        expect:
+        assertOptionNotApplicable(subcommand, '--trace')
 
         where:
         subcommand << ['validate', 'inspect']

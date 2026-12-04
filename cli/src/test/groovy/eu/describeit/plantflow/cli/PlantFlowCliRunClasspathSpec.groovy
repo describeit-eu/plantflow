@@ -150,14 +150,8 @@ class PlantFlowCliRunClasspathSpec extends CliSpecSupport {
 
     @Unroll
     def 'run-only option --classpath given to #subcommand exits 2'() {
-        given:
-        File puml = writePuml('sequential.puml', SEQUENTIAL_PUML)
-
-        when:
-        int exitCode = runCli(subcommand, puml.path, '--classpath', tempDir.toString())
-
-        then:
-        assertUsageError(exitCode, "Option '--classpath' is not applicable to subcommand '${subcommand}'")
+        expect:
+        assertOptionNotApplicable(subcommand, '--classpath', tempDir.toString())
 
         where:
         subcommand << ['validate', 'inspect']

@@ -97,14 +97,7 @@ class PlantFlowCliSpec extends CliSpecSupport {
         int exitCode = runCli('validate', missing, *jsonArgs(json))
 
         then:
-        exitCode == 1
-        if (json) {
-            parsedStdout().error.contains('Cannot read file')
-            parsedStdout().error.contains(missing)
-        } else {
-            stderr().contains('Cannot read file')
-            stderr().contains(missing)
-        }
+        assertUnreadableFileReport(json, exitCode, missing)
 
         where:
         json << [false, true]
@@ -115,8 +108,7 @@ class PlantFlowCliSpec extends CliSpecSupport {
         int exitCode = runCli('validate', tempDir.toString())
 
         then:
-        exitCode == 1
-        stderr().contains('Cannot read file')
+        assertUnreadableFileReport(false, exitCode, tempDir.toString())
     }
 
     // --- usage errors (exit 2) ------------------------------------------------------
@@ -219,9 +211,7 @@ class PlantFlowCliSpec extends CliSpecSupport {
         int exitCode = new ValidateCommand().run(unreadable, false, outStream(), errStream())
 
         then:
-        exitCode == 1
-        stderr().contains('Cannot read file')
-        stderr().contains('secret.puml')
+        assertUnreadableFileReport(false, exitCode, unreadable.path)
     }
 
     def 'run exits 1 and reports the I/O error message when reading an existing file fails'() {

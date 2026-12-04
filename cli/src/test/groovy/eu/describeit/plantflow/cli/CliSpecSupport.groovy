@@ -158,6 +158,56 @@ abstract class CliSpecSupport extends Specification {
         assertDual(json, jsonAssertions, textAssertions)
     }
 
+    // --- render helpers (ticket #91: the shared assertion blocks of the render specs) ----
+
+    /** Asserts a successful render: exit 0, empty stderr, and an SVG document on stdout containing each given label. */
+    protected void assertSvgSuccess(int exitCode, String... labels) {
+        assert exitCode == PlantFlowCli.EXIT_SUCCESS
+        assert stderr().isEmpty()
+        assert stdout().trim().startsWith('<svg')
+        labels.each { String label -> assert stdout().contains(label) }
+    }
+
+    /** Asserts a failed render: exit 1, the given fragments on stderr, and no SVG on stdout. */
+    protected void assertRenderFailure(int exitCode, String... stderrFragments) {
+        assert exitCode == PlantFlowCli.EXIT_FAILURE
+        stderrFragments.each { String fragment -> assert stderr().contains(fragment) }
+        assert stdout().isEmpty()
+    }
+
+    /**
+     * Asserts the standard unreadable-file report (exit 1) shared by the file subcommands
+     * (validate/inspect/run/render): in --json mode an error document on stdout naming
+     * 'Cannot read file' and the path (stderr stays empty), in text mode the exact stderr line.
+     */
+    protected void assertUnreadableFileReport(boolean json, int exitCode, String path) {
+        assertErrorOutput(json, exitCode,
+            { Map doc ->
+                assert doc.error.contains('Cannot read file')
+                assert doc.error.contains(path)
+                assert stderr().isEmpty()
+            },
+            "Cannot read file: '${path}'\n")
+        if (!json) {
+            assert stdout().isEmpty()
+        }
+    }
+
+    /** Runs {@code subcommand} on a fresh valid .puml with the inapplicable {@code optionArgs} and asserts the exit-2 usage error naming the first option. */
+    protected void assertOptionNotApplicable(String subcommand, String... optionArgs) {
+        File puml = writePuml('valid.puml', SEQUENTIAL_PUML)
+        int exitCode = runCli(subcommand, puml.path, *optionArgs)
+        assertUsageError(exitCode, "Option '${optionArgs[0]}' is not applicable to subcommand '${subcommand}'")
+    }
+
+    /** Asserts {@code --help} exits 0 and the usage footer lists each expected (trimmed) line, e.g. {@code 'render <file.puml>'}. */
+    protected void assertUsageFooterLists(String... expectedLines) {
+        int exitCode = runCli('--help')
+        assert exitCode == PlantFlowCli.EXIT_SUCCESS
+        List<String> lines = stdout().readLines()
+        expectedLines.each { String line -> assert lines.any { String footerLine -> footerLine.trim() == line } }
+    }
+
     // --- duplicate-label helpers (ticket #72) ----------------------------------------------
 
     /**
@@ -304,6 +354,15 @@ abstract class CliSpecSupport extends Specification {
     /** A diagram source whose {@code !include} reads the given local file — refused under the enforced {@code SANDBOX} profile (ticket #84). */
     protected static String includeLocalFileSource(File file) {
         return "@startuml\n!include ${file.absolutePath}\n:action;\n@enduml"
+    }
+
+    /**
+     * A source with a sandbox-escaping directive — a {@code !include} of a local file holding
+     * {@link #SECRET_TEXT}, or a {@code !includeurl} fetch — that the enforced {@code SANDBOX}
+     * profile must refuse (ticket #84; re-verified for render by ticket #91).
+     */
+    protected String sandboxEscapeSource(boolean useLocalFile) {
+        return useLocalFile ? includeLocalFileSource(writePuml('secret.txt', SECRET_TEXT)) : INCLUDEURL_SOURCE
     }
 
     // --- forked-JVM helpers ---------------------------------------------------------------

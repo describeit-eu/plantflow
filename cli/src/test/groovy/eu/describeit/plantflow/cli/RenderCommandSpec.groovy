@@ -15,17 +15,11 @@ import spock.lang.Unroll
 class RenderCommandSpec extends CliSpecSupport {
 
     def 'the default constructor renders with the real PlantUmlRenderer'() {
-        given:
-        File puml = writePuml('valid.puml', SEQUENTIAL_PUML)
-
         when:
-        int exitCode = new RenderCommand().run(puml, false, outStream(), errStream())
+        int exitCode = new RenderCommand().run(writePuml('valid.puml', SEQUENTIAL_PUML), false, outStream(), errStream())
 
         then:
-        exitCode == 0
-        stderr().isEmpty()
-        stdout().trim().startsWith('<svg')
-        stdout().contains('Hello world')
+        assertSvgSuccess(exitCode, 'Hello world')
     }
 
     def 'a renderer that throws exits 1 with a render error on stderr and no SVG on stdout'() {
@@ -33,16 +27,12 @@ class RenderCommandSpec extends CliSpecSupport {
         PlantUmlRenderer throwing = Stub(PlantUmlRenderer) {
             render(_) >> { throw new IllegalStateException('boom') }
         }
-        File puml = writePuml('valid.puml', SEQUENTIAL_PUML)
 
         when:
-        int exitCode = new RenderCommand(throwing).run(puml, false, outStream(), errStream())
+        int exitCode = new RenderCommand(throwing).run(writePuml('valid.puml', SEQUENTIAL_PUML), false, outStream(), errStream())
 
         then:
-        exitCode == 1
-        stderr().contains('Render error')
-        stderr().contains('boom')
-        stdout().isEmpty()
+        assertRenderFailure(exitCode, 'Render error', 'boom')
     }
 
     def 'a renderer that throws a message-less exception exits 1 and reports the exception class name'() {
@@ -50,10 +40,9 @@ class RenderCommandSpec extends CliSpecSupport {
         PlantUmlRenderer throwing = Stub(PlantUmlRenderer) {
             render(_) >> { throw new IllegalStateException() }
         }
-        File puml = writePuml('valid.puml', SEQUENTIAL_PUML)
 
         when:
-        int exitCode = new RenderCommand(throwing).run(puml, false, outStream(), errStream())
+        int exitCode = new RenderCommand(throwing).run(writePuml('valid.puml', SEQUENTIAL_PUML), false, outStream(), errStream())
 
         then:
         exitCode == 1
@@ -69,10 +58,7 @@ class RenderCommandSpec extends CliSpecSupport {
         int exitCode = new RenderCommand().run(broken, false, outStream(), errStream())
 
         then:
-        exitCode == 1
-        stderr().contains('Render error')
-        stderr().contains('No such file or directory')
-        stdout().isEmpty()
+        assertRenderFailure(exitCode, 'Render error', 'No such file or directory')
     }
 
     @Unroll
@@ -84,15 +70,7 @@ class RenderCommandSpec extends CliSpecSupport {
         int exitCode = new RenderCommand().run(unreadable, json, outStream(), errStream())
 
         then:
-        exitCode == 1
-        if (json) {
-            parsedStdout().error.contains('Cannot read file')
-            parsedStdout().error.contains('secret.puml')
-            stderr().isEmpty()
-        } else {
-            stderr() == "Cannot read file: '${unreadable.path}'\n"
-            stdout().isEmpty()
-        }
+        assertUnreadableFileReport(json, exitCode, unreadable.path)
 
         where:
         json << [false, true]

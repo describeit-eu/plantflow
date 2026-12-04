@@ -233,10 +233,7 @@ class PlantFlowCliInspectSpec extends CliSpecSupport {
         int exitCode = runCli('inspect', missing, *jsonArgs(json))
 
         then:
-        assertErrorOutput(json, exitCode, { doc ->
-            doc.error.contains('Cannot read file')
-            doc.error.contains(missing)
-        }, "Cannot read file: '${missing}'\n")
+        assertUnreadableFileReport(json, exitCode, missing)
 
         where:
         json << [false, true]
@@ -250,20 +247,15 @@ class PlantFlowCliInspectSpec extends CliSpecSupport {
         int exitCode = new InspectCommand().run(unreadable, false, outStream(), errStream())
 
         then:
-        exitCode == 1
-        stderr().contains('Cannot read file')
-        stderr().contains('secret.puml')
+        assertUnreadableFileReport(false, exitCode, unreadable.path)
     }
 
     // --- usage errors (exit 2) ---------------------------------------------------------
 
     @Unroll
     def "inspect with the run-only option '--#option' exits 2"() {
-        when:
-        int exitCode = runInspect('sequential.puml', SEQUENTIAL_PUML, *args)
-
-        then:
-        assertUsageError(exitCode, "Option '--${option}' is not applicable to subcommand 'inspect'")
+        expect:
+        assertOptionNotApplicable('inspect', *args)
 
         where:
         option      | args

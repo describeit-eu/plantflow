@@ -43,7 +43,7 @@ class RenderServerHardeningSpec extends RenderServerSpecSupport {
         given: 'a permissive profile (as an operator env var would set) and the server running'
         installPermissiveProfile()
         startServer()
-        String source = useLocalFile ? includeLocalFileSource(writePuml('secret.txt', SECRET_TEXT)) : INCLUDEURL_SOURCE
+        String source = sandboxEscapeSource(useLocalFile)
 
         when:
         HttpResponse<String> response = postJson([source: source])

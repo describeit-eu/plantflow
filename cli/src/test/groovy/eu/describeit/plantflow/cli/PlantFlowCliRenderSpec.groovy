@@ -21,18 +21,11 @@ class PlantFlowCliRenderSpec extends RenderSpecSupport {
     // --- success: the SVG document on stdout, exit 0 --------------------------------
 
     def 'render exits 0 and prints an SVG document containing the diagram labels to stdout'() {
-        given:
-        File puml = writePuml('valid.puml', SEQUENTIAL_PUML)
-
         when:
-        int exitCode = runCli('render', puml.path)
+        int exitCode = runPuml('render', 'valid.puml', SEQUENTIAL_PUML)
 
         then:
-        exitCode == 0
-        stderr().isEmpty()
-        stdout().trim().startsWith('<svg')
-        stdout().contains('Hello world')
-        stdout().contains('groovy goodness')
+        assertSvgSuccess(exitCode, 'Hello world', 'groovy goodness')
     }
 
     def 'render is blind: a source the PlantFlow parser would reject still renders (ADR-0013 render only)'() {
@@ -40,23 +33,16 @@ class PlantFlowCliRenderSpec extends RenderSpecSupport {
         int exitCode = runPuml('render', 'not-an-activity-diagram.puml', INVALID_PUML)
 
         then:
-        exitCode == 0
-        stderr().isEmpty()
-        stdout().trim().startsWith('<svg')
+        assertSvgSuccess(exitCode)
     }
 
     @Unroll
     def 'render accepts the global --json option without a usage error and prints the SVG (json: #json)'() {
-        given:
-        File puml = writePuml('valid.puml', SEQUENTIAL_PUML)
-
         when:
-        int exitCode = runCli('render', puml.path, *jsonArgs(json))
+        int exitCode = runPuml('render', 'valid.puml', SEQUENTIAL_PUML, *jsonArgs(json))
 
         then: 'the render-specific JSON envelope is a later ticket; the SVG goes to stdout as-is'
-        exitCode == 0
-        stdout().trim().startsWith('<svg')
-        stdout().contains('Hello world')
+        assertSvgSuccess(exitCode, 'Hello world')
 
         where:
         json << [false, true]
@@ -78,10 +64,7 @@ class PlantFlowCliRenderSpec extends RenderSpecSupport {
         int exitCode = runPuml('render', 'broken.puml', SYNTAX_ERROR_PUML)
 
         then:
-        exitCode == 1
-        stderr().contains('line 3')
-        stderr().contains('Syntax Error')
-        stdout().isEmpty()
+        assertRenderFailure(exitCode, 'line 3', 'Syntax Error')
     }
 
     def 'a source without @startuml exits 1 with the message and no line, and no SVG on stdout'() {
@@ -89,10 +72,8 @@ class PlantFlowCliRenderSpec extends RenderSpecSupport {
         int exitCode = runPuml('render', 'plain.puml', 'hello world')
 
         then:
-        exitCode == 1
-        stderr().contains('No @startuml')
+        assertRenderFailure(exitCode, 'No @startuml')
         !stderr().contains('line')
-        stdout().isEmpty()
     }
 
     // --- unreadable / missing file: the same report as validate/inspect --------------
@@ -106,15 +87,7 @@ class PlantFlowCliRenderSpec extends RenderSpecSupport {
         int exitCode = runCli('render', missing, *jsonArgs(json))
 
         then:
-        exitCode == 1
-        if (json) {
-            parsedStdout().error.contains('Cannot read file')
-            parsedStdout().error.contains(missing)
-        } else {
-            stderr().contains('Cannot read file')
-            stderr().contains(missing)
-            stdout().isEmpty()
-        }
+        assertUnreadableFileReport(json, exitCode, missing)
 
         where:
         json << [false, true]
@@ -141,9 +114,7 @@ class PlantFlowCliRenderSpec extends RenderSpecSupport {
         int exitCode = runCli('render', tempDir.toString())
 
         then:
-        exitCode == 1
-        stderr().contains('Cannot read file')
-        stdout().isEmpty()
+        assertUnreadableFileReport(false, exitCode, tempDir.toString())
     }
 
     // --- usage errors (exit 2) ---------------------------------------------------------
@@ -157,11 +128,8 @@ class PlantFlowCliRenderSpec extends RenderSpecSupport {
     }
 
     def 'render with an extra positional argument exits 2 and prints usage'() {
-        given:
-        File puml = writePuml('valid.puml', SEQUENTIAL_PUML)
-
         when:
-        int exitCode = runCli('render', puml.path, 'extra.puml')
+        int exitCode = runPuml('render', 'valid.puml', SEQUENTIAL_PUML, 'extra.puml')
 
         then:
         assertUsageError(exitCode, "Unexpected argument: 'extra.puml'")
@@ -169,14 +137,8 @@ class PlantFlowCliRenderSpec extends RenderSpecSupport {
 
     @Unroll
     def 'an option that does not apply to render exits 2 and prints usage (#optionArgs)'() {
-        given:
-        File puml = writePuml('valid.puml', SEQUENTIAL_PUML)
-
-        when:
-        int exitCode = runCli('render', puml.path, *optionArgs)
-
-        then:
-        assertUsageError(exitCode, "Option '${optionArgs[0]}' is not applicable to subcommand 'render'")
+        expect:
+        assertOptionNotApplicable('render', *optionArgs)
 
         where:
         optionArgs << [['--token', '{}'], ['--host', '0.0.0.0'], ['--max-steps', '5'], ['--trace']]
@@ -196,16 +158,8 @@ class PlantFlowCliRenderSpec extends RenderSpecSupport {
     }
 
     def '--help lists render <file.puml> in the usage footer next to the other subcommands'() {
-        when:
-        int exitCode = runCli('--help')
-
-        then:
-        exitCode == 0
-        stdout().readLines().any { String line -> line.trim() == 'render <file.puml>' }
-        stdout().readLines().any { String line -> line.trim() == 'validate <file.puml>' }
-        stdout().readLines().any { String line -> line.trim() == 'inspect <file.puml>' }
-        stdout().readLines().any { String line -> line.trim() == 'run <file.puml>' }
-        stdout().readLines().any { String line -> line.trim() == 'serve' }
+        expect:
+        assertUsageFooterLists('render <file.puml>', 'validate <file.puml>', 'inspect <file.puml>', 'run <file.puml>', 'serve')
     }
 
     // --- ticket #91 / #84: the SANDBOX security profile is enforced on every render -----
@@ -213,14 +167,12 @@ class PlantFlowCliRenderSpec extends RenderSpecSupport {
     def 'render succeeds under an active permissive profile because the renderer enforces SANDBOX itself'() {
         given: 'a permissive profile installed, as a PLANTUML_SECURITY_PROFILE env var would set'
         installPermissiveProfile()
-        File puml = writePuml('valid.puml', SEQUENTIAL_PUML)
 
         when:
-        int exitCode = runCli('render', puml.path)
+        int exitCode = runPuml('render', 'valid.puml', SEQUENTIAL_PUML)
 
         then:
-        exitCode == 0
-        stdout().trim().startsWith('<svg')
+        assertSvgSuccess(exitCode)
         SecurityUtils.getSecurityProfile() == SecurityProfile.SANDBOX
     }
 
@@ -228,15 +180,13 @@ class PlantFlowCliRenderSpec extends RenderSpecSupport {
     def 'render refuses #directive even with a permissive profile active and never renders it unsandboxed'() {
         given: 'a permissive profile installed, as an operator env var would set'
         installPermissiveProfile()
-        String source = useLocalFile ? includeLocalFileSource(writePuml('secret.txt', SECRET_TEXT)) : INCLUDEURL_SOURCE
-        File puml = writePuml('include.puml', source)
+        File puml = writePuml('include.puml', sandboxEscapeSource(useLocalFile))
 
         when:
         int exitCode = runCli('render', puml.path)
 
         then: 'exit 1, an error on stderr, no SVG and no leaked content on stdout, SANDBOX active again'
-        exitCode == 1
-        !stdout().contains('<svg')
+        assertRenderFailure(exitCode)
         !stdout().contains(SECRET_TEXT)
         !stderr().isEmpty()
         SecurityUtils.getSecurityProfile() == SecurityProfile.SANDBOX
