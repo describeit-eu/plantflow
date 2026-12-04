@@ -18,6 +18,7 @@ class CliDefinition {
     static final String CMD_VALIDATE = 'validate'
     static final String CMD_INSPECT = 'inspect'
     static final String CMD_RUN = 'run'
+    static final String CMD_RENDER = 'render'
     static final String CMD_SERVE = 'serve'
 
     static final String OPT_HELP = 'help'
@@ -62,6 +63,7 @@ class CliDefinition {
         register(CMD_VALIDATE, [])
         register(CMD_INSPECT, [])
         register(CMD_RUN, RUN_ONLY_OPTIONS)
+        register(CMD_RENDER, [])
         register(CMD_SERVE, SERVE_ONLY_OPTIONS)
     }
 

@@ -16,6 +16,13 @@ UI's Diagram Preview. It uses the MIT-licensed
 `plantuml` artifact, never in `core`), binds localhost by default, enforces
 the 1 MiB request limit, and forces PlantUML's `SANDBOX` security profile.
 
+`plantflow render` (spec #90, ticket #91): a one-shot `render <file.puml>`
+subcommand that renders the file's raw PlantUML source through the same
+PlantUML renderer as the Render Server — enforcing the `SANDBOX` profile on
+every render — and prints the SVG to stdout, exit 0. Render only, no Activity
+Diagram Parser validation (ADR-0013); the `--kind petrinet` mode and the
+`--json` envelope are later tickets of spec #90.
+
 ## Domain
 
 Context glossary: `GLOSSARY.md` (Firing Trace, Render Server); engine terms

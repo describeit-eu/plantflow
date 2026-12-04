@@ -126,6 +126,8 @@ class PlantFlowCli {
                 return new InspectCommand().run(file, json, out, err)
             case CliDefinition.CMD_RUN:
                 return RunCommand.run(file, options, json, out, err)
+            case CliDefinition.CMD_RENDER:
+                return new RenderCommand().run(file, json, out, err)
             default:
                 return EXIT_USAGE
         }
