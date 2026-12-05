@@ -57,6 +57,14 @@ class PlantFlowCliRenderSpec extends RenderSpecSupport {
         assertUsageError(exitCode, "Unknown --kind value: 'dot'")
     }
 
+    def 'an unknown --kind value without a .puml argument exits 2 with the unknown-kind error, not the missing-file error'() {
+        when: 'only render and --kind are given, no <file.puml> positional'
+        int exitCode = runCli('render', '--kind', 'dot')
+
+        then: 'the --kind validation precedes the missing <file.puml> check'
+        assertUsageError(exitCode, "Unknown --kind value: 'dot'")
+    }
+
     def 'render --kind without a value exits 2 and prints usage'() {
         given:
         File puml = writePuml('valid.puml', SEQUENTIAL_PUML)
