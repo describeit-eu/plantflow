@@ -3,6 +3,7 @@ package eu.describeit.plantflow.cli
 import eu.describeit.plantflow.ActivityDiagramParser
 import eu.describeit.plantflow.cli.render.PetriNetRenderer
 import eu.describeit.plantflow.cli.render.PlantUmlRenderer
+import eu.describeit.plantflow.cli.render.RenderEnvelope
 import eu.describeit.plantflow.cli.render.RenderOutcome
 import eu.describeit.plantflow.engine.PetriNetStructure
 import groovy.transform.CompileStatic
@@ -45,11 +46,6 @@ class RenderCommand {
     private static final String MSG_ON_LINE = 'Render error on line '
     private static final String MSG_FAILED = 'Rendering failed: '
     private static final String UTF_8 = 'UTF-8'
-    // the /api/render payload keys (ticket #94), the same names the Render Server's RenderHandler emits
-    private static final String KEY_SVG = 'svg'
-    private static final String KEY_ERROR = 'error'
-    private static final String KEY_LINE = 'line'
-    private static final String KEY_MESSAGE = 'message'
 
     private final PlantUmlRenderer renderer
     private final PetriNetRenderer petriNetRenderer
@@ -90,7 +86,7 @@ class RenderCommand {
      */
     private static int reportRenderError(CliOutput cli, Integer line, String message) {
         String text = line == null ? "${MSG_RENDER_ERROR}: ${message}" : "${MSG_ON_LINE}${line}: ${message}"
-        cli.emit([(KEY_ERROR): [(KEY_LINE): line, (KEY_MESSAGE): message]]) {
+        cli.emit(RenderEnvelope.of(RenderOutcome.error(line, message))) {
             cli.err.println(text)
         }
         return PlantFlowCli.EXIT_FAILURE
@@ -167,7 +163,7 @@ class RenderCommand {
         if (outcome.error) {
             return reportRenderError(cli, outcome.line, outcome.message)
         }
-        cli.emit([(KEY_SVG): outcome.svg]) {
+        cli.emit(RenderEnvelope.of(outcome)) {
             out.println(outcome.svg)
         }
         return 0

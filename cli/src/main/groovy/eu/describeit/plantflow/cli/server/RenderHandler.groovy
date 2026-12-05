@@ -5,6 +5,7 @@ import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpHandler
 import eu.describeit.plantflow.Marshaller
 import eu.describeit.plantflow.cli.render.PlantUmlRenderer
+import eu.describeit.plantflow.cli.render.RenderEnvelope
 import eu.describeit.plantflow.cli.render.RenderOutcome
 import groovy.transform.CompileStatic
 
@@ -33,10 +34,6 @@ class RenderHandler implements HttpHandler {
     private static final String CONTENT_TYPE = 'application/json; charset=utf-8'
     private static final String HEADER_CONTENT_TYPE = 'Content-Type'
     private static final String KEY_SOURCE = 'source'
-    private static final String KEY_SVG = 'svg'
-    private static final String KEY_ERROR = 'error'
-    private static final String KEY_LINE = 'line'
-    private static final String KEY_MESSAGE = 'message'
     private static final int STATUS_OK = 200
     private static final int STATUS_BAD_REQUEST = 400
     private static final int STATUS_METHOD_NOT_ALLOWED = 405
@@ -87,7 +84,7 @@ class RenderHandler implements HttpHandler {
     }
 
     private static Map<String, Object> errorPayload(String message) {
-        return [(KEY_ERROR): [(KEY_MESSAGE): message]]
+        return [(RenderEnvelope.KEY_ERROR): [(RenderEnvelope.KEY_MESSAGE): message]]
     }
 
     private static void respond(HttpExchange exchange, Response response) throws IOException {
@@ -133,11 +130,12 @@ class RenderHandler implements HttpHandler {
             outcome = renderer.render(source)
         } catch (Exception e) {
             // plain concatenation keeps the message a JSON string (a GString would marshal as an object)
-            return new Response(STATUS_INTERNAL_ERROR, [(KEY_ERROR): [(KEY_LINE): null, (KEY_MESSAGE): MSG_RENDER_FAILED + (e.message ?: e.class.simpleName)]])
+            RenderOutcome failure = RenderOutcome.error(null, MSG_RENDER_FAILED + (e.message ?: e.class.simpleName))
+            return new Response(STATUS_INTERNAL_ERROR, RenderEnvelope.of(failure))
         }
         if (outcome.error) {
-            return new Response(STATUS_SYNTAX_ERROR, [(KEY_ERROR): [(KEY_LINE): outcome.line, (KEY_MESSAGE): outcome.message]])
+            return new Response(STATUS_SYNTAX_ERROR, RenderEnvelope.of(outcome))
         }
-        return new Response(STATUS_OK, [(KEY_SVG): outcome.svg])
+        return new Response(STATUS_OK, RenderEnvelope.of(outcome))
     }
 }
