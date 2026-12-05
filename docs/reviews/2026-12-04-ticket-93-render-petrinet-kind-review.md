@@ -60,3 +60,29 @@ Standards: one hard violation (stale `cli/AGENTS.md` render paragraph) + minor s
 pass — faithful to #93; the encoding deviation is a documented, user-story-preserving resolution
 of an empirically discovered SANDBOX constraint. Worst per axis: Standards — stale AGENTS.md
 paragraph; Spec — none (deviation justified, ADR-0014 amends the spec text adequately).
+
+## Resolution
+
+Implemented on branch `feature/93-render-petrinet-kind` (Refs: #93):
+
+1. **Stale `cli/AGENTS.md` render paragraph (hard violation)** — rewritten to document the
+   landed `plantflow render [--kind plantuml|petrinet] <file.puml>`: `plantuml` (default) is the
+   blind SANDBOX render of the raw source (ADR-0013), `petrinet` parses + compiles + generates +
+   renders via the Petri Net Renderer as a class-diagram encoding under Smetana (ADR-0014);
+   only the render-specific `--json` envelope remains pending (ticket #94). The final docs pass
+   (incl. `cli/GLOSSARY.md`) stays with ticket #95.
+2. **Duplicated Code (runPetrinet/runPlantuml tail)** — extracted one private
+   `emitOutcome(RenderOutcome, CliOutput, PrintStream)` helper in `RenderCommand.groovy` for the
+   shared report-error → println(svg) → return 0 tail; both kinds call it. Behaviour is
+   byte-identical — `RenderCommandSpec`, `PlantFlowCliRenderSpec`, and
+   `PlantFlowCliRenderPetrinetSpec` pin stderr/stdout/exit codes and pass unchanged.
+3. **Duplicated literal ("Unknown --kind value")** — now the single constant
+   `CliDefinition.MSG_UNKNOWN_KIND`, defined next to `OPT_KIND` and referenced by both
+   `PlantFlowCli` and `RenderCommand`.
+4. **Middle Man** — accepted: `PetriNetRenderer.render`'s one-line delegation is the named,
+   injectable composition seam of ADR-0014 (generator + `PlantUmlRenderer` → `RenderOutcome`);
+   no change.
+5. **Primitive Obsession (`kind` as String)** — accepted per repo convention (`CliOptions` /
+   `CliDefinition` carry option values as Strings); no change.
+6. **Glossary gap ("Petri Net Renderer" in `cli/GLOSSARY.md`)** — deferred to ticket #95, which
+   owns the final docs pass.
