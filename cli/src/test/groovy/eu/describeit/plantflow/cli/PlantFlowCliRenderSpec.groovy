@@ -36,6 +36,38 @@ class PlantFlowCliRenderSpec extends RenderSpecSupport {
         assertSvgSuccess(exitCode)
     }
 
+    def 'the default kind is plantuml: --kind plantuml renders byte-identically to no --kind, still blind'() {
+        when:
+        int defaultExit = runPuml('render', 'not-an-activity-diagram.puml', INVALID_PUML)
+        String defaultOut = stdout()
+        resetBuffers()
+        int explicitExit = runPuml('render', 'not-an-activity-diagram.puml', INVALID_PUML, '--kind', 'plantuml')
+
+        then:
+        assertSvgSuccess(defaultExit)
+        assertSvgSuccess(explicitExit)
+        stdout() == defaultOut
+    }
+
+    def 'an unknown --kind value exits 2 and prints usage'() {
+        when:
+        int exitCode = runPuml('render', 'valid.puml', SEQUENTIAL_PUML, '--kind', 'dot')
+
+        then:
+        assertUsageError(exitCode, "Unknown --kind value: 'dot'")
+    }
+
+    def 'render --kind without a value exits 2 and prints usage'() {
+        given:
+        File puml = writePuml('valid.puml', SEQUENTIAL_PUML)
+
+        when:
+        int exitCode = runCli('render', puml.path, '--kind')
+
+        then:
+        assertUsageError(exitCode)
+    }
+
     @Unroll
     def 'render accepts the global --json option without a usage error and prints the SVG (json: #json)'() {
         when:
@@ -144,22 +176,33 @@ class PlantFlowCliRenderSpec extends RenderSpecSupport {
         optionArgs << [['--token', '{}'], ['--host', '0.0.0.0'], ['--max-steps', '5'], ['--trace']]
     }
 
+    @Unroll
+    def 'the render-only --kind option does not apply to #subcommand and exits 2 with usage'() {
+        expect:
+        assertOptionNotApplicable(subcommand, '--kind', 'petrinet')
+
+        where:
+        subcommand << ['validate', 'inspect', 'run', 'serve']
+    }
+
     // --- registration and usage footer --------------------------------------------------
 
-    def 'render is registered with the global options only and takes a <file.puml> argument'() {
+    def 'render is registered with the global options plus the render-only --kind and takes a <file.puml> argument'() {
         given:
         CliDefinition definition = new CliDefinition()
 
         expect:
         definition.isSubcommand('render')
         definition.subcommands().containsAll(['validate', 'inspect', 'run', 'render', 'serve'])
-        definition.applicableOptions('render') == (CliDefinition.GLOBAL_OPTIONS as Set)
+        definition.applicableOptions('render') == (CliDefinition.GLOBAL_OPTIONS + CliDefinition.RENDER_ONLY_OPTIONS) as Set
         CliDefinition.takesFileArg('render')
     }
 
-    def '--help lists render <file.puml> in the usage footer next to the other subcommands'() {
+    def '--help lists render <file.puml> in the usage footer next to the other subcommands and documents --kind'() {
         expect:
         assertUsageFooterLists('render <file.puml>', 'validate <file.puml>', 'inspect <file.puml>', 'run <file.puml>', 'serve')
+        runCli('--help') == 0
+        stdout().contains('--kind')
     }
 
     // --- ticket #91 / #84: the SANDBOX security profile is enforced on every render -----

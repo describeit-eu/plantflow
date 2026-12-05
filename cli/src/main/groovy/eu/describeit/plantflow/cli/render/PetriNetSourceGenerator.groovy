@@ -12,16 +12,24 @@ import groovy.transform.CompileStatic
  * so the same net always yields identical text. The emitted text is one
  * {@code @startuml} block containing the {@code !pragma layout smetana} pragma
  * (PlantUML's bundled pure-Java Graphviz replacement — no external {@code dot}
- * binary), the macro definitions of the vendored plantuml-petrinets library
+ * binary) and the macro definitions of the vendored plantuml-petrinets library
  * inlined with its own {@code @startuml}/{@code @enduml} wrapper stripped (the
- * enforced {@code SANDBOX} profile forbids {@code !include}), and a top-down
- * {@code digraph} (no {@code LeftToRight()}). Each Place is emitted via the
- * library's {@code Place} macro keyed by alias {@code P<index>} with the Place
- * label as display name, each Transition via {@code HTrans} keyed by
- * {@code T<index>}; backslash and double-quote in labels are escaped; one
- * {@code Arc} per non-zero Incidence Matrix entry in each direction (input
+ * enforced {@code SANDBOX} profile forbids {@code !include}). The net itself is
+ * emitted as direct class-diagram lines mirroring the library's {@code Place}/
+ * {@code HTrans}/{@code Arc} semantics — not as macro calls and not as DOT —
+ * because (verified against the resolved plantuml-mit 1.2026.10, ADR-0014):
+ * DOT only parses inside {@code @startdot} and DOT→SVG is suppressed under the
+ * enforced {@code SANDBOX} profile (upstream issue #2495), while macro arguments
+ * cannot carry double quotes; class-diagram lines render through the bundled
+ * Smetana engine. Each Place is an {@code interface} keyed by alias
+ * {@code P<index>} with the Place label as display name (rendered as a circle),
+ * each Transition a {@code class} keyed by {@code T<index>}; backslash is
+ * escaped as {@code \\} and double-quote as {@code ""} in labels; one arc
+ * ({@code -->}) per non-zero Incidence Matrix entry in each direction (input
  * weight → place→transition, output weight → transition→place), labelled with
- * the weight when greater than 1. Styling is plain (no Start/End colours).
+ * the weight when greater than 1. The class diagram is laid out top-down by
+ * default (no {@code left to right direction}). Styling is plain (no Start/End
+ * colours).
  */
 @CompileStatic
 class PetriNetSourceGenerator {
@@ -32,8 +40,10 @@ class PetriNetSourceGenerator {
     private static final String STARTUML = '@startuml'
     private static final String ENDUML = '@enduml'
     private static final String SMETANA_PRAGMA = '!pragma layout smetana'
-    private static final String DIGRAPH_HEADER = 'digraph PTnet {'
-    private static final String DIGRAPH_FOOTER = '}'
+    private static final String PLACE_LINE = 'interface'
+    private static final String TRANSITION_LINE = 'class'
+    private static final String ARC = ' --> '
+    private static final String WEIGHT_LABEL = ' : '
     private static final String INDENT = '  '
     private static final String NEWLINE = '\n'
     private static final String UTF_8 = 'UTF-8'
@@ -58,20 +68,18 @@ class PetriNetSourceGenerator {
     String generate(PetriNetStructure net) {
         List<String> lines = [STARTUML, SMETANA_PRAGMA]
         lines.addAll(libraryLines)
-        lines.add(DIGRAPH_HEADER)
         appendNodes(lines, net)
         appendArcs(lines, net)
-        lines.add(DIGRAPH_FOOTER)
         lines.add(ENDUML)
         return lines.join(NEWLINE) + NEWLINE
     }
 
     private static void appendNodes(List<String> lines, PetriNetStructure net) {
         for (Place place : net.places) {
-            lines.add(INDENT + "Place(\"${escapeLabel(place.label)}\",${placeAlias(place)})")
+            lines.add(INDENT + "${PLACE_LINE} \"${escapeLabel(place.label)}\" as ${placeAlias(place)}")
         }
         for (Transition transition : net.transitions) {
-            lines.add(INDENT + "HTrans(\"${escapeLabel(transition.label)}\",${transitionAlias(transition)})")
+            lines.add(INDENT + "${TRANSITION_LINE} \"${escapeLabel(transition.label)}\" as ${transitionAlias(transition)}")
         }
     }
 
@@ -95,12 +103,12 @@ class PetriNetSourceGenerator {
 
     private static void addArc(List<String> lines, String from, String to, int weight) {
         if (weight > 0) {
-            String weightLabel = weight > 1 ? ",\"${weight}\"" : ''
-            lines.add(INDENT + "Arc(${from},${to}${weightLabel})")
+            String weightLabel = weight > 1 ? "${WEIGHT_LABEL}${weight}" : ''
+            lines.add(INDENT + "${from}${ARC}${to}${weightLabel}")
         }
     }
 
     private static String escapeLabel(String label) {
-        return label.replace('\\', '\\\\').replace('"', '\\"')
+        return label.replace('\\', '\\\\').replace('"', '""')
     }
 }

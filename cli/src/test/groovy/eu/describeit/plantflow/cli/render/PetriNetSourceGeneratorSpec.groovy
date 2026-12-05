@@ -8,19 +8,22 @@ import eu.describeit.plantflow.engine.Transition
 import spock.lang.Subject
 
 /**
- * Unit spec for the petri-net source generator (ticket #92, spec #90): the pure
+ * Unit spec for the petri-net source generator (ticket #92, spec #90, ADR-0014): the pure
  * function {@code PetriNetStructure → petrinet PlantUML source String}. Golden-style
- * assertions on the emitted text: the {@code !pragma layout smetana} pragma, the
- * inlined plantuml-petrinets macros, the {@code P<index>}/{@code T<index>} aliases,
- * escaped labels, one arc per non-zero Incidence Matrix entry in each direction with
- * weight labels, the top-down {@code digraph}, and determinism.
+ * assertions on the emitted text: the {@code !pragma layout smetana} pragma, the inlined
+ * plantuml-petrinets macros, the class-diagram node and arc lines mirroring the library's
+ * Place/HTrans/Arc semantics (ticket #93's resolved incantation: DOT cannot render under
+ * the enforced SANDBOX profile, so the net is not emitted as DOT or macro calls), the
+ * {@code P<index>}/{@code T<index>} aliases, escaped labels, one arc per non-zero
+ * Incidence Matrix entry in each direction with weight labels, the top-down layout, and
+ * determinism.
  */
 @Subject(PetriNetSourceGenerator)
 class PetriNetSourceGeneratorSpec extends RenderSpecSupport {
 
     private final PetriNetSourceGenerator generator = new PetriNetSourceGenerator()
 
-    def 'the generated source is one @startuml block: smetana pragma, inlined macros, digraph, @enduml'() {
+    def 'the generated source is one @startuml block: smetana pragma, inlined macros, node and arc lines, @enduml'() {
         given:
         PetriNetStructure net = weightedNet()
 
@@ -29,14 +32,14 @@ class PetriNetSourceGeneratorSpec extends RenderSpecSupport {
 
         then:
         source == expectedSource([
-            '  Place("p0",P0)',
-            '  Place("p1",P1)',
-            '  HTrans("t0",T0)',
-            '  HTrans("t1",T1)',
-            '  Arc(P0,T0,"2")',
-            '  Arc(T1,P0)',
-            '  Arc(T0,P1,"3")',
-            '  Arc(P1,T1)'])
+            '  interface "p0" as P0',
+            '  interface "p1" as P1',
+            '  class "t0" as T0',
+            '  class "t1" as T1',
+            '  P0 --> T0 : 2',
+            '  T1 --> P0',
+            '  T0 --> P1 : 3',
+            '  P1 --> T1'])
         source.readLines().count { String line -> line == '@startuml' } == 1
         source.readLines().count { String line -> line == '@enduml' } == 1
     }
@@ -52,13 +55,29 @@ class PetriNetSourceGeneratorSpec extends RenderSpecSupport {
         List<String> lines = source.readLines()
         lines[0] == '@startuml'
         lines[1] == '!pragma layout smetana'
-        lines[2..<lines.indexOf('digraph PTnet {')] == libraryLines()
+        lines[2..<(2 + libraryLines().size())] == libraryLines()
         source.contains('!procedure Place(')
         source.contains('!procedure HTrans(')
         source.contains('!procedure Arc(')
         source.contains('Author: Eden_06')
         source.contains('License: MIT Licence')
         source.contains('Version: 0.1.2')
+    }
+
+    def 'the net is emitted as direct class-diagram lines, not as DOT statements and not as macro calls (ADR-0014 resolved incantation)'() {
+        given:
+        PetriNetStructure net = sequentialNet()
+
+        when:
+        List<String> body = bodyOf(generator.generate(net))
+
+        then:
+        body == ['  interface "Start" as P0', '  interface "End" as P1', '  class "do work" as T0', '  P0 --> T0', '  T0 --> P1']
+        !body.join('\n').contains('digraph')
+        !body.join('\n').contains('Place(')
+        !body.join('\n').contains('HTrans(')
+        !body.join('\n').contains('Arc(')
+        !body.join('\n').contains('shape=')
     }
 
     def 'places and transitions are keyed by P<index>/T<index> aliases with the label as display name'() {
@@ -69,9 +88,9 @@ class PetriNetSourceGeneratorSpec extends RenderSpecSupport {
         String source = generator.generate(net)
 
         then:
-        source.contains('  Place("Start",P0)')
-        source.contains('  HTrans("do work",T0)')
-        source.contains('  Place("End",P1)')
+        source.contains('  interface "Start" as P0')
+        source.contains('  class "do work" as T0')
+        source.contains('  interface "End" as P1')
     }
 
     def 'one arc per non-zero incidence entry in each direction, weights > 1 labelled, weight 1 unlabelled'() {
@@ -82,10 +101,10 @@ class PetriNetSourceGeneratorSpec extends RenderSpecSupport {
         String source = generator.generate(net)
 
         then:
-        linesStartingWith(source, 'Arc(') == ['  Arc(P0,T0,"2")', '  Arc(T1,P0)', '  Arc(T0,P1,"3")', '  Arc(P1,T1)']
+        linesContaining(source, ' --> ') == ['  P0 --> T0 : 2', '  T1 --> P0', '  T0 --> P1 : 3', '  P1 --> T1']
     }
 
-    def 'backslash and double-quote in labels are escaped'() {
+    def 'backslash is escaped as double backslash and double-quote as doubled quote in labels'() {
         given:
         PetriNetStructure net = escapedLabelNet()
 
@@ -93,22 +112,22 @@ class PetriNetSourceGeneratorSpec extends RenderSpecSupport {
         String source = generator.generate(net)
 
         then:
-        source.readLines().contains('  Place("back\\\\slash \\"quoted\\"",P0)')
-        source.readLines().contains('  HTrans("a\\\\b",T0)')
+        source.readLines().contains('  interface "back\\\\slash ""quoted""" as P0')
+        source.readLines().contains('  class "a\\\\b" as T0')
     }
 
-    def 'the digraph is top-down: no LeftToRight() call and no rankdir inside the digraph'() {
+    def 'the layout is top-down: the emitted body has no digraph, no rankdir, no LeftToRight(), no left-to-right direction'() {
         given:
         PetriNetStructure net = sequentialNet()
 
         when:
-        String source = generator.generate(net)
+        String body = bodyOf(generator.generate(net)).join('\n')
 
         then:
-        source.contains('digraph PTnet {')
-        String digraphSection = source.substring(source.indexOf('digraph'))
-        !digraphSection.contains('LeftToRight()')
-        !digraphSection.contains('rankdir')
+        !body.contains('digraph')
+        !body.contains('rankdir')
+        !body.contains('LeftToRight()')
+        !body.contains('left to right direction')
     }
 
     def 'deterministic: the same structure always yields identical text'() {
@@ -133,8 +152,8 @@ class PetriNetSourceGeneratorSpec extends RenderSpecSupport {
         String source = generator.generate(net)
 
         then:
-        source.contains('  Place("only place",P0)')
-        linesStartingWith(source, 'Arc(').isEmpty()
+        source.contains('  interface "only place" as P0')
+        linesContaining(source, ' --> ').isEmpty()
     }
 
     def 'a net whose places list is null emits its transitions and no arcs'() {
@@ -146,9 +165,9 @@ class PetriNetSourceGeneratorSpec extends RenderSpecSupport {
         String source = generator.generate(net)
 
         then:
-        source.contains('  HTrans("lonely action",T0)')
-        linesStartingWith(source, 'Place(').isEmpty()
-        linesStartingWith(source, 'Arc(').isEmpty()
+        source.contains('  class "lonely action" as T0')
+        linesContaining(source, 'interface ').isEmpty()
+        linesContaining(source, ' --> ').isEmpty()
     }
 
     def 'a net whose transitions list is null emits its places and no arcs'() {
@@ -160,12 +179,12 @@ class PetriNetSourceGeneratorSpec extends RenderSpecSupport {
         String source = generator.generate(net)
 
         then:
-        source.contains('  Place("only place",P0)')
-        linesStartingWith(source, 'HTrans(').isEmpty()
-        linesStartingWith(source, 'Arc(').isEmpty()
+        source.contains('  interface "only place" as P0')
+        linesContaining(source, 'class ').isEmpty()
+        linesContaining(source, ' --> ').isEmpty()
     }
 
-    def 'an empty net emits an empty digraph: header and footer only'() {
+    def 'an empty net emits no nodes and no arcs: header, pragma, inlined macros, @enduml only'() {
         given: 'a structure with neither places nor transitions'
         PetriNetStructure net = stubNet([], [], new IncidenceMatrix(new int[0][0], new int[0][0]))
 
@@ -240,16 +259,21 @@ class PetriNetSourceGeneratorSpec extends RenderSpecSupport {
         return PetriNetSourceGenerator.stripDiagramWrapper(vendoredLibraryText())
     }
 
-    /** The full expected generated source: @startuml, the smetana pragma, the inlined library, the digraph with {@code digraphBodyLines}, @enduml. */
-    private static String expectedSource(List<String> digraphBodyLines) {
-        List<String> lines = ['@startuml', '!pragma layout smetana'] + libraryLines() +
-            (['digraph PTnet {'] + digraphBodyLines + ['}', '@enduml'])
+    /** The full expected generated source: @startuml, the smetana pragma, the inlined library, the node/arc lines, @enduml. */
+    private static String expectedSource(List<String> bodyLines) {
+        List<String> lines = ['@startuml', '!pragma layout smetana'] + libraryLines() + bodyLines + ['@enduml']
         return lines.join('\n') + '\n'
     }
 
-    /** The lines of {@code source} whose trimmed text starts with {@code prefix}, e.g. the {@code Arc(} lines. */
-    private static List<String> linesStartingWith(String source, String prefix) {
-        return source.readLines().findAll { String line -> line.trim().startsWith(prefix) }
+    /** The node/arc lines of {@code source}: everything after the inlined library, without the trailing @enduml. */
+    private static List<String> bodyOf(String source) {
+        List<String> lines = source.readLines()
+        return lines[(2 + libraryLines().size())..<lines.size() - 1]
+    }
+
+    /** The lines of {@code source} containing {@code marker}, e.g. the {@code  --> } arc lines. */
+    private static List<String> linesContaining(String source, String marker) {
+        return source.readLines().findAll { String line -> line.contains(marker) }
     }
 
     /** A PetriNetStructure stub with the given places, transitions and Incidence Matrix (the null-list seams). */
