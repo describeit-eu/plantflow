@@ -2,9 +2,11 @@
 
 ## Status
 
-Accepted; vendoring and generator implemented (ticket #92, spec #90). The `render
---kind petrinet` end-to-end path landed with ticket #93 (spec #90); this ADR records
-the renderability incantation resolved empirically there (see Consequences).
+Accepted; implemented — vendoring and the generator with ticket #92, the `render
+--kind petrinet` end-to-end path with ticket #93, the `--json` envelope with
+ticket #94 (all spec #90). The renderability incantation below was resolved
+empirically during ticket #93 and amends spec #90's original digraph/macro
+wording (see Decision and Consequences).
 
 ## Context
 
@@ -48,6 +50,12 @@ has no `dot` binary, and `plantuml-mit` bundles the Smetana engine, hence the
   transition→place), labelled with the weight when greater than 1. The class diagram
   is laid out top-down by default (no `left to right direction`). Styling is plain
   (no Start/End colours).
+- This amends spec #90's Implementation Decisions, which originally specified a
+  top-down `digraph` emitted with the library's `Place`/`HTrans`/`Arc` macro
+  calls: under the enforced `SANDBOX` profile DOT→SVG is suppressed entirely
+  (Consequences), so the net is emitted as direct class-diagram lines instead.
+  The vendored library is still inlined verbatim — its macros are defined in the
+  generated block but never called.
 
 ## Considered Options
 

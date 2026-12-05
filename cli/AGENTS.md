@@ -17,7 +17,7 @@ UI's Diagram Preview. It uses the MIT-licensed
 the 1 MiB request limit, and forces PlantUML's `SANDBOX` security profile.
 
 `plantflow render [--kind plantuml|petrinet] <file.puml>` (spec #90, tickets
-#91 and #93, ADR-0013/ADR-0014): a one-shot `render` subcommand that prints an
+#91–#94, ADR-0013/ADR-0014): a one-shot `render` subcommand that prints an
 SVG to stdout, exit 0. `--kind plantuml` (the default) renders the file's raw
 PlantUML source blindly through the same PlantUML renderer as the Render
 Server — `SANDBOX` enforced on every render, no Activity Diagram Parser
@@ -36,7 +36,8 @@ prints one pretty-printed JSON document on stdout mirroring the Render Server's
 
 ## Domain
 
-Context glossary: `GLOSSARY.md` (Firing Trace, Render Server); engine terms
+Context glossary: `GLOSSARY.md` (Firing Trace, Petri Net Renderer, Render
+Server); engine terms
 come from `../core/GLOSSARY.md`. No cli-scoped ADRs yet; create `docs/adr/`
 here with the first one (global numbering). On consumption rules:
 `../docs/agents/domain.md`.
