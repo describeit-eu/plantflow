@@ -5,15 +5,15 @@ The PlantFlow web UI, where users edit an Activity Diagram's PlantUML source nex
 ## Language
 
 **Diagram Preview**:
-The rendered SVG picture of the Activity Diagram currently being edited: the `plantuml` tab (default) of the `/editor` preview pane, fed by the `plantuml` envelope of the dual-envelope `POST /api/render` response (spec #97).
+The `plantuml` tab (default) of the `/editor` preview pane: the blind PlantUML render of the Activity Diagram currently being edited, fed by the `plantuml` envelope of the dual-envelope `POST /api/render` response (spec #97).
 _Avoid_: Diagram image, render, viewer
 
 **Petri Net Preview**:
-The rendered SVG picture of the compiled Petri net of the Activity Diagram currently being edited: the `petrinet` tab of the `/editor` preview pane, fed by the `petrinet` envelope of the dual-envelope `POST /api/render` response (spec #97). Distinct from the Diagram Preview, which shows the blind PlantUML render of the raw source.
+The `petrinet` tab of the `/editor` preview pane: the compiled Petri net of the Activity Diagram currently being edited, fed by the `petrinet` envelope of the dual-envelope `POST /api/render` response (spec #97). Distinct from the Diagram Preview, which shows the raw source's render.
 _Avoid_: Net preview, graph view, compiled diagram
 
 **Preview Label**:
-One piece of visible text in the Diagram Preview, corresponding to a single SVG text fragment; a long or hyperlinked label may appear as several Preview Labels.
+One piece of visible text in the active preview tab (Diagram Preview or Petri Net Preview), corresponding to a single SVG text fragment; a long or hyperlinked label may appear as several Preview Labels.
 _Avoid_: Link, synthetic link, hotspot, link data
 
 **Hyperlink**:

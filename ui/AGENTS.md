@@ -2,7 +2,7 @@
 
 `ui` is the standalone PlantFlow web UI: a Nuxt 4 app written in TypeScript
 with default server-side rendering. `/` renders the PlantFlow-branded
-placeholder card with an "Open editor" link; `/editor` (spec #81, spec #97, ADR-0013 as amended in
+placeholder card with an "Open editor" link; `/editor` (spec #81, spec #97, ADR-0013 as amended —
 `../docs/adr/`) is a split view with a client-only CodeMirror 6 source editor
 on the left and a two-tab preview pane on the right (Diagram Preview, default,
 and Petri Net Preview), pre-filled with a built-in
