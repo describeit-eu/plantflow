@@ -48,3 +48,34 @@ Checked against ticket #94's ACs, spec #90 (user stories 9/10, Implementation De
 Standards: pass (no hard violations). Spec: pass (all #94 ACs met; three documented notes).
 Worst per axis: Standards — payload-key duplication with RenderHandler (accepted pattern);
 Spec — petrinet render-failure only reachable at the stub seam (documented, inherent).
+
+## Resolution (2026-12-05)
+
+Each documented note was re-verified against the code at `def56e5`; all three are
+non-actionable, so no code change was made.
+
+1. **Payload-key duplication with `RenderHandler` — accepted, no change.**
+   `RenderCommand` keeps its own private `KEY_SVG`/`KEY_ERROR`/`KEY_LINE`/`KEY_MESSAGE`
+   (`RenderCommand.groovy:49-52`), exactly as `RenderHandler` keeps its own
+   (`RenderHandler.groovy:36-39`) and `CliOutput` keeps `ERR_KEY` (`CliOutput.groovy:23`):
+   per-class key constants are the established repo pattern, and sharing them across the
+   CLI/server packages would create a new coupling the packages currently avoid.
+2. **Pretty-print vs compact server bodies — spec-conformant, no change.** Ticket #94
+   mandates "one pretty-printed JSON document", and `CliOutput.emit` honors that with
+   `Marshaller.toJson(payload, true)` (`CliOutput.groovy:41`, pretty printer in
+   `Marshaller.toJson`). The Render Server's compact bodies (`Marshaller.toJson(payload)`
+   in `RenderHandler.respond`) differ at byte level only; the `/api/render` mirroring
+   holds at the key/value contract level, which is what the ticket specifies.
+3. **Petrinet render-failure shape pinned at the `RenderCommand` stub seam — confirmed,
+   no new test needed.** `RenderCommandSpec` ("the petrinet kind reports a render-outcome
+   error as the `{"error": {"line": …, "message": …}}` envelope in --json mode") asserts
+   the exact payload `[error: [line: 12, message: 'Syntax Error?']]` in both modes via a
+   stubbed `PetriNetRenderer` returning `RenderOutcome.error(12, 'Syntax Error?')`.
+   Through the `PlantFlowCli.execute` seam a petrinet render failure is not triggerable:
+   `PetriNetSourceGenerator.generate` always emits a well-formed `@startuml`/`@enduml`
+   block whose labels are escaped (`escapeLabel` escapes `\` and `"`), so the generated
+   source is always valid PlantUML; `PlantFlowCliRenderPetrinetSpec` therefore covers only
+   success (both modes) plus the validation/unreadable-file reports. The execute-seam
+   failure shape is covered by the plantuml kind in `PlantFlowCliRenderSpec` (syntax
+   error → line 3, missing `@startuml` → `line: null`, both modes). The shape is pinned
+   wherever it is reachable.
