@@ -7,8 +7,9 @@ import spock.lang.Unroll
 import java.lang.reflect.Constructor
 
 /**
- * Unit spec for the shared {@link CliOptions} option-value reader used by both
- * {@code run} ({@link RunOptionsParser}) and {@code serve} ({@link ServeCommand}):
+ * Unit spec for the shared {@link CliOptions} option-value reader used by
+ * {@code run} ({@link RunOptionsParser}), {@code serve} ({@link ServeCommand}) and
+ * {@code render} ({@link PlantFlowCli}):
  * the private constructor, a matched option that carries a value, a matched
  * flag option that carries no value, and the null cases.
  */
@@ -41,6 +42,8 @@ class CliOptionsSpec extends CliSpecSupport {
         ['serve', '--host', '127.0.0.2', '--port', '9000'] | CliDefinition.OPT_HOST      | '127.0.0.2'
         ['serve', '--host', '127.0.0.2', '--port', '9000'] | CliDefinition.OPT_PORT      | '9000'
         ['serve', '--host', '127.0.0.2', '--port', '9000'] | CliDefinition.OPT_TOKEN     | null
+        ['render', 'flow.puml', '--kind', 'petrinet']      | CliDefinition.OPT_KIND      | 'petrinet'
+        ['render', 'flow.puml']                            | CliDefinition.OPT_KIND      | null
     }
 
     def 'optionValue returns null for a matched option whose value is null'() {

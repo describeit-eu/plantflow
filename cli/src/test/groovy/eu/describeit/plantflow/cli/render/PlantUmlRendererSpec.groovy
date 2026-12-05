@@ -110,7 +110,7 @@ class PlantUmlRendererSpec extends RenderSpecSupport {
     def 'render enforces SANDBOX even with a permissive profile active: #directive is refused and never leaks content'() {
         given: 'a permissive profile active before the render, as an operator env var would set'
         installPermissiveProfile()
-        String source = useLocalFile ? includeLocalFileSource(writePuml('secret.txt', SECRET_TEXT)) : INCLUDEURL_SOURCE
+        String source = sandboxEscapeSource(useLocalFile)
 
         when:
         RenderOutcome outcome = renderer.render(source)

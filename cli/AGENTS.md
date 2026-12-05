@@ -16,9 +16,29 @@ UI's Diagram Preview. It uses the MIT-licensed
 `plantuml` artifact, never in `core`), binds localhost by default, enforces
 the 1 MiB request limit, and forces PlantUML's `SANDBOX` security profile.
 
+`plantflow render [--kind plantuml|petrinet] <file.puml>` (spec #90, tickets
+#91–#94, ADR-0013/ADR-0014): a one-shot `render` subcommand that prints an
+SVG to stdout, exit 0. `--kind plantuml` (the default) renders the file's raw
+PlantUML source blindly through the same PlantUML renderer as the Render
+Server — `SANDBOX` enforced on every render, no Activity Diagram Parser
+validation (ADR-0013: render only). `--kind petrinet` parses and compiles the
+file into a `PetriNetStructure`, generates its PlantUML source, and renders it
+through the Petri Net Renderer (generator + PlantUML renderer → render
+outcome) as a class-diagram encoding laid out by Smetana (`!pragma layout
+smetana`, no external `dot`) under the same `SANDBOX` profile (ADR-0014);
+invalid diagram or unreadable file exit 1 exactly like `validate`/`inspect`,
+a render error exits 1 with the 1-based line and message on stderr in text
+mode (in `--json` mode the error envelope goes to stdout, see below), an
+unknown `--kind` exits 2 with usage. With the global `--json` (ticket #94), `render`
+prints one pretty-printed JSON document on stdout mirroring the Render Server's
+`/api/render` contract: `{"svg": "<svg …>"}` on success, `{"error": {"line":
+<1-based or null>, "message": "<PlantUML error text>"}}` on a render failure
+(same exit codes; text mode unchanged).
+
 ## Domain
 
-Context glossary: `GLOSSARY.md` (Firing Trace, Render Server); engine terms
+Context glossary: `GLOSSARY.md` (Firing Trace, Petri Net Renderer, Render
+Server); engine terms
 come from `../core/GLOSSARY.md`. No cli-scoped ADRs yet; create `docs/adr/`
 here with the first one (global numbering). On consumption rules:
 `../docs/agents/domain.md`.

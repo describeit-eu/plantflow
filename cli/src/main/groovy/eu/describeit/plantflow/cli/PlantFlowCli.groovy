@@ -96,6 +96,11 @@ class PlantFlowCli {
             usageError(cli, err, "Option '--${inapplicable}' is not applicable to subcommand '${subcommand}'")
             return null
         }
+        String invalidKind = invalidKindOf(subcommand, options)
+        if (invalidKind != null) {
+            usageError(cli, err, "${CliDefinition.MSG_UNKNOWN_KIND}: '${invalidKind}' (expected '${RenderCommand.KIND_PLANTUML}' or '${RenderCommand.KIND_PETRINET}')")
+            return null
+        }
         int expected = expectedPositionals(subcommand)
         if (positionals.size() < expected) {
             usageError(cli, err, "Missing <file.puml> argument for subcommand '${subcommand}'")
@@ -113,6 +118,19 @@ class PlantFlowCli {
         return CliDefinition.takesFileArg(subcommand) ? EXPECTED_POSITIONALS : 1
     }
 
+    /**
+     * The {@code --kind} value when it is not one of the render kinds, else null;
+     * null when the subcommand is not {@code render} or {@code --kind} was not given
+     * (the default {@code plantuml} is applied in {@link #dispatch}).
+     */
+    private static String invalidKindOf(String subcommand, OptionAccessor options) {
+        if (subcommand != CliDefinition.CMD_RENDER) {
+            return null
+        }
+        String kind = CliOptions.optionValue(options, CliDefinition.OPT_KIND)
+        return kind != null && !RenderCommand.KINDS.contains(kind) ? kind : null
+    }
+
     private static int dispatch(String subcommand, String fileArg, OptionAccessor options, PrintStream out, PrintStream err) {
         boolean json = givenOptions(options).contains(CliDefinition.OPT_JSON)
         if (subcommand == CliDefinition.CMD_SERVE) {
@@ -126,6 +144,9 @@ class PlantFlowCli {
                 return new InspectCommand().run(file, json, out, err)
             case CliDefinition.CMD_RUN:
                 return RunCommand.run(file, options, json, out, err)
+            case CliDefinition.CMD_RENDER:
+                String kind = CliOptions.optionValue(options, CliDefinition.OPT_KIND) ?: RenderCommand.KIND_PLANTUML
+                return new RenderCommand().run(file, kind, json, out, err)
             default:
                 return EXIT_USAGE
         }

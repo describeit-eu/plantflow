@@ -18,6 +18,7 @@ class CliDefinition {
     static final String CMD_VALIDATE = 'validate'
     static final String CMD_INSPECT = 'inspect'
     static final String CMD_RUN = 'run'
+    static final String CMD_RENDER = 'render'
     static final String CMD_SERVE = 'serve'
 
     static final String OPT_HELP = 'help'
@@ -30,6 +31,10 @@ class CliDefinition {
     static final String OPT_TRACE = 'trace'
     static final String OPT_HOST = 'host'
     static final String OPT_PORT = 'port'
+    static final String OPT_KIND = 'kind'
+
+    /** The usage-error message for an unknown {@code --kind} value (render only, spec #90). */
+    static final String MSG_UNKNOWN_KIND = 'Unknown --kind value'
 
     /** Options that apply to every subcommand. */
     static final List<String> GLOBAL_OPTIONS = [OPT_HELP, OPT_VERSION, OPT_JSON]
@@ -40,10 +45,14 @@ class CliDefinition {
     /** Options that only apply to {@code serve} (ticket #83, the Render Server). */
     static final List<String> SERVE_ONLY_OPTIONS = [OPT_HOST, OPT_PORT]
 
+    /** Options that only apply to {@code render} (spec #90, ticket #93). */
+    static final List<String> RENDER_ONLY_OPTIONS = [OPT_KIND]
+
     private static final String FILE_ARG = '<file.puml>'
     private static final String USAGE_LINE = 'plantflow [options] <command> [file.puml]'
     private static final String ARG_JSON_VALUE = 'json'
     private static final String ARG_NUMBER = 'N'
+    private static final String ARG_KIND = 'kind'
 
     /**
      * Whether {@code subcommand} takes a {@code <file.puml>} positional argument.
@@ -62,6 +71,7 @@ class CliDefinition {
         register(CMD_VALIDATE, [])
         register(CMD_INSPECT, [])
         register(CMD_RUN, RUN_ONLY_OPTIONS)
+        register(CMD_RENDER, RENDER_ONLY_OPTIONS)
         register(CMD_SERVE, SERVE_ONLY_OPTIONS)
     }
 
@@ -119,6 +129,7 @@ class CliDefinition {
             trace(longOpt: OPT_TRACE, 'Print every Firing (run only)')
             host(longOpt: OPT_HOST, args: 1, argName: OPT_HOST, "Host the Render Server binds to (serve only, default ${ServeCommand.DEFAULT_HOST})")
             'port'(longOpt: OPT_PORT, args: 1, argName: ARG_NUMBER, "Port the Render Server binds to (serve only, default ${ServeCommand.DEFAULT_PORT})")
+            kind(longOpt: OPT_KIND, args: 1, argName: ARG_KIND, 'Diagram kind to render: plantuml (default) or petrinet (render only)')
             cli
         }
     }

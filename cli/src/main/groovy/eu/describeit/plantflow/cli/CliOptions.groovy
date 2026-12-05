@@ -6,8 +6,9 @@ import groovy.transform.CompileStatic
 /**
  * Shared reader for the value of a matched CLI option. Every subcommand that
  * interprets options reads them through this one helper ({@code run} via
- * {@link RunOptionsParser}, {@code serve} via {@link ServeCommand}), so the
- * "matched? → value or null" logic lives in exactly one place.
+ * {@link RunOptionsParser}, {@code serve} via {@link ServeCommand}, {@code render}
+ * via {@link PlantFlowCli}), so the "matched? → value or null" logic lives in
+ * exactly one place.
  */
 @CompileStatic
 final class CliOptions {

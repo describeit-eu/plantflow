@@ -32,3 +32,9 @@ Follow these instructions because it is designed to control the context window.
 7. Resolve ticket the way the issue tracker closes a work.
 8. If this changes the **frontier** of available tickets, go back to step 4.
 9. Clean up all ticket branches and their worktrees.
+
+## Waiting discipline
+
+- Sub-agent and background-shell results are **push-delivered** as messages that resume the session. Never `sleep`, poll `git status`, or otherwise wait on a running sub-agent — a tool call whose only purpose is to wait only creates noise resumes and can inflate a run by hours.
+- After dispatching a sub-agent, end the turn immediately. Act only on the pushed result.
+- Never send a follow-up message to a *running* sub-agent unless you intend to redirect it — the message is delivered to that agent as an instruction and can derail it. Use the returned `sessionID` for a follow-up only after it has gone idle.

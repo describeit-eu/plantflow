@@ -253,6 +253,29 @@ plantflow run flow.puml --trace
 #   ...
 ```
 
+### `render <file.puml>`
+
+Renders the file's raw PlantUML source to an SVG document on stdout (exit
+code `0`) — a blind render through the same PlantUML renderer as the Render
+Server ([ADR-0013](docs/adr/0013-diagram-preview-rendered-by-cli-render-server.md)):
+no Activity Diagram Parser validation is applied (render only), and every
+render runs under the enforced `SANDBOX` security profile, so `!include` /
+`!includeurl` directives are refused, never rendered unsandboxed.
+
+```bash
+plantflow render flow.puml
+# <svg xmlns="http://www.w3.org/2000/svg" …>   (exit code 0)
+
+plantflow render broken.puml
+# Render error on line 3: Syntax Error? …       (exit code 1, no SVG on stdout)
+```
+
+A PlantUML syntax error exits `1` with the 1-based line and PlantUML's
+message on stderr, and no SVG on stdout; an unreadable or missing file exits
+`1` with the same standard report as `validate`/`inspect`. Usage mistakes —
+a missing `<file.puml>` argument, an option that does not apply to `render`,
+or an extra positional argument — exit `2` with the usage message.
+
 ### `serve`
 
 Starts the **Render Server** ([ADR-0013](docs/adr/0013-diagram-preview-rendered-by-cli-render-server.md)):

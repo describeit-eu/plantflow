@@ -158,6 +158,155 @@ abstract class CliSpecSupport extends Specification {
         assertDual(json, jsonAssertions, textAssertions)
     }
 
+    // --- render helpers (ticket #91: the shared assertion blocks of the render specs) ----
+
+    /** Asserts a successful render: exit 0, empty stderr, and an SVG document on stdout containing each given label. */
+    protected void assertSvgSuccess(int exitCode, String... labels) {
+        assert exitCode == PlantFlowCli.EXIT_SUCCESS
+        assert stderr().isEmpty()
+        assert stdout().trim().startsWith('<svg')
+        labels.each { String label -> assert stdout().contains(label) }
+    }
+
+    /** Asserts a failed render: exit 1, the given fragments on stderr, and no SVG on stdout. */
+    protected void assertRenderFailure(int exitCode, String... stderrFragments) {
+        assert exitCode == PlantFlowCli.EXIT_FAILURE
+        stderrFragments.each { String fragment -> assert stderr().contains(fragment) }
+        assert stdout().isEmpty()
+    }
+
+    // --- render helpers (ticket #94: the --json envelope mirroring /api/render) ----------
+
+    /** Parses stdout as a single JSON document, asserting it is pretty-printed (more than one line), not one compact line. */
+    private Map parsedPrettyStdout() {
+        assert stdout().readLines().size() > 1: 'the JSON document must be pretty-printed, not one compact line'
+        return parsedStdout()
+    }
+
+    /**
+     * Asserts a successful render in --json mode (ticket #94): exit 0, empty stderr, and
+     * exactly one pretty-printed {@code {"svg": ...}} document on stdout — the
+     * {@code /api/render} success payload — whose SVG contains each given label.
+     */
+    protected void assertJsonSvgSuccess(int exitCode, String... labels) {
+        assert exitCode == PlantFlowCli.EXIT_SUCCESS
+        assert stderr().isEmpty()
+        Map doc = parsedPrettyStdout()
+        assert doc.keySet() == ['svg'] as Set
+        String svg = doc.svg as String
+        assert svg.trim().startsWith('<svg')
+        labels.each { String label -> assert svg.contains(label) }
+    }
+
+    /**
+     * Asserts a failed render in --json mode (ticket #94): exit 1, empty stderr, and
+     * exactly one pretty-printed {@code {"error": {"line": ..., "message": ...}}}
+     * document on stdout — the {@code /api/render} 422 payload, with a null line when
+     * PlantUML reports none — whose message contains {@code messageFragment}.
+     */
+    protected void assertJsonRenderFailure(int exitCode, Integer line, String messageFragment) {
+        assert exitCode == PlantFlowCli.EXIT_FAILURE
+        assert stderr().isEmpty()
+        Map doc = parsedPrettyStdout()
+        assert doc.keySet() == ['error'] as Set
+        Map error = doc.error as Map
+        assert error.keySet() == ['line', 'message'] as Set
+        assert error.line == line
+        assert (error.message as String).contains(messageFragment)
+    }
+
+    // --- render helpers (dual mode: the raw SVG in text mode vs the --json envelope) ------
+
+    /**
+     * Asserts a successful render in the given mode (spec #90, ticket #94): with {@code json}
+     * the pretty-printed {@code {"svg": ...}} envelope on stdout, without it the raw SVG —
+     * both exit 0 with an empty stderr and containing each given label.
+     */
+    protected void assertRenderSuccess(boolean json, int exitCode, String... labels) {
+        assertDual(json,
+            { assertJsonSvgSuccess(exitCode, *labels) },
+            { assertSvgSuccess(exitCode, *labels) })
+    }
+
+    /**
+     * Asserts a successful render whose SVG is exactly {@code expectedSvg} in the given mode:
+     * with {@code json} the exact {@code {"svg": expectedSvg}} payload on stdout, without it
+     * the exact SVG line on stdout — both exit 0 with an empty stderr.
+     */
+    protected void assertRenderSuccessExact(boolean json, int exitCode, String expectedSvg) {
+        assertDual(json,
+            { assertJsonSvgSuccess(exitCode)
+              assert parsedStdout() == [svg: expectedSvg] },
+            { assert exitCode == PlantFlowCli.EXIT_SUCCESS
+              assert stderr().isEmpty()
+              assert stdout() == expectedSvg + '\n' })
+    }
+
+    /**
+     * Asserts a failed render in the given mode (spec #90, ticket #94): with {@code json} the
+     * pretty-printed {@code {"error": {"line": ..., "message": ...}}} envelope on stdout,
+     * without it the given stderr fragments and no SVG on stdout — both exit 1.
+     */
+    protected void assertRenderFailure(boolean json, int exitCode, Integer line, String messageFragment, String... stderrFragments) {
+        assertDual(json,
+            { assertJsonRenderFailure(exitCode, line, messageFragment) },
+            { assertRenderFailure(exitCode, *stderrFragments) })
+    }
+
+    /**
+     * Asserts the standard unreadable-file report (exit 1) shared by the file subcommands
+     * (validate/inspect/run/render): in --json mode an error document on stdout naming
+     * 'Cannot read file' and the path (stderr stays empty), in text mode the exact stderr line.
+     */
+    protected void assertUnreadableFileReport(boolean json, int exitCode, String path) {
+        assertErrorOutput(json, exitCode,
+            { Map doc ->
+                assert doc.error.contains('Cannot read file')
+                assert doc.error.contains(path)
+                assert stderr().isEmpty()
+            },
+            "Cannot read file: '${path}'\n")
+        if (!json) {
+            assert stdout().isEmpty()
+        }
+    }
+
+    /**
+     * Asserts that an unknown {@code --kind} value on {@code render} is a usage error
+     * (spec #90): runs render on a fresh valid .puml with {@code --kind <kindValue>} and
+     * asserts exit 2 with the unknown-kind message and the usage on stderr.
+     */
+    protected void assertUnknownKindUsageError(String kindValue) {
+        int exitCode = runPuml('render', 'valid.puml', SEQUENTIAL_PUML, '--kind', kindValue)
+        assertUsageError(exitCode, "Unknown --kind value: '${kindValue}'")
+    }
+
+    /**
+     * Asserts the missing-file report of the {@code render} subcommand (exit 1, exactly
+     * like validate/inspect), with optional extra render args such as {@code --kind petrinet}.
+     */
+    protected void assertRenderMissingFileReport(boolean json, String... extraArgs) {
+        String missing = tempDir.resolve('no-such-file.puml').toString()
+        List<String> args = ['render', missing] + extraArgs.toList() + jsonArgs(json).toList()
+        int exitCode = runCli(args as String[])
+        assertUnreadableFileReport(json, exitCode, missing)
+    }
+
+    /** Runs {@code subcommand} on a fresh valid .puml with the inapplicable {@code optionArgs} and asserts the exit-2 usage error naming the first option. */
+    protected void assertOptionNotApplicable(String subcommand, String... optionArgs) {
+        File puml = writePuml('valid.puml', SEQUENTIAL_PUML)
+        int exitCode = runCli(subcommand, puml.path, *optionArgs)
+        assertUsageError(exitCode, "Option '${optionArgs[0]}' is not applicable to subcommand '${subcommand}'")
+    }
+
+    /** Asserts {@code --help} exits 0 and the usage footer lists each expected (trimmed) line, e.g. {@code 'render <file.puml>'}. */
+    protected void assertUsageFooterLists(String... expectedLines) {
+        int exitCode = runCli('--help')
+        assert exitCode == PlantFlowCli.EXIT_SUCCESS
+        List<String> lines = stdout().readLines()
+        expectedLines.each { String line -> assert lines.any { String footerLine -> footerLine.trim() == line } }
+    }
+
     // --- duplicate-label helpers (ticket #72) ----------------------------------------------
 
     /**
@@ -304,6 +453,15 @@ abstract class CliSpecSupport extends Specification {
     /** A diagram source whose {@code !include} reads the given local file — refused under the enforced {@code SANDBOX} profile (ticket #84). */
     protected static String includeLocalFileSource(File file) {
         return "@startuml\n!include ${file.absolutePath}\n:action;\n@enduml"
+    }
+
+    /**
+     * A source with a sandbox-escaping directive — a {@code !include} of a local file holding
+     * {@link #SECRET_TEXT}, or a {@code !includeurl} fetch — that the enforced {@code SANDBOX}
+     * profile must refuse (ticket #84; re-verified for render by ticket #91).
+     */
+    protected String sandboxEscapeSource(boolean useLocalFile) {
+        return useLocalFile ? includeLocalFileSource(writePuml('secret.txt', SECRET_TEXT)) : INCLUDEURL_SOURCE
     }
 
     // --- forked-JVM helpers ---------------------------------------------------------------

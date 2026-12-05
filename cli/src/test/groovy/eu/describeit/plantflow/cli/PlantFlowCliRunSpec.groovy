@@ -497,14 +497,8 @@ class PlantFlowCliRunSpec extends CliSpecSupport {
 
     @Unroll
     def 'run-only option --max-steps given to #subcommand exits 2'() {
-        given:
-        File puml = writePuml('sequential.puml', SEQUENTIAL_PUML)
-
-        when:
-        int exitCode = runCli(subcommand, puml.path, '--max-steps', '5')
-
-        then:
-        assertUsageError(exitCode, "Option '--max-steps' is not applicable to subcommand '${subcommand}'")
+        expect:
+        assertOptionNotApplicable(subcommand, '--max-steps', '5')
 
         where:
         subcommand << ['validate', 'inspect']
@@ -549,9 +543,7 @@ class PlantFlowCliRunSpec extends CliSpecSupport {
         int exitCode = RunCommand.run(unreadable, options, false, outStream(), errStream())
 
         then:
-        exitCode == 1
-        assert stderr().contains('Cannot read file')
-        assert stderr().contains('secret.puml')
+        assertUnreadableFileReport(false, exitCode, unreadable.path)
     }
 
     def 'run prints (empty) for an Execution Context without variables'() {
@@ -604,14 +596,8 @@ class PlantFlowCliRunSpec extends CliSpecSupport {
 
     @Unroll
     def 'run-only options given to validate or inspect exit 2 (#subcommand #option)'() {
-        given:
-        File puml = writePuml('sequential.puml', SEQUENTIAL_PUML)
-
-        when:
-        int exitCode = runCli(subcommand, puml.path, option, '{"a":1}')
-
-        then:
-        assertUsageError(exitCode, "Option '${option}' is not applicable to subcommand '${subcommand}'")
+        expect:
+        assertOptionNotApplicable(subcommand, option, '{"a":1}')
 
         where:
         subcommand | option
@@ -622,14 +608,8 @@ class PlantFlowCliRunSpec extends CliSpecSupport {
     }
 
     def 'run-only option --trace given to validate exits 2'() {
-        given:
-        File puml = writePuml('sequential.puml', SEQUENTIAL_PUML)
-
-        when:
-        int exitCode = runCli('validate', puml.path, '--trace')
-
-        then:
-        assertUsageError(exitCode, "Option '--trace' is not applicable to subcommand 'validate'")
+        expect:
+        assertOptionNotApplicable('validate', '--trace')
     }
 
     // --- file and diagram problems ---------------------------------------------------------
@@ -643,10 +623,7 @@ class PlantFlowCliRunSpec extends CliSpecSupport {
         int exitCode = runCli('run', missing, *jsonArgs(json))
 
         then:
-        assertFailureOutput(json, exitCode,
-            { assert parsedStdout().error.contains('Cannot read file') },
-            { assert stderr().contains('Cannot read file')
-              assert stderr().contains(missing) })
+        assertUnreadableFileReport(json, exitCode, missing)
 
         where:
         json << [false, true]
