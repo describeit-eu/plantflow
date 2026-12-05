@@ -26,9 +26,13 @@ class RenderEnvelope {
      * outcome is a success, {@code {"error": {"line": ..., "message": ...}}}
      * when it is an error.
      */
+    // branch-first instead of a ternary: @CompileStatic cannot infer Map<String, Object> for a
+    // ternary of two map literals, and building both envelopes eagerly would construct the wrong one
+    @SuppressWarnings('IfStatementCouldBeTernary')
     static Map<String, Object> of(RenderOutcome outcome) {
-        Map<String, Object> errorEnvelope = [(KEY_ERROR): [(KEY_LINE): outcome.line, (KEY_MESSAGE): outcome.message]]
-        Map<String, Object> successEnvelope = [(KEY_SVG): outcome.svg]
-        return outcome.error ? errorEnvelope : successEnvelope
+        if (outcome.error) {
+            return [(KEY_ERROR): [(KEY_LINE): outcome.line, (KEY_MESSAGE): outcome.message]]
+        }
+        return [(KEY_SVG): outcome.svg]
     }
 }
