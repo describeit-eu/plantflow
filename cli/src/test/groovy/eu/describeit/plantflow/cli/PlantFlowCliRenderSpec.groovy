@@ -56,6 +56,19 @@ class PlantFlowCliRenderSpec extends RenderSpecSupport {
         assertUnknownKindUsageError('dot')
     }
 
+    @Unroll
+    def 'an unknown --kind value exits 2 with usage in --json mode too, where --kind selects nothing (json: #json)'() {
+        when: 'the execute-level kind validation runs before the render command, in both modes'
+        int exitCode = runPuml('render', 'valid.puml', SEQUENTIAL_PUML, '--kind', 'dot', *jsonArgs(json))
+
+        then:
+        assertUsageError(exitCode, "Unknown --kind value: 'dot'")
+        stdout().isEmpty()
+
+        where:
+        json << [false, true]
+    }
+
     def 'an unknown --kind value without a .puml argument exits 2 with the unknown-kind error, not the missing-file error'() {
         when: 'only render and --kind are given, no <file.puml> positional'
         int exitCode = runCli('render', '--kind', 'dot')

@@ -89,7 +89,7 @@ class RenderCommand {
         return runPlantuml(file, cli, out)
     }
 
-/**
+    /**
      * Reports a render failure and returns the failure exit code; no SVG is printed.
      * In {@code --json} mode the failure is the {@code /api/render} 422 payload
      * {@code {"error": {"line": ..., "message": ...}}} on stdout (ticket #94),
@@ -101,6 +101,15 @@ class RenderCommand {
             cli.err.println(text)
         }
         return PlantFlowCli.EXIT_FAILURE
+    }
+
+/**
+     * The error outcome of an unexpectedly thrown render step: {@code line: null} and
+     * {@code "Rendering failed: ..."}. Plain concatenation keeps the message a JSON
+     * string (a GString would marshal as an object).
+     */
+    private static RenderOutcome toErrorOutcome(Exception e) {
+        return RenderOutcome.error(null, MSG_FAILED + (e.message ?: e.class.simpleName))
     }
 
     /**
@@ -146,7 +155,7 @@ class RenderCommand {
         try {
             return renderer.render(source)
         } catch (Exception e) {
-            return RenderOutcome.error(null, MSG_FAILED + (e.message ?: e.class.simpleName))
+            return toErrorOutcome(e)
         }
     }
 
@@ -164,12 +173,12 @@ class RenderCommand {
         } catch (IllegalArgumentException e) {
             return RenderOutcome.error(null, e.message)
         } catch (Exception e) {
-            return RenderOutcome.error(null, MSG_FAILED + (e.message ?: e.class.simpleName))
+            return toErrorOutcome(e)
         }
         try {
             return petriNetRenderer.render(net)
         } catch (Exception e) {
-            return RenderOutcome.error(null, MSG_FAILED + (e.message ?: e.class.simpleName))
+            return toErrorOutcome(e)
         }
     }
 

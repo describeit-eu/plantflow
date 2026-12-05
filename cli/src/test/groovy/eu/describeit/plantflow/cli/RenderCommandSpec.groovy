@@ -41,8 +41,9 @@ class RenderCommandSpec extends CliSpecSupport {
 
         then: 'text mode: the render error on stderr, no SVG on stdout; --json mode: the dual envelope on stdout'
         String expectedMessage = "Rendering failed: ${message ?: 'IllegalStateException'}"
-        String throwingKey = kind == RenderCommand.KIND_PETRINET ? RenderEnvelope.KEY_PETRINET : RenderEnvelope.KEY_PLANTUML
-        String otherKey = kind == RenderCommand.KIND_PETRINET ? RenderEnvelope.KEY_PLANTUML : RenderEnvelope.KEY_PETRINET
+        Map<String, String> envelopeKeys = [(RenderCommand.KIND_PLANTUML): RenderEnvelope.KEY_PLANTUML, (RenderCommand.KIND_PETRINET): RenderEnvelope.KEY_PETRINET]
+        String throwingKey = envelopeKeys[kind]
+        String otherKey = envelopeKeys.find { String k, String v -> k != kind }.value
         assertDual(json,
             { Map doc = assertJsonDualDocument(exitCode)
               Map error = dualError(doc, throwingKey)
