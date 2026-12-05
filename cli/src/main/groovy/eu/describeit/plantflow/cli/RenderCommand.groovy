@@ -72,6 +72,13 @@ class RenderCommand {
         return runPlantuml(file, cli, out)
     }
 
+    /** Reports a render failure on stderr and returns the failure exit code; no SVG is printed. */
+    private static int reportRenderError(CliOutput cli, Integer line, String message) {
+        String text = line == null ? "${MSG_RENDER_ERROR}: ${message}" : "${MSG_ON_LINE}${line}: ${message}"
+        cli.err.println(text)
+        return PlantFlowCli.EXIT_FAILURE
+    }
+
     /**
      * The petrinet kind: parse + compile the file into a Petri net (invalid diagram or
      * I/O error exit 1, reported exactly like {@code validate}/{@code inspect}), then
@@ -142,12 +149,5 @@ class RenderCommand {
         }
         out.println(outcome.svg)
         return 0
-    }
-
-    /** Reports a render failure on stderr and returns the failure exit code; no SVG is printed. */
-    private static int reportRenderError(CliOutput cli, Integer line, String message) {
-        String text = line == null ? "${MSG_RENDER_ERROR}: ${message}" : "${MSG_ON_LINE}${line}: ${message}"
-        cli.err.println(text)
-        return PlantFlowCli.EXIT_FAILURE
     }
 }

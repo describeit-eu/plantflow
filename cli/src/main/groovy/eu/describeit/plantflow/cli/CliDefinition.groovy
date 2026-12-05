@@ -129,7 +129,7 @@ class CliDefinition {
             trace(longOpt: OPT_TRACE, 'Print every Firing (run only)')
             host(longOpt: OPT_HOST, args: 1, argName: OPT_HOST, "Host the Render Server binds to (serve only, default ${ServeCommand.DEFAULT_HOST})")
             'port'(longOpt: OPT_PORT, args: 1, argName: ARG_NUMBER, "Port the Render Server binds to (serve only, default ${ServeCommand.DEFAULT_PORT})")
-            kind(longOpt: OPT_KIND, args: 1, argName: ARG_KIND, "Diagram kind to render: plantuml (default) or petrinet (render only)")
+            kind(longOpt: OPT_KIND, args: 1, argName: ARG_KIND, 'Diagram kind to render: plantuml (default) or petrinet (render only)')
             cli
         }
     }
