@@ -70,8 +70,8 @@ class RenderServerSpec extends RenderServerSpecSupport {
         server.stop()
         PlantUmlRenderer throwing = Stub(PlantUmlRenderer)
         throwing.render(_) >> { throw new RuntimeException('boom') }
-        startServer(throwing, Stub(PetriNetRenderer) { render(_) >> RenderOutcome.success('<svg>net</svg>') },
-                Stub(ActivityDiagramParser) { parse(_) >> sequentialNet() })
+        startServer(throwing, stubbedPetriNetRenderer(),
+                stubbedParser())
 
         when:
         HttpResponse<String> response = postJson([source: SEQUENTIAL_PUML])
@@ -90,7 +90,7 @@ class RenderServerSpec extends RenderServerSpecSupport {
         PetriNetRenderer throwing = Stub(PetriNetRenderer)
         throwing.render(_) >> { throw new RuntimeException('net boom') }
         startServer(Stub(PlantUmlRenderer) { render(_) >> RenderOutcome.success('<svg>raw</svg>') }, throwing,
-                Stub(ActivityDiagramParser) { parse(_) >> sequentialNet() })
+                stubbedParser())
 
         when:
         HttpResponse<String> response = postJson([source: SEQUENTIAL_PUML])

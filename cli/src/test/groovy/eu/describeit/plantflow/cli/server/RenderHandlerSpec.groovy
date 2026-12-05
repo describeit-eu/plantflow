@@ -30,8 +30,8 @@ class RenderHandlerSpec extends RenderServerSpecSupport {
         given: 'a renderer that always fails; the petrinet steps stubbed to succeed'
         PlantUmlRenderer renderer = Stub(PlantUmlRenderer)
         renderer.render(_) >> { throw new RuntimeException('boom') }
-        startServer(renderer, Stub(PetriNetRenderer) { render(_) >> RenderOutcome.success('<svg>net</svg>') },
-                Stub(ActivityDiagramParser) { parse(_) >> sequentialNet() })
+        startServer(renderer, stubbedPetriNetRenderer(),
+                stubbedParser())
 
         when:
         HttpResponse<String> response = postJson([source: SEQUENTIAL_PUML])
@@ -48,8 +48,8 @@ class RenderHandlerSpec extends RenderServerSpecSupport {
         given: 'a renderer that fails with a message-less exception'
         PlantUmlRenderer renderer = Stub(PlantUmlRenderer)
         renderer.render(_) >> { throw new RuntimeException((String) null) }
-        startServer(renderer, Stub(PetriNetRenderer) { render(_) >> RenderOutcome.success('<svg>net</svg>') },
-                Stub(ActivityDiagramParser) { parse(_) >> sequentialNet() })
+        startServer(renderer, stubbedPetriNetRenderer(),
+                stubbedParser())
 
         when:
         HttpResponse<String> response = postJson([source: SEQUENTIAL_PUML])
@@ -82,7 +82,7 @@ class RenderHandlerSpec extends RenderServerSpecSupport {
         PetriNetRenderer petriNet = Stub(PetriNetRenderer)
         petriNet.render(_) >> { throw new IllegalStateException('net boom') }
         startServer(Stub(PlantUmlRenderer) { render(_) >> RenderOutcome.success('<svg>raw</svg>') }, petriNet,
-                Stub(ActivityDiagramParser) { parse(_) >> sequentialNet() })
+                stubbedParser())
 
         when:
         HttpResponse<String> response = postJson([source: SEQUENTIAL_PUML])
@@ -98,8 +98,8 @@ class RenderHandlerSpec extends RenderServerSpecSupport {
     def 'a plantuml render-outcome error returns 422 with both envelopes carrying their real outcome'() {
         given: 'a renderer reporting a PlantUML syntax error; the petrinet steps stubbed to succeed'
         startServer(Stub(PlantUmlRenderer) { render(_) >> RenderOutcome.error(3, 'Syntax Error?') },
-                Stub(PetriNetRenderer) { render(_) >> RenderOutcome.success('<svg>net</svg>') },
-                Stub(ActivityDiagramParser) { parse(_) >> sequentialNet() })
+                stubbedPetriNetRenderer(),
+                stubbedParser())
 
         when:
         HttpResponse<String> response = postJson([source: SYNTAX_ERROR_PUML])
@@ -134,8 +134,8 @@ class RenderHandlerSpec extends RenderServerSpecSupport {
     def 'both artifacts succeeding returns 200 with both SVG envelopes'() {
         given:
         startServer(Stub(PlantUmlRenderer) { render(_) >> RenderOutcome.success('<svg>raw</svg>') },
-                Stub(PetriNetRenderer) { render(_) >> RenderOutcome.success('<svg>net</svg>') },
-                Stub(ActivityDiagramParser) { parse(_) >> sequentialNet() })
+                stubbedPetriNetRenderer(),
+                stubbedParser())
 
         when:
         HttpResponse<String> response = postJson([source: SEQUENTIAL_PUML])
@@ -168,7 +168,7 @@ class RenderHandlerSpec extends RenderServerSpecSupport {
         }
         RenderHandler handler = new RenderHandler(renderer, Stub(PetriNetRenderer) {
             render(_) >> RenderOutcome.success('<svg>net</svg>')
-        }, Stub(ActivityDiagramParser) { parse(_) >> sequentialNet() })
+        }, stubbedParser())
         HttpExchange exchange = mockExchange('POST', Marshaller.toJson([source: SEQUENTIAL_PUML]))
 
         when:

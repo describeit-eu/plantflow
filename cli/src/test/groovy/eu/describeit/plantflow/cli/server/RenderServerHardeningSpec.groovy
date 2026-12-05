@@ -117,8 +117,8 @@ class RenderServerHardeningSpec extends RenderServerSpecSupport {
     def 'POST /api/render with a body at or just under 1 MiB (offset #offset) is still processed'() {
         given: 'a renderer mock that records the render call, plus stubbed petrinet steps'
         PlantUmlRenderer renderer = Mock(PlantUmlRenderer)
-        startServer(renderer, Stub(PetriNetRenderer) { render(_) >> RenderOutcome.success('<svg>net</svg>') },
-                Stub(ActivityDiagramParser) { parse(_) >> sequentialNet() })
+        startServer(renderer, stubbedPetriNetRenderer(),
+                stubbedParser())
 
         when:
         HttpResponse<String> response = post(renderBodyOfSize(RenderHandler.MAX_BODY_BYTES + offset))

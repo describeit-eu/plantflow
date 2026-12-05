@@ -7,6 +7,7 @@ import eu.describeit.plantflow.cli.ServeCommand
 import eu.describeit.plantflow.cli.render.PetriNetRenderer
 import eu.describeit.plantflow.cli.render.PlantUmlRenderer
 import eu.describeit.plantflow.cli.render.RenderEnvelope
+import eu.describeit.plantflow.cli.render.RenderOutcome
 import eu.describeit.plantflow.cli.render.RenderSpecSupport
 import groovy.cli.picocli.OptionAccessor
 
@@ -67,6 +68,16 @@ abstract class RenderServerSpecSupport extends RenderSpecSupport {
         server = new RenderServer('127.0.0.1', 0, renderer, petriNetRenderer, parser)
         server.start()
         return server
+    }
+
+    /** Stubbed petrinet steps that succeed: the parser compiles any source to the sequential net, the Petri Net Renderer renders '<svg>net</svg>'. */
+    protected PetriNetRenderer stubbedPetriNetRenderer() {
+        return Stub(PetriNetRenderer) { render(_) >> RenderOutcome.success('<svg>net</svg>') }
+    }
+
+    /** A stubbed parser that compiles any source to the sequential net. */
+    protected ActivityDiagramParser stubbedParser() {
+        return Stub(ActivityDiagramParser) { parse(_) >> sequentialNet() }
     }
 
     // --- HTTP requests to /api/render -------------------------------------------------------

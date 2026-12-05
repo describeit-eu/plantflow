@@ -125,6 +125,15 @@ class RenderHandler implements HttpHandler {
         return [(RenderEnvelope.KEY_ERROR): [(RenderEnvelope.KEY_MESSAGE): message]]
     }
 
+/**
+     * The 500 artifact of an unexpectedly thrown render step: an error envelope with
+     * {@code line: null} and {@code "Rendering failed: ..."}. Plain concatenation keeps
+     * the message a JSON string (a GString would marshal as an object).
+     */
+    private static Artifact failureArtifact(Exception e) {
+        return new Artifact(RenderEnvelope.of(RenderOutcome.error(null, MSG_RENDER_FAILED + (e.message ?: e.class.simpleName))), true)
+    }
+
     private static void respond(HttpExchange exchange, Response response) throws IOException {
         byte[] body = Marshaller.toJson(response.payload).getBytes(UTF_8)
         exchange.responseHeaders.set(HEADER_CONTENT_TYPE, CONTENT_TYPE)
@@ -186,8 +195,7 @@ class RenderHandler implements HttpHandler {
         try {
             return new Artifact(RenderEnvelope.of(renderer.render(source)), false)
         } catch (Exception e) {
-            // plain concatenation keeps the message a JSON string (a GString would marshal as an object)
-            return new Artifact(RenderEnvelope.of(RenderOutcome.error(null, MSG_RENDER_FAILED + (e.message ?: e.class.simpleName))), true)
+            return failureArtifact(e)
         }
     }
 
@@ -207,14 +215,12 @@ class RenderHandler implements HttpHandler {
         } catch (IllegalArgumentException e) {
             return new Artifact(RenderEnvelope.of(RenderOutcome.error(null, e.message)), false)
         } catch (Exception e) {
-            // plain concatenation keeps the message a JSON string (a GString would marshal as an object)
-            return new Artifact(RenderEnvelope.of(RenderOutcome.error(null, MSG_RENDER_FAILED + (e.message ?: e.class.simpleName))), true)
+            return failureArtifact(e)
         }
         try {
             return new Artifact(RenderEnvelope.of(petriNetRenderer.render(net)), false)
         } catch (Exception e) {
-            // plain concatenation keeps the message a JSON string (a GString would marshal as an object)
-            return new Artifact(RenderEnvelope.of(RenderOutcome.error(null, MSG_RENDER_FAILED + (e.message ?: e.class.simpleName))), true)
+            return failureArtifact(e)
         }
     }
 }
