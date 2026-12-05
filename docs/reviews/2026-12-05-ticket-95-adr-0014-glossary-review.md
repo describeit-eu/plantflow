@@ -48,3 +48,14 @@ US21/US22):
 Standards: pass (one minor wording ambiguity to fix). Spec: pass (all #95 ACs met; the
 digraph→class-diagram amendment is explicit and code-accurate). Worst per axis: Standards —
 text-mode stderr wording ambiguity in `cli/AGENTS.md`; Spec — none (deviation documented).
+
+## Resolution
+
+- **Actionable (fixed):** the "Render error … on stderr" phrase in the `cli/AGENTS.md`
+  render paragraph was text-mode-only — in `--json` mode the error envelope goes to
+  stdout. Clarified the sentence to "… on stderr in text mode (in `--json` mode the error
+  envelope goes to stdout, see below)" so the doc is unambiguous in both modes.
+- **Non-actionable (recorded only):** ADR-0014 is cli-internal in substance but lives in the
+  system-wide `docs/adr/` while `cli/AGENTS.md` says "No cli-scoped ADRs yet". This is
+  consistent with the ADR-0013 precedent (also cli-internal, also in `docs/adr/`), so it is
+  noted here for a future boundary clarification rather than treated as a violation.

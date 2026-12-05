@@ -27,8 +27,9 @@ through the Petri Net Renderer (generator + PlantUML renderer → render
 outcome) as a class-diagram encoding laid out by Smetana (`!pragma layout
 smetana`, no external `dot`) under the same `SANDBOX` profile (ADR-0014);
 invalid diagram or unreadable file exit 1 exactly like `validate`/`inspect`,
-a render error exits 1 with the 1-based line and message on stderr, an unknown
-`--kind` exits 2 with usage. With the global `--json` (ticket #94), `render`
+a render error exits 1 with the 1-based line and message on stderr in text
+mode (in `--json` mode the error envelope goes to stdout, see below), an
+unknown `--kind` exits 2 with usage. With the global `--json` (ticket #94), `render`
 prints one pretty-printed JSON document on stdout mirroring the Render Server's
 `/api/render` contract: `{"svg": "<svg …>"}` on success, `{"error": {"line":
 <1-based or null>, "message": "<PlantUML error text>"}}` on a render failure
