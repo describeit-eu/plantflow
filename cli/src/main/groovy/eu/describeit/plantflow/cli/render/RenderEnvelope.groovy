@@ -18,6 +18,12 @@ class RenderEnvelope {
     static final String KEY_LINE = 'line'
     static final String KEY_MESSAGE = 'message'
 
+    /** The dual-envelope response keys of the {@code /api/render} contract (spec #97): the blind PlantUML render. */
+    static final String KEY_PLANTUML = 'plantuml'
+
+    /** The dual-envelope response keys of the {@code /api/render} contract (spec #97): the compiled Petri net render. */
+    static final String KEY_PETRINET = 'petrinet'
+
     private RenderEnvelope() {
     }
 

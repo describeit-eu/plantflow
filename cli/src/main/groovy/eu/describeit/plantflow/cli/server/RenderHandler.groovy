@@ -3,25 +3,43 @@ package eu.describeit.plantflow.cli.server
 import com.fasterxml.jackson.core.JsonProcessingException
 import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpHandler
+import eu.describeit.plantflow.ActivityDiagramParser
 import eu.describeit.plantflow.Marshaller
+import eu.describeit.plantflow.cli.render.PetriNetRenderer
 import eu.describeit.plantflow.cli.render.PlantUmlRenderer
 import eu.describeit.plantflow.cli.render.RenderEnvelope
 import eu.describeit.plantflow.cli.render.RenderOutcome
+import eu.describeit.plantflow.engine.PetriNetStructure
 import groovy.transform.CompileStatic
 
 /**
  * The {@code POST /api/render} handler of the Render Server (ticket #83,
- * hardening ticket #84): JSON {@code {"source": "<PlantUML>"}} in, then
+ * hardening ticket #84, dual-envelope ticket #99, spec #97, ADR-0013): JSON
+ * {@code {"source": "<PlantUML>"}} in, then the dual envelope out — the keys
+ * {@code plantuml} and {@code petrinet} each carry one artifact envelope
+ * {@code {"svg": ...}} or {@code {"error": {"line": ..., "message": ...}}}
+ * with that artifact's real outcome:
  * <ul>
- *   <li>{@code 200 {"svg": ...}} for PlantUML PlantUML can render,</li>
- *   <li>{@code 422 {"error": {"line": ..., "message": ...}}} for a PlantUML
- *       syntax error (1-based line or null) — the error image is never
- *       returned,</li>
+ *   <li>{@code 200} iff both envelopes are SVGs — the blind PlantUML render
+ *       of the raw source and the parse + compile + Petri Net Renderer render
+ *       of the compiled net,</li>
+ *   <li>{@code 422} when either envelope is an error (a succeeded artifact
+ *       still delivers its SVG under a 422); a parse/compile failure is a
+ *       petrinet envelope error with {@code line: null} and the parser's
+ *       message,</li>
+ *   <li>{@code 500} with dual envelopes when a render step throws unexpectedly
+ *       (the throwing step carries
+ *       {@code {"error": {"line": null, "message": "Rendering failed: ..."}}} —
+ *       the error image is never returned),</li>
  *   <li>{@code 413} when the request body exceeds {@link #MAX_BODY_BYTES}
  *       (1 MiB, 1_048_576 bytes) — rejected without being rendered,</li>
  *   <li>{@code 400} for malformed JSON or a missing/non-string source,</li>
  *   <li>{@code 405} for any method other than POST.</li>
  * </ul>
+ * 400/405/413 keep the flat {@code {"error": {"message": ...}}} bodies — no
+ * dual envelopes. Both renders run through the shared {@link PlantUmlRenderer},
+ * so the enforced {@code SANDBOX} profile applies to both; both steps always
+ * run, independently (no fail-fast), sequentially in that order.
  */
 @CompileStatic
 class RenderHandler implements HttpHandler {
@@ -47,9 +65,18 @@ class RenderHandler implements HttpHandler {
     private static final String MSG_RENDER_FAILED = 'Rendering failed: '
 
     private final PlantUmlRenderer renderer
+    private final PetriNetRenderer petriNetRenderer
+    private final ActivityDiagramParser parser
 
     RenderHandler(PlantUmlRenderer renderer) {
+        this(renderer, new PetriNetRenderer(), new ActivityDiagramParser())
+    }
+
+    /** Package-private seam: the specs inject stubbed renderer, Petri Net Renderer and parser. */
+    RenderHandler(PlantUmlRenderer renderer, PetriNetRenderer petriNetRenderer, ActivityDiagramParser parser) {
         this.renderer = renderer
+        this.petriNetRenderer = petriNetRenderer
+        this.parser = parser
     }
 
     /** One HTTP response: the status code and the JSON payload. */
@@ -60,6 +87,17 @@ class RenderHandler implements HttpHandler {
         Response(int status, Map<String, Object> payload) {
             this.status = status
             this.payload = payload
+        }
+    }
+
+    /** One rendered artifact: its envelope and whether its step threw unexpectedly (→ 500). */
+    private static class Artifact {
+        final Map<String, Object> envelope
+        final boolean threw
+
+        Artifact(Map<String, Object> envelope, boolean threw) {
+            this.envelope = envelope
+            this.threw = threw
         }
     }
 
@@ -108,34 +146,75 @@ class RenderHandler implements HttpHandler {
             return new Response(STATUS_BAD_REQUEST, errorPayload(MSG_MISSING_SOURCE))
         }
         String source = (String) ((Map<?, ?>) parsed).get(KEY_SOURCE)
-        return renderOutcome(source)
+        return dualResponse(source)
     }
 
     /**
-     * Maps the {@link RenderOutcome} to the 200 or 422 response; 500 when rendering throws.
-     *
-     * The catch stays broad on purpose: PlantUML's {@code outputImage} declares
-     * {@link IOException} and its internals can throw arbitrary unchecked
-     * exceptions while rendering, and the {@code /api/render} contract requires
-     * a JSON 500 error body rather than letting the exception escape to the
-     * HTTP server (which would drop the connection without any response).
-     * {@code Error}s are deliberately not caught. The CodeNarc
-     * CatchException/IllegalCatch suppressions cover exactly this deliberate
-     * catch; the ruleset itself is unchanged.
+     * Renders both artifacts from {@code source} — first the blind PlantUML render,
+     * then parse + compile + Petri Net Renderer render — and maps the two outcomes
+     * to the 200 / 422 / 500 dual response. Both steps always run, independently
+     * of each other (no fail-fast).
+     */
+    private Response dualResponse(String source) {
+        Artifact plantuml = renderPlantumlArtifact(source)
+        Artifact petrinet = renderPetrinetArtifact(source)
+        Map<String, Object> payload = [
+                (RenderEnvelope.KEY_PLANTUML): plantuml.envelope,
+                (RenderEnvelope.KEY_PETRINET): petrinet.envelope,
+        ]
+        if (plantuml.threw || petrinet.threw) {
+            return new Response(STATUS_INTERNAL_ERROR, payload)
+        }
+        if (plantuml.envelope.containsKey(RenderEnvelope.KEY_ERROR) || petrinet.envelope.containsKey(RenderEnvelope.KEY_ERROR)) {
+            return new Response(STATUS_SYNTAX_ERROR, payload)
+        }
+        return new Response(STATUS_OK, payload)
+    }
+
+    /**
+     * The blind PlantUML render of the raw source (ADR-0013). The catch stays broad
+     * on purpose: PlantUML's {@code outputImage} declares {@link IOException} and its
+     * internals can throw arbitrary unchecked exceptions while rendering, and the
+     * {@code /api/render} contract requires a JSON 500 dual envelope rather than
+     * letting the exception escape to the HTTP server (which would drop the
+     * connection without any response). {@code Error}s are deliberately not caught.
+     * The CodeNarc CatchException/IllegalCatch suppressions cover exactly this
+     * deliberate catch; the ruleset itself is unchanged.
      */
     @SuppressWarnings(['CatchException', 'IllegalCatch'])
-    private Response renderOutcome(String source) {
-        RenderOutcome outcome
+    private Artifact renderPlantumlArtifact(String source) {
         try {
-            outcome = renderer.render(source)
+            return new Artifact(RenderEnvelope.of(renderer.render(source)), false)
         } catch (Exception e) {
             // plain concatenation keeps the message a JSON string (a GString would marshal as an object)
-            RenderOutcome failure = RenderOutcome.error(null, MSG_RENDER_FAILED + (e.message ?: e.class.simpleName))
-            return new Response(STATUS_INTERNAL_ERROR, RenderEnvelope.of(failure))
+            return new Artifact(RenderEnvelope.of(RenderOutcome.error(null, MSG_RENDER_FAILED + (e.message ?: e.class.simpleName))), true)
         }
-        if (outcome.error) {
-            return new Response(STATUS_SYNTAX_ERROR, RenderEnvelope.of(outcome))
+    }
+
+    /**
+     * The parse + compile + Petri Net Renderer render. A parse/compile failure
+     * ({@link IllegalArgumentException} from the Activity Diagram Parser) maps to a
+     * petrinet envelope error with {@code line: null} and the parser's message —
+     * not a 500. The catches around the parser and the renderer stay broad on
+     * purpose for the same reason as {@link #renderPlantumlArtifact}: any other
+     * unexpected throw is a 500 dual envelope, never a dropped connection.
+     */
+    @SuppressWarnings(['CatchException', 'IllegalCatch'])
+    private Artifact renderPetrinetArtifact(String source) {
+        PetriNetStructure net
+        try {
+            net = parser.parse(source)
+        } catch (IllegalArgumentException e) {
+            return new Artifact(RenderEnvelope.of(RenderOutcome.error(null, e.message)), false)
+        } catch (Exception e) {
+            // plain concatenation keeps the message a JSON string (a GString would marshal as an object)
+            return new Artifact(RenderEnvelope.of(RenderOutcome.error(null, MSG_RENDER_FAILED + (e.message ?: e.class.simpleName))), true)
         }
-        return new Response(STATUS_OK, RenderEnvelope.of(outcome))
+        try {
+            return new Artifact(RenderEnvelope.of(petriNetRenderer.render(net)), false)
+        } catch (Exception e) {
+            // plain concatenation keeps the message a JSON string (a GString would marshal as an object)
+            return new Artifact(RenderEnvelope.of(RenderOutcome.error(null, MSG_RENDER_FAILED + (e.message ?: e.class.simpleName))), true)
+        }
     }
 }

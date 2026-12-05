@@ -158,7 +158,7 @@ class PlantFlowCliServeSpec extends RenderServerSpecSupport {
 
         then: 'the address was printed and the render contract answers'
         serve.address ==~ /http:\/\/127\.0\.0\.1:\d+/
-        assertSvgResponse(rendered)
+        assertDualSuccessResponse(rendered)
         assertErrorResponse(sendTo(serve.address, 'POST', '{not json'), 400)
         assertErrorResponse(sendTo(serve.address, 'GET', ''), 405)
 

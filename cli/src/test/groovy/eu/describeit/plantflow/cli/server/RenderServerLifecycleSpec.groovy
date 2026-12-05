@@ -1,20 +1,20 @@
 package eu.describeit.plantflow.cli.server
 
-import eu.describeit.plantflow.cli.render.PlantUmlRenderer
+import eu.describeit.plantflow.cli.render.RenderEnvelope
 import spock.lang.Subject
 
 import java.net.http.HttpResponse
 
 /**
- * Lifecycle spec of the Render Server (ticket #83, ADR-0013): the host/port
- * constructor wiring the default {@link PlantUmlRenderer}, the {@code address}
+ * Lifecycle spec of the Render Server (ticket #83, dual-envelope ticket #99,
+ * ADR-0013): the host/port constructor wiring the default renderers, the {@code address}
  * URL with the bound (ephemeral) port, and stop idempotency — after
  * {@code stop()} the listener is closed and accepts no connections.
  */
 @Subject(RenderServer)
 class RenderServerLifecycleSpec extends RenderServerSpecSupport {
 
-    def 'the host/port constructor wires a default PlantUmlRenderer and serves POST /api/render'() {
+    def 'the host/port constructor wires the default renderers and serves the dual envelope of POST /api/render'() {
         given: 'a server from the two-arg host/port constructor'
         startServer()
 
@@ -22,7 +22,9 @@ class RenderServerLifecycleSpec extends RenderServerSpecSupport {
         HttpResponse<String> response = postJson([source: SEQUENTIAL_PUML])
 
         then:
-        assertSvgResponse(response)
+        Map body = assertDualSuccessResponse(response)
+        assertEnvelopeSvg(body, RenderEnvelope.KEY_PLANTUML)
+        assertEnvelopeSvg(body, RenderEnvelope.KEY_PETRINET)
     }
 
     def 'getAddress returns the http URL with the bound port (ephemeral when 0 was requested)'() {
