@@ -175,6 +175,42 @@ abstract class CliSpecSupport extends Specification {
         assert stdout().isEmpty()
     }
 
+    // --- render helpers (ticket #94: the --json envelope mirroring /api/render) ----------
+
+    /**
+     * Asserts a successful render in --json mode (ticket #94): exit 0, empty stderr, and
+     * exactly one pretty-printed {@code {"svg": ...}} document on stdout — the
+     * {@code /api/render} success payload — whose SVG contains each given label.
+     */
+    protected void assertJsonSvgSuccess(int exitCode, String... labels) {
+        assert exitCode == PlantFlowCli.EXIT_SUCCESS
+        assert stderr().isEmpty()
+        assert stdout().readLines().size() > 1: 'the JSON document must be pretty-printed, not one compact line'
+        Map doc = parsedStdout()
+        assert doc.keySet() == ['svg'] as Set
+        String svg = doc.svg as String
+        assert svg.trim().startsWith('<svg')
+        labels.each { String label -> assert svg.contains(label) }
+    }
+
+    /**
+     * Asserts a failed render in --json mode (ticket #94): exit 1, empty stderr, and
+     * exactly one pretty-printed {@code {"error": {"line": ..., "message": ...}}}
+     * document on stdout — the {@code /api/render} 422 payload, with a null line when
+     * PlantUML reports none — whose message contains {@code messageFragment}.
+     */
+    protected void assertJsonRenderFailure(int exitCode, Integer line, String messageFragment) {
+        assert exitCode == PlantFlowCli.EXIT_FAILURE
+        assert stderr().isEmpty()
+        assert stdout().readLines().size() > 1: 'the JSON document must be pretty-printed, not one compact line'
+        Map doc = parsedStdout()
+        assert doc.keySet() == ['error'] as Set
+        Map error = doc.error as Map
+        assert error.keySet() == ['line', 'message'] as Set
+        assert error.line == line
+        assert (error.message as String).contains(messageFragment)
+    }
+
     /**
      * Asserts the standard unreadable-file report (exit 1) shared by the file subcommands
      * (validate/inspect/run/render): in --json mode an error document on stdout naming

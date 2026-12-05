@@ -1,13 +1,15 @@
 package eu.describeit.plantflow.cli
 
 import eu.describeit.plantflow.DiagramValidator
+import eu.describeit.plantflow.Marshaller
 import eu.describeit.plantflow.cli.render.RenderSpecSupport
 import spock.lang.Subject
 import spock.lang.Unroll
 
 /**
  * Behavioural spec for {@code render --kind petrinet <file.puml>} (ticket #93, spec #90,
- * ADR-0014): drives the primary test seam {@code PlantFlowCli.execute(args, out, err)} with
+ * ADR-0014; ticket #94 for the {@code --json} envelope mirroring {@code /api/render}):
+ * drives the primary test seam {@code PlantFlowCli.execute(args, out, err)} with
  * the shared diagram fixtures in a temp directory. The petrinet kind parses and compiles
  * the file through the Activity Diagram Parser facade (invalid diagram or unreadable file
  * exit 1, reported exactly like validate/inspect), generates the net's PlantUML source with
@@ -40,12 +42,14 @@ class PlantFlowCliRenderPetrinetSpec extends RenderSpecSupport {
     }
 
     @Unroll
-    def 'render --kind petrinet accepts the global --json option and prints the SVG (json: #json)'() {
+    def 'render --kind petrinet prints the net SVG on stdout in text mode and the {"svg": ...} envelope in --json mode (json: #json)'() {
         when:
         int exitCode = runPuml('render', 'diagram.puml', SEQUENTIAL_PUML, '--kind', 'petrinet', *jsonArgs(json))
 
-        then: 'the render-specific JSON envelope is a later ticket; the SVG goes to stdout as-is'
-        assertSvgSuccess(exitCode, 'Hello world', 'groovy goodness')
+        then:
+        assertDual(json,
+            { assertJsonSvgSuccess(exitCode, 'Hello world', 'groovy goodness', 'start', 'end') },
+            { assertSvgSuccess(exitCode, 'Hello world', 'groovy goodness', 'start', 'end') })
 
         where:
         json << [false, true]
@@ -66,22 +70,33 @@ class PlantFlowCliRenderPetrinetSpec extends RenderSpecSupport {
 
     // --- invalid diagram / unreadable file: exit 1, exactly like validate/inspect ---------
 
-    def 'an invalid Activity Diagram exits 1 with exactly the report inspect prints'() {
+    @Unroll
+    def 'an invalid Activity Diagram exits 1 with exactly the report inspect prints (json: #json)'() {
         given:
         File puml = writePuml('invalid.puml', INVALID_PUML)
 
-        when:
-        int renderExit = runCli('render', puml.path, '--kind', 'petrinet')
+        when: 'render --kind petrinet on the invalid diagram, in the given mode'
+        int renderExit = runCli('render', puml.path, '--kind', 'petrinet', *jsonArgs(json))
         String renderErr = stderr()
+        String renderOut = stdout()
         resetBuffers()
         int inspectExit = runCli('inspect', puml.path)
 
-        then:
+        then: 'the parser error is not a render outcome: reported like validate/inspect, not as a {"error": {"line": ...}} envelope'
         renderExit == inspectExit
         renderExit == 1
-        renderErr == stderr()
-        renderErr == "Validation error: ${DiagramValidator.ERR_MUST_CONTAIN_END}\n"
-        stdout().isEmpty()
+        if (json) {
+            Map doc = Marshaller.fromJson(renderOut, Map)
+            assert doc == [error: DiagramValidator.ERR_MUST_CONTAIN_END]
+            assert renderErr.isEmpty()
+        } else {
+            assert renderErr == stderr()
+            assert renderErr == "Validation error: ${DiagramValidator.ERR_MUST_CONTAIN_END}\n"
+            assert renderOut.isEmpty()
+        }
+
+        where:
+        json << [false, true]
     }
 
     @Unroll

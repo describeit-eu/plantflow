@@ -10,7 +10,8 @@ import spock.lang.Unroll
 
 /**
  * Unit spec for the {@code render <file.puml>} subcommand (ticket #91 for the plantuml
- * kind, ticket #93 for the petrinet kind; spec #90): the injectable renderer seams (a
+ * kind, ticket #93 for the petrinet kind, ticket #94 for the {@code --json} envelope
+ * mirroring {@code /api/render}; spec #90): the injectable renderer seams (a
  * throwing renderer is reported as a render error, never a crash), the read-time I/O
  * failure, the unreadable-file report, the invalid-diagram report of the petrinet kind
  * (exactly like validate/inspect), the unknown-kind usage error, and the default
@@ -33,25 +34,33 @@ class RenderCommandSpec extends CliSpecSupport {
     }
 
     @Unroll
-    def 'a throwing #kind renderer exits 1 with a render error on stderr and no SVG on stdout (message: #message)'() {
+    def 'a throwing #kind renderer exits 1 with a render error on stderr and no SVG on stdout (message: #message, json: #json)'() {
         when:
-        int exitCode = runRenderWithThrowingRenderer(kind, message)
+        int exitCode = runRenderWithThrowingRenderer(kind, message, json)
 
-        then:
-        if (message != null) {
-            assertRenderFailure(exitCode, 'Render error', message)
-        } else {
-            assert exitCode == PlantFlowCli.EXIT_FAILURE
-            assert stderr() == 'Render error: Rendering failed: IllegalStateException\n'
-            assert stdout().isEmpty()
-        }
+        then: 'in --json mode the failure is the {"error": {"line": null, "message": ...}} envelope on stdout'
+        String expectedMessage = "Rendering failed: ${message ?: 'IllegalStateException'}"
+        assertDual(json,
+            { assertJsonRenderFailure(exitCode, null, expectedMessage)
+              assert parsedStdout() == [error: [line: null, message: expectedMessage]] },
+            { if (message != null) {
+                  assertRenderFailure(exitCode, 'Render error', message)
+              } else {
+                  assert exitCode == PlantFlowCli.EXIT_FAILURE
+                  assert stderr() == "Render error: ${expectedMessage}\n"
+                  assert stdout().isEmpty()
+              } })
 
         where:
-        kind                        | message
-        RenderCommand.KIND_PLANTUML | 'boom'
-        RenderCommand.KIND_PLANTUML | null
-        RenderCommand.KIND_PETRINET | 'boom'
-        RenderCommand.KIND_PETRINET | null
+        kind                        | message | json
+        RenderCommand.KIND_PLANTUML | 'boom'  | false
+        RenderCommand.KIND_PLANTUML | 'boom'  | true
+        RenderCommand.KIND_PLANTUML | null    | false
+        RenderCommand.KIND_PLANTUML | null    | true
+        RenderCommand.KIND_PETRINET | 'boom'  | false
+        RenderCommand.KIND_PETRINET | 'boom'  | true
+        RenderCommand.KIND_PETRINET | null    | false
+        RenderCommand.KIND_PETRINET | null    | true
     }
 
     def 'a file that claims to be readable but cannot be read exits 1 with the I/O error message'() {
@@ -86,31 +95,66 @@ class RenderCommandSpec extends CliSpecSupport {
 
     // --- the petrinet kind (ticket #93) ---------------------------------------------------
 
-    def 'the petrinet kind renders the compiled net through the PetriNetRenderer: the SVG on stdout, exit 0'() {
+    @Unroll
+    def 'the petrinet kind renders the compiled net through the PetriNetRenderer: the SVG on stdout, exit 0 (json: #json)'() {
         given:
         PetriNetRenderer petriNet = Mock(PetriNetRenderer)
 
         when:
-        int exitCode = runRender(RenderCommand.KIND_PETRINET, Stub(PlantUmlRenderer), petriNet)
+        int exitCode = runRender(RenderCommand.KIND_PETRINET, Stub(PlantUmlRenderer), petriNet, json)
 
         then:
         1 * petriNet.render({ PetriNetStructure net -> net.places*.label == ['start', 'P_1', 'end'] }) >> RenderOutcome.success('<svg>the net</svg>')
-        exitCode == 0
-        stderr().isEmpty()
-        stdout() == '<svg>the net</svg>\n'
+        assertDual(json,
+            { assertJsonSvgSuccess(exitCode)
+              assert parsedStdout() == [svg: '<svg>the net</svg>'] },
+            { assert exitCode == 0
+              assert stderr().isEmpty()
+              assert stdout() == '<svg>the net</svg>\n' })
+
+        where:
+        json << [false, true]
     }
 
-    def 'the petrinet kind reports a render-outcome error with line and message on stderr, exit 1, no SVG'() {
+    @Unroll
+    def 'the petrinet kind reports a render-outcome error as the {"error": {"line": ..., "message": ...}} envelope in --json mode (json: #json)'() {
         given:
         PetriNetRenderer petriNet = Stub(PetriNetRenderer) {
             render(_) >> RenderOutcome.error(12, 'Syntax Error?')
         }
 
         when:
-        int exitCode = runRender(RenderCommand.KIND_PETRINET, Stub(PlantUmlRenderer), petriNet)
+        int exitCode = runRender(RenderCommand.KIND_PETRINET, Stub(PlantUmlRenderer), petriNet, json)
 
         then:
-        assertRenderFailure(exitCode, 'Render error on line 12: Syntax Error?')
+        assertDual(json,
+            { assertJsonRenderFailure(exitCode, 12, 'Syntax Error?')
+              assert parsedStdout() == [error: [line: 12, message: 'Syntax Error?']] },
+            { assertRenderFailure(exitCode, 'Render error on line 12: Syntax Error?') })
+
+        where:
+        json << [false, true]
+    }
+
+    @Unroll
+    def 'the plantuml kind emits the stubbed render outcome as the /api/render envelope in both modes (json: #json)'() {
+        given:
+        PlantUmlRenderer plantUml = Stub(PlantUmlRenderer) {
+            render(_) >> RenderOutcome.success('<svg>raw</svg>')
+        }
+
+        when:
+        int exitCode = runRender(RenderCommand.KIND_PLANTUML, plantUml, Stub(PetriNetRenderer), json)
+
+        then:
+        assertDual(json,
+            { assertJsonSvgSuccess(exitCode)
+              assert parsedStdout() == [svg: '<svg>raw</svg>'] },
+            { assert exitCode == 0
+              assert stdout() == '<svg>raw</svg>\n' })
+
+        where:
+        json << [false, true]
     }
 
     def 'the petrinet kind on an invalid diagram exits 1 with the same validation report as inspect'() {
@@ -166,14 +210,14 @@ class RenderCommandSpec extends CliSpecSupport {
         return new RenderCommand(plantUmlRenderer, petriNetRenderer).run(writePuml('valid.puml', SEQUENTIAL_PUML), kind, json, outStream(), errStream())
     }
 
-    /** Runs render with the seam renderer of {@code kind} replaced by one that throws an {@link IllegalStateException} with {@code message}. */
-    private int runRenderWithThrowingRenderer(String kind, String message) {
+    /** Runs render with the seam renderer of {@code kind} replaced by one that throws an {@link IllegalStateException} with {@code message}, plus {@code --json} when {@code json}. */
+    private int runRenderWithThrowingRenderer(String kind, String message, boolean json = false) {
         if (kind == RenderCommand.KIND_PETRINET) {
             PetriNetRenderer throwing = Stub(PetriNetRenderer) { render(_) >> { throw failure(message) } }
-            return runRender(kind, Stub(PlantUmlRenderer), throwing)
+            return runRender(kind, Stub(PlantUmlRenderer), throwing, json)
         }
         PlantUmlRenderer throwing = Stub(PlantUmlRenderer) { render(_) >> { throw failure(message) } }
-        return runRender(kind, throwing, Stub(PetriNetRenderer))
+        return runRender(kind, throwing, Stub(PetriNetRenderer), json)
     }
 
     /** The IllegalStateException a throwing renderer stub raises: message-less when {@code message} is null. */

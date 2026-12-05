@@ -28,8 +28,11 @@ outcome) as a class-diagram encoding laid out by Smetana (`!pragma layout
 smetana`, no external `dot`) under the same `SANDBOX` profile (ADR-0014);
 invalid diagram or unreadable file exit 1 exactly like `validate`/`inspect`,
 a render error exits 1 with the 1-based line and message on stderr, an unknown
-`--kind` exits 2 with usage. Only the render-specific `--json` envelope is
-still pending (ticket #94).
+`--kind` exits 2 with usage. With the global `--json` (ticket #94), `render`
+prints one pretty-printed JSON document on stdout mirroring the Render Server's
+`/api/render` contract: `{"svg": "<svg …>"}` on success, `{"error": {"line":
+<1-based or null>, "message": "<PlantUML error text>"}}` on a render failure
+(same exit codes; text mode unchanged).
 
 ## Domain
 

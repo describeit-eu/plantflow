@@ -24,10 +24,15 @@ import groovy.transform.CompileStatic
  * composed into the existing render outcome — and prints the SVG to stdout, exit 0.
  * A render-outcome error exits 1 with the 1-based line and message on stderr.
  *
- * <p>{@code --json} is accepted as the global option, but the render-specific JSON
- * envelope is delivered by a later ticket: until then the SVG and the render errors are
- * printed as-is in both modes (only the shared unreadable-file and validation reports
- * are JSON-aware).
+ * <p>{@code --json} prints one pretty-printed JSON document on stdout mirroring the
+ * Render Server's {@code /api/render} contract (ticket #94, ADR-0013): success →
+ * {@code {"svg": "<svg …>"}}, render failure →
+ * {@code {"error": {"line": <1-based or null>, "message": "<PlantUML error text>"}}} —
+ * the same field names and the same {@link RenderOutcome} mapping as the Render Server's
+ * {@code RenderHandler}. In text mode the SVG goes to stdout as-is and the render errors
+ * to stderr; the exit codes are the same in both modes. Parser errors ({@code --kind
+ * petrinet} on an invalid diagram) and the unreadable-file report stay the shared
+ * {@link CliOutput} reports, exactly like {@code validate}/{@code inspect}.
  */
 @CompileStatic
 class RenderCommand {
@@ -40,6 +45,11 @@ class RenderCommand {
     private static final String MSG_ON_LINE = 'Render error on line '
     private static final String MSG_FAILED = 'Rendering failed: '
     private static final String UTF_8 = 'UTF-8'
+    // the /api/render payload keys (ticket #94), the same names the Render Server's RenderHandler emits
+    private static final String KEY_SVG = 'svg'
+    private static final String KEY_ERROR = 'error'
+    private static final String KEY_LINE = 'line'
+    private static final String KEY_MESSAGE = 'message'
 
     private final PlantUmlRenderer renderer
     private final PetriNetRenderer petriNetRenderer
@@ -72,10 +82,17 @@ class RenderCommand {
         return runPlantuml(file, cli, out)
     }
 
-    /** Reports a render failure on stderr and returns the failure exit code; no SVG is printed. */
+    /**
+     * Reports a render failure and returns the failure exit code; no SVG is printed.
+     * In {@code --json} mode the failure is the {@code /api/render} 422 payload
+     * {@code {"error": {"line": ..., "message": ...}}} on stdout (ticket #94),
+     * otherwise the text line on stderr.
+     */
     private static int reportRenderError(CliOutput cli, Integer line, String message) {
         String text = line == null ? "${MSG_RENDER_ERROR}: ${message}" : "${MSG_ON_LINE}${line}: ${message}"
-        cli.err.println(text)
+        cli.emit([(KEY_ERROR): [(KEY_LINE): line, (KEY_MESSAGE): message]]) {
+            cli.err.println(text)
+        }
         return PlantFlowCli.EXIT_FAILURE
     }
 
@@ -137,6 +154,9 @@ class RenderCommand {
     /**
      * The shared tail of both kinds: emits one render outcome — the SVG to
      * {@code out} (exit 0), or the render error on {@code err} (exit 1).
+     * In {@code --json} mode the outcome is the {@code /api/render} envelope on
+     * stdout instead: {@code {"svg": ...}} or {@code {"error": {"line": ..., "message": ...}}}
+     * (ticket #94).
      *
      * A literal 0 instead of PlantFlowCli.EXIT_SUCCESS on purpose: under
      * @CompileStatic the constant compiles to a getstatic, so Pitest's
@@ -147,7 +167,9 @@ class RenderCommand {
         if (outcome.error) {
             return reportRenderError(cli, outcome.line, outcome.message)
         }
-        out.println(outcome.svg)
+        cli.emit([(KEY_SVG): outcome.svg]) {
+            out.println(outcome.svg)
+        }
         return 0
     }
 }

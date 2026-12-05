@@ -8,7 +8,8 @@ import spock.lang.Unroll
 
 /**
  * Behavioural spec for the {@code render <file.puml>} subcommand (ticket #91,
- * spec #90, tracer bullet for the plantuml kind): drives the primary test seam
+ * spec #90, tracer bullet for the plantuml kind; ticket #94 for the {@code --json}
+ * envelope mirroring {@code /api/render}): drives the primary test seam
  * {@code PlantFlowCli.execute(args, out, err)} with .puml files in a temp
  * directory and asserts on exit code, stdout (the SVG document) and stderr
  * (render errors, usage). Rendering is blind — no Activity Diagram Parser
@@ -74,12 +75,14 @@ class PlantFlowCliRenderSpec extends RenderSpecSupport {
     }
 
     @Unroll
-    def 'render accepts the global --json option without a usage error and prints the SVG (json: #json)'() {
+    def 'render prints the SVG on stdout in text mode and the {"svg": ...} envelope in --json mode (json: #json)'() {
         when:
         int exitCode = runPuml('render', 'valid.puml', SEQUENTIAL_PUML, *jsonArgs(json))
 
-        then: 'the render-specific JSON envelope is a later ticket; the SVG goes to stdout as-is'
-        assertSvgSuccess(exitCode, 'Hello world')
+        then:
+        assertDual(json,
+            { assertJsonSvgSuccess(exitCode, 'Hello world', 'groovy goodness') },
+            { assertSvgSuccess(exitCode, 'Hello world', 'groovy goodness') })
 
         where:
         json << [false, true]
@@ -94,23 +97,36 @@ class PlantFlowCliRenderSpec extends RenderSpecSupport {
         stdout().contains('Usage: plantflow')
     }
 
-    // --- PlantUML syntax errors: exit 1, line + message on stderr, no SVG on stdout ---
+    // --- PlantUML syntax errors: exit 1, line + message (stderr in text mode, the
+    // --- {"error": ...} envelope on stdout in --json mode), no SVG on stdout ----------
 
-    def 'a PlantUML syntax error exits 1 with the 1-based line and message on stderr and no SVG on stdout'() {
+    @Unroll
+    def 'a PlantUML syntax error exits 1 with the 1-based line and message in the error payload (json: #json)'() {
         when:
-        int exitCode = runPuml('render', 'broken.puml', SYNTAX_ERROR_PUML)
+        int exitCode = runPuml('render', 'broken.puml', SYNTAX_ERROR_PUML, *jsonArgs(json))
 
         then:
-        assertRenderFailure(exitCode, 'line 3', 'Syntax Error')
+        assertDual(json,
+            { assertJsonRenderFailure(exitCode, 3, 'Syntax Error') },
+            { assertRenderFailure(exitCode, 'line 3', 'Syntax Error') })
+
+        where:
+        json << [false, true]
     }
 
-    def 'a source without @startuml exits 1 with the message and no line, and no SVG on stdout'() {
+    @Unroll
+    def 'a source without @startuml exits 1 with a null line in the error payload (json: #json)'() {
         when:
-        int exitCode = runPuml('render', 'plain.puml', 'hello world')
+        int exitCode = runPuml('render', 'plain.puml', 'hello world', *jsonArgs(json))
 
         then:
-        assertRenderFailure(exitCode, 'No @startuml')
-        !stderr().contains('line')
+        assertDual(json,
+            { assertJsonRenderFailure(exitCode, null, 'No @startuml') },
+            { assertRenderFailure(exitCode, 'No @startuml')
+              assert !stderr().contains('line') })
+
+        where:
+        json << [false, true]
     }
 
     // --- unreadable / missing file: the same report as validate/inspect --------------
