@@ -7,6 +7,7 @@ import { createSourceNavigator, type LabeledTextElement, type SelectionRange } f
 import { routePreviewClick } from '../lib/previewClick'
 import {
   createPreviewTabState,
+  normalizeError,
   parseDualEnvelope,
   PREVIEW_TABS,
   type ArtifactError,
@@ -16,7 +17,7 @@ import {
 
 const source = ref<string>(SAMPLE_DIAGRAM)
 const artifacts = ref<DualRenderResponse | null>(null)
-const flatError = ref<ArtifactError | null>(null)
+const transportError = ref<ArtifactError | null>(null)
 const unavailable = ref<boolean>(false)
 
 const tabState = createPreviewTabState()
@@ -59,14 +60,8 @@ async function parseJsonBody<T>(response: Response): Promise<T | null> {
   return (await response.json().catch(() => null)) as T | null
 }
 
-function renderError(
-  error: { line?: unknown; message?: unknown } | undefined,
-  fallbackMessage: string,
-): ArtifactError {
-  return {
-    line: typeof error?.line === 'number' ? error.line : null,
-    message: typeof error?.message === 'string' ? error.message : fallbackMessage,
-  }
+function renderError(error: unknown, fallbackMessage: string): ArtifactError {
+  return normalizeError(error, fallbackMessage)
 }
 
 async function sendRender(doc: string, seq: number): Promise<void> {
@@ -92,14 +87,14 @@ async function sendRender(doc: string, seq: number): Promise<void> {
     const dual = parseDualEnvelope(data)
     if (dual !== null) {
       artifacts.value = dual
-      flatError.value = null
+      transportError.value = null
       unavailable.value = false
       void refreshPreviewLabels()
       return
     }
   }
-  const error = (data as { error?: { line?: unknown; message?: unknown } } | null)?.error
-  flatError.value = renderError(error, `Render failed (HTTP ${response.status})`)
+  const error = (data as { error?: unknown } | null)?.error
+  transportError.value = renderError(error, `Render failed (HTTP ${response.status})`)
   unavailable.value = false
 }
 
@@ -183,8 +178,8 @@ function onPreviewClick(event: MouseEvent): void {
         <p v-if="activeError" class="preview-error">
           <template v-if="activeError.line !== null">Line {{ activeError.line }}: </template>{{ activeError.message }}
         </p>
-        <p v-if="flatError" class="preview-error">
-          <template v-if="flatError.line !== null">Line {{ flatError.line }}: </template>{{ flatError.message }}
+        <p v-if="transportError" class="preview-error">
+          <template v-if="transportError.line !== null">Line {{ transportError.line }}: </template>{{ transportError.message }}
         </p>
         <p v-if="unavailable" class="preview-unavailable">
           Render Server unavailable — start it with <code>plantflow serve</code>

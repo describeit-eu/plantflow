@@ -21,21 +21,28 @@ export const PREVIEW_TABS: ReadonlyArray<{ id: PreviewTabId; label: string }> = 
 
 export const DEFAULT_PREVIEW_TAB: PreviewTabId = 'plantuml'
 
+export function normalizeError(
+  error: unknown,
+  fallbackMessage: string,
+): ArtifactError {
+  if (typeof error === 'object' && error !== null) {
+    const record = error as Record<string, unknown>
+    return {
+      line: typeof record.line === 'number' ? record.line : null,
+      message: typeof record.message === 'string' ? record.message : fallbackMessage,
+    }
+  }
+  return { line: null, message: fallbackMessage }
+}
+
 function parseEnvelope(value: unknown, fallbackMessage: string): ArtifactEnvelope {
   if (typeof value === 'object' && value !== null) {
     const envelope = value as Record<string, unknown>
     if (typeof envelope.svg === 'string') {
       return { kind: 'svg', svg: envelope.svg }
     }
-    if (typeof envelope.error === 'object' && envelope.error !== null) {
-      const error = envelope.error as Record<string, unknown>
-      return {
-        kind: 'error',
-        error: {
-          line: typeof error.line === 'number' ? error.line : null,
-          message: typeof error.message === 'string' ? error.message : fallbackMessage,
-        },
-      }
+    if ('error' in envelope) {
+      return { kind: 'error', error: normalizeError(envelope.error, fallbackMessage) }
     }
   }
   return { kind: 'error', error: { line: null, message: fallbackMessage } }
