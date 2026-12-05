@@ -1,6 +1,7 @@
 package eu.describeit.plantflow.cli
 
 import eu.describeit.plantflow.Marshaller
+import eu.describeit.plantflow.cli.render.RenderEnvelope
 import eu.describeit.plantflow.cli.render.PlantUmlRenderer
 import eu.describeit.plantflow.engine.Marking
 import eu.describeit.plantflow.engine.Place
@@ -215,16 +216,62 @@ abstract class CliSpecSupport extends Specification {
         assert (error.message as String).contains(messageFragment)
     }
 
+    // --- render helpers (ticket #100: the dual {"plantuml": ..., "petrinet": ...} --json envelope mirroring /api/render) ----
+
+    /**
+     * Asserts the dual {@code --json} success (ticket #100): exit 0, empty stderr, and exactly
+     * one pretty-printed document on stdout keyed {@code plantuml}/{@code petrinet}, each an
+     * SVG envelope; returns the document.
+     */
+    protected Map assertJsonDualSuccess(int exitCode) {
+        assert exitCode == PlantFlowCli.EXIT_SUCCESS
+        assert stderr().isEmpty()
+        Map doc = parsedPrettyStdout()
+        assert doc.keySet() == [RenderEnvelope.KEY_PLANTUML, RenderEnvelope.KEY_PETRINET] as Set
+        assert (doc[RenderEnvelope.KEY_PLANTUML] as Map).keySet() == [RenderEnvelope.KEY_SVG] as Set
+        assert (doc[RenderEnvelope.KEY_PETRINET] as Map).keySet() == [RenderEnvelope.KEY_SVG] as Set
+        assert dualSvg(doc, RenderEnvelope.KEY_PLANTUML).trim().startsWith('<svg')
+        assert dualSvg(doc, RenderEnvelope.KEY_PETRINET).trim().startsWith('<svg')
+        return doc
+    }
+
+    /** Asserts the dual {@code --json} document carries both artifact keys; returns the document. */
+    protected Map assertJsonDualDocument(int exitCode) {
+        assert exitCode == PlantFlowCli.EXIT_FAILURE
+        assert stderr().isEmpty()
+        Map doc = parsedPrettyStdout()
+        assert doc.keySet() == [RenderEnvelope.KEY_PLANTUML, RenderEnvelope.KEY_PETRINET] as Set
+        return doc
+    }
+
+    /** The SVG of the {@code key} envelope of a dual --json document. */
+    protected static String dualSvg(Map doc, String key) {
+        return (doc[key] as Map)[RenderEnvelope.KEY_SVG] as String
+    }
+
+    /** Asserts the {@code key} envelope of a dual --json document is an error envelope; returns the error map. */
+    protected static Map dualError(Map doc, String key) {
+        Map envelope = doc[key] as Map
+        assert envelope != null && envelope.containsKey(RenderEnvelope.KEY_ERROR)
+        Map error = envelope[RenderEnvelope.KEY_ERROR] as Map
+        assert error.keySet() == [RenderEnvelope.KEY_LINE, RenderEnvelope.KEY_MESSAGE] as Set
+        return error
+    }
+
     // --- render helpers (dual mode: the raw SVG in text mode vs the --json envelope) ------
 
     /**
-     * Asserts a successful render in the given mode (spec #90, ticket #94): with {@code json}
-     * the pretty-printed {@code {"svg": ...}} envelope on stdout, without it the raw SVG —
-     * both exit 0 with an empty stderr and containing each given label.
+     * Asserts a successful render in the given mode (spec #90, ticket #94, dual ticket #100):
+     * with {@code json} the pretty-printed dual {@code {"plantuml": ..., "petrinet": ...}}
+     * envelope on stdout, without it the raw SVG — both exit 0 with an empty stderr; each
+     * given label appears in at least one of the two SVGs in --json mode, in the SVG in text mode.
      */
     protected void assertRenderSuccess(boolean json, int exitCode, String... labels) {
         assertDual(json,
-            { assertJsonSvgSuccess(exitCode, *labels) },
+            { Map doc = assertJsonDualSuccess(exitCode)
+              labels.each { String label ->
+                  assert dualSvg(doc, RenderEnvelope.KEY_PLANTUML).contains(label) || dualSvg(doc, RenderEnvelope.KEY_PETRINET).contains(label)
+              } },
             { assertSvgSuccess(exitCode, *labels) })
     }
 
@@ -243,13 +290,18 @@ abstract class CliSpecSupport extends Specification {
     }
 
     /**
-     * Asserts a failed render in the given mode (spec #90, ticket #94): with {@code json} the
-     * pretty-printed {@code {"error": {"line": ..., "message": ...}}} envelope on stdout,
-     * without it the given stderr fragments and no SVG on stdout — both exit 1.
+     * Asserts a failed plantuml render in the given mode (spec #90, ticket #94, dual ticket
+     * #100): with {@code json} the pretty-printed dual envelope on stdout whose
+     * {@code plantuml} envelope is the {@code {"error": {"line": ..., "message": ...}}}
+     * with the given line and message fragment, without it the given stderr fragments and
+     * no SVG on stdout — both exit 1.
      */
     protected void assertRenderFailure(boolean json, int exitCode, Integer line, String messageFragment, String... stderrFragments) {
         assertDual(json,
-            { assertJsonRenderFailure(exitCode, line, messageFragment) },
+            { Map doc = assertJsonDualDocument(exitCode)
+              Map error = dualError(doc, RenderEnvelope.KEY_PLANTUML)
+              assert error.line == line
+              assert (error.message as String).contains(messageFragment) },
             { assertRenderFailure(exitCode, *stderrFragments) })
     }
 

@@ -1,5 +1,6 @@
 package eu.describeit.plantflow.cli
 
+import eu.describeit.plantflow.cli.render.RenderEnvelope
 import eu.describeit.plantflow.cli.render.RenderSpecSupport
 import net.sourceforge.plantuml.security.SecurityProfile
 import net.sourceforge.plantuml.security.SecurityUtils
@@ -8,8 +9,8 @@ import spock.lang.Unroll
 
 /**
  * Behavioural spec for the {@code render <file.puml>} subcommand (ticket #91,
- * spec #90, tracer bullet for the plantuml kind; ticket #94 for the {@code --json}
- * envelope mirroring {@code /api/render}): drives the primary test seam
+ * spec #90, tracer bullet for the plantuml kind; ticket #100 for the dual
+ * {@code --json} envelope mirroring {@code /api/render}): drives the primary test seam
  * {@code PlantFlowCli.execute(args, out, err)} with .puml files in a temp
  * directory and asserts on exit code, stdout (the SVG document) and stderr
  * (render errors, usage). Rendering is blind — no Activity Diagram Parser
@@ -75,12 +76,16 @@ class PlantFlowCliRenderSpec extends RenderSpecSupport {
     }
 
     @Unroll
-    def 'render prints the SVG on stdout in text mode and the {"svg": ...} envelope in --json mode (json: #json)'() {
+    def 'render prints the SVG on stdout in text mode and the dual {"plantuml": ..., "petrinet": ...} envelope in --json mode (json: #json)'() {
         when:
         int exitCode = runPuml('render', 'valid.puml', SEQUENTIAL_PUML, *jsonArgs(json))
 
         then:
         assertRenderSuccess(json, exitCode, 'Hello world', 'groovy goodness')
+        if (json) {
+            Map doc = parsedStdout()
+            assert dualSvg(doc, RenderEnvelope.KEY_PETRINET).contains('P_1')
+        }
 
         where:
         json << [false, true]
@@ -99,24 +104,32 @@ class PlantFlowCliRenderSpec extends RenderSpecSupport {
     // --- {"error": ...} envelope on stdout in --json mode), no SVG on stdout ----------
 
     @Unroll
-    def 'a PlantUML syntax error exits 1 with the 1-based line and message in the error payload (json: #json)'() {
+    def 'a PlantUML syntax error exits 1 with the 1-based line and message in the plantuml envelope of the error payload (json: #json)'() {
         when:
         int exitCode = runPuml('render', 'broken.puml', SYNTAX_ERROR_PUML, *jsonArgs(json))
 
         then:
         assertRenderFailure(json, exitCode, 3, 'Syntax Error', 'line 3', 'Syntax Error')
+        if (json) {
+            // the petrinet envelope still carries its real outcome: the source compiles to a net
+            dualSvg(parsedStdout(), RenderEnvelope.KEY_PETRINET)
+        }
 
         where:
         json << [false, true]
     }
 
     @Unroll
-    def 'a source without @startuml exits 1 with a null line in the error payload (json: #json)'() {
+    def 'a source without @startuml exits 1 with a null line in both error envelopes of the dual payload (json: #json)'() {
         when:
         int exitCode = runPuml('render', 'plain.puml', 'hello world', *jsonArgs(json))
 
         then: 'a null line in the --json payload; no line mention at all in text mode'
         assertRenderFailure(json, exitCode, null, 'No @startuml', 'No @startuml')
+        if (json) {
+            // 'hello world' is not a valid Activity Diagram either: the petrinet envelope errors with line null too
+            assert dualError(parsedStdout(), RenderEnvelope.KEY_PETRINET).line == null
+        }
         if (!json) {
             assert !stderr().contains('line')
         }

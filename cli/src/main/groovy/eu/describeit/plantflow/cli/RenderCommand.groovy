@@ -25,15 +25,19 @@ import groovy.transform.CompileStatic
  * composed into the existing render outcome — and prints the SVG to stdout, exit 0.
  * A render-outcome error exits 1 with the 1-based line and message on stderr.
  *
- * <p>{@code --json} prints one pretty-printed JSON document on stdout mirroring the
- * Render Server's {@code /api/render} contract (ticket #94, ADR-0013): success →
- * {@code {"svg": "<svg …>"}}, render failure →
- * {@code {"error": {"line": <1-based or null>, "message": "<PlantUML error text>"}}} —
- * the same field names and the same {@link RenderOutcome} mapping as the Render Server's
- * {@code RenderHandler}. In text mode the SVG goes to stdout as-is and the render errors
- * to stderr; the exit codes are the same in both modes. Parser errors ({@code --kind
- * petrinet} on an invalid diagram) and the unreadable-file report stay the shared
- * {@link CliOutput} reports, exactly like {@code validate}/{@code inspect}.
+ * <p>{@code --json} prints one pretty-printed dual envelope on stdout mirroring the
+ * Render Server's {@code /api/render} contract (ticket #100, spec #97, ADR-0013):
+ * {@code {"plantuml": E, "petrinet": E}} where each {@code E} is
+ * {@code {"svg": "<svg …>"}} or {@code {"error": {"line": <1-based or null>, "message": ...}}}.
+ * Both kinds are always rendered from the file's source — the blind PlantUML render
+ * and the parse + compile + Petri Net Renderer render — each with its own error capture
+ * (no fail-fast); {@code --kind} is still validated (an unknown value exits 2) but does
+ * not select the rendered kinds in {@code --json} mode. The exit code is 0 iff both
+ * artifacts succeed, otherwise 1; a parse failure is a petrinet envelope error with
+ * {@code line: null} and the parser's message; an unreadable file keeps the shared
+ * {@link CliOutput} reports, exactly like {@code validate}/{@code inspect}. In text mode
+ * a single {@code --kind} is honored with today's exit codes: the SVG goes to stdout
+ * as-is and the render errors to stderr.
  */
 @CompileStatic
 class RenderCommand {
@@ -61,16 +65,23 @@ class RenderCommand {
     }
 
     /**
-     * Renders {@code file} according to {@code kind} and prints the SVG to {@code out}
-     * (exit 0), or reports the failure on {@code err} (exit 1; an unknown kind exits 2).
+     * Renders {@code file} and prints the SVG to {@code out} (exit 0), or reports the
+     * failure on {@code err} (exit 1; an unknown kind exits 2). In {@code --json} mode
+     * both kinds are rendered and one dual envelope is printed (ticket #100); in text
+     * mode a single {@code kind} is honored with today's behavior.
      */
     int run(File file, String kind, boolean json, PrintStream out, PrintStream err) {
         CliOutput cli = new CliOutput(json, out, err)
+        // --kind is validated in both modes (an unknown value exits 2), but in --json
+        // mode it does not select the rendered kinds: both are always rendered
         if (!KINDS.contains(kind)) {
             return cli.reportUsage("${CliDefinition.MSG_UNKNOWN_KIND}: '${kind}' (expected '${KIND_PLANTUML}' or '${KIND_PETRINET}')")
         }
         if (!file.isFile() || !file.canRead()) {
             return cli.reportUnreadableFile(file)
+        }
+        if (json) {
+            return runDualJson(file, cli)
         }
         if (kind == KIND_PETRINET) {
             return runPetrinet(file, cli, out)
@@ -78,7 +89,7 @@ class RenderCommand {
         return runPlantuml(file, cli, out)
     }
 
-    /**
+/**
      * Reports a render failure and returns the failure exit code; no SVG is printed.
      * In {@code --json} mode the failure is the {@code /api/render} 422 payload
      * {@code {"error": {"line": ..., "message": ...}}} on stdout (ticket #94),
@@ -90,6 +101,76 @@ class RenderCommand {
             cli.err.println(text)
         }
         return PlantFlowCli.EXIT_FAILURE
+    }
+
+    /**
+     * The {@code --json} mode (ticket #100, spec #97): renders BOTH kinds from the file's
+     * source — the blind PlantUML render and the parse + compile + Petri Net Renderer
+     * render — each independently with its own error capture (no fail-fast), and prints
+     * one pretty-printed dual envelope {@code {"plantuml": E, "petrinet": E}} on
+     * stdout. Exit 0 iff both outcomes are SVGs, otherwise 1. A parse failure is a
+     * petrinet envelope error with {@code line: null} and the parser's message; a file
+     * that cannot be read at all keeps the existing shared error report (a file error is
+     * not a render error).
+     *
+     * The catches stay broad on purpose, for the same reason as {@link #runPlantuml}:
+     * PlantUML's internals can throw arbitrary unchecked exceptions while rendering, and
+     * the {@code --json} contract reports them as the throwing artifact's error envelope
+     * instead of crashing with a stack trace.
+     */
+    @SuppressWarnings(['CatchException', 'IllegalCatch'])
+    private int runDualJson(File file, CliOutput cli) {
+        String source
+        try {
+            source = file.getText(UTF_8)
+        } catch (IOException e) {
+            // a file error, not a render error: the existing shared report (spec #97, story 22)
+            return cli.reportInvalid(ValidateCommand.ioErrorMessage(e))
+        }
+        RenderOutcome plantumlOutcome = renderPlantumlOutcome(source)
+        RenderOutcome petrinetOutcome = renderPetrinetOutcome(source)
+        Map<String, Object> payload = [
+                (RenderEnvelope.KEY_PLANTUML): RenderEnvelope.of(plantumlOutcome),
+                (RenderEnvelope.KEY_PETRINET): RenderEnvelope.of(petrinetOutcome),
+        ]
+        // json-only path: the text fallback never runs (text mode uses the single-kind paths)
+        cli.emit(payload) {}
+        // a literal 0 instead of PlantFlowCli.EXIT_SUCCESS on purpose, for the same
+        // Pitest reason as emitOutcome: a literal makes the return-value mutation non-viable
+        return plantumlOutcome.error || petrinetOutcome.error ? PlantFlowCli.EXIT_FAILURE : 0
+    }
+
+    /** The blind PlantUML render outcome of {@code source}, or the 500-style error outcome when rendering throws. */
+    @SuppressWarnings(['CatchException', 'IllegalCatch'])
+    private RenderOutcome renderPlantumlOutcome(String source) {
+        try {
+            return renderer.render(source)
+        } catch (Exception e) {
+            return RenderOutcome.error(null, MSG_FAILED + (e.message ?: e.class.simpleName))
+        }
+    }
+
+    /**
+     * The parse + compile + Petri Net Renderer outcome of {@code source}. A parse/compile
+     * failure ({@link IllegalArgumentException} from the Activity Diagram Parser) maps to
+     * an error outcome with {@code line: null} and the parser's message; any other
+     * unexpected throw maps to the {@code "Rendering failed: ..."} error outcome.
+     */
+    @SuppressWarnings(['CatchException', 'IllegalCatch'])
+    private RenderOutcome renderPetrinetOutcome(String source) {
+        PetriNetStructure net
+        try {
+            net = new ActivityDiagramParser().parse(source)
+        } catch (IllegalArgumentException e) {
+            return RenderOutcome.error(null, e.message)
+        } catch (Exception e) {
+            return RenderOutcome.error(null, MSG_FAILED + (e.message ?: e.class.simpleName))
+        }
+        try {
+            return petriNetRenderer.render(net)
+        } catch (Exception e) {
+            return RenderOutcome.error(null, MSG_FAILED + (e.message ?: e.class.simpleName))
+        }
     }
 
     /**
