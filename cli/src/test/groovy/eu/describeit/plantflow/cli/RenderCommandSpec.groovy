@@ -132,6 +132,21 @@ class RenderCommandSpec extends CliSpecSupport {
         assertRenderFailure(exitCode, 'Render error', 'boom')
     }
 
+    def 'a PetriNetRenderer that throws a message-less exception exits 1 and reports the exception class name'() {
+        given:
+        PetriNetRenderer throwing = Stub(PetriNetRenderer) {
+            render(_) >> { throw new IllegalStateException() }
+        }
+
+        when:
+        int exitCode = new RenderCommand(Stub(PlantUmlRenderer), throwing).run(writePuml('valid.puml', SEQUENTIAL_PUML), RenderCommand.KIND_PETRINET, false, outStream(), errStream())
+
+        then:
+        exitCode == 1
+        stderr() == 'Render error: Rendering failed: IllegalStateException\n'
+        stdout().isEmpty()
+    }
+
     def 'the petrinet kind on an invalid diagram exits 1 with the same validation report as inspect'() {
         when:
         int exitCode = new RenderCommand().run(writePuml('invalid.puml', INVALID_PUML), RenderCommand.KIND_PETRINET, false, outStream(), errStream())
