@@ -39,7 +39,6 @@ class RenderCommand {
     private static final String MSG_RENDER_ERROR = 'Render error'
     private static final String MSG_ON_LINE = 'Render error on line '
     private static final String MSG_FAILED = 'Rendering failed: '
-    private static final String MSG_UNKNOWN_KIND = 'Unknown --kind value'
     private static final String UTF_8 = 'UTF-8'
 
     private final PlantUmlRenderer renderer
@@ -62,7 +61,7 @@ class RenderCommand {
     int run(File file, String kind, boolean json, PrintStream out, PrintStream err) {
         CliOutput cli = new CliOutput(json, out, err)
         if (!KINDS.contains(kind)) {
-            return cli.reportUsage("${MSG_UNKNOWN_KIND}: '${kind}' (expected '${KIND_PLANTUML}' or '${KIND_PETRINET}')")
+            return cli.reportUsage("${CliDefinition.MSG_UNKNOWN_KIND}: '${kind}' (expected '${KIND_PLANTUML}' or '${KIND_PETRINET}')")
         }
         if (!file.isFile() || !file.canRead()) {
             return cli.reportUnreadableFile(file)
@@ -99,15 +98,7 @@ class RenderCommand {
         } catch (Exception e) {
             return reportRenderError(cli, null, MSG_FAILED + (e.message ?: e.class.simpleName))
         }
-        if (outcome.error) {
-            return reportRenderError(cli, outcome.line, outcome.message)
-        }
-        out.println(outcome.svg)
-        // A literal 0 instead of PlantFlowCli.EXIT_SUCCESS on purpose: under
-        // @CompileStatic the constant compiles to a getstatic, so Pitest's
-        // PrimitiveReturnsMutator would replace it with 0 — an equivalent
-        // mutant no test can kill. A literal 0 makes that mutation non-viable.
-        return 0
+        return emitOutcome(outcome, cli, out)
     }
 
     /**
@@ -133,15 +124,23 @@ class RenderCommand {
         } catch (Exception e) {
             return reportRenderError(cli, null, MSG_FAILED + (e.message ?: e.class.simpleName))
         }
+        return emitOutcome(outcome, cli, out)
+    }
+
+    /**
+     * The shared tail of both kinds: emits one render outcome — the SVG to
+     * {@code out} (exit 0), or the render error on {@code err} (exit 1).
+     *
+     * A literal 0 instead of PlantFlowCli.EXIT_SUCCESS on purpose: under
+     * @CompileStatic the constant compiles to a getstatic, so Pitest's
+     * PrimitiveReturnsMutator would replace it with 0 — an equivalent
+     * mutant no test can kill. A literal 0 makes that mutation non-viable.
+     */
+    private int emitOutcome(RenderOutcome outcome, CliOutput cli, PrintStream out) {
         if (outcome.error) {
             return reportRenderError(cli, outcome.line, outcome.message)
         }
         out.println(outcome.svg)
-        // A literal 0 instead of PlantFlowCli.EXIT_SUCCESS on purpose: under
-        // @CompileStatic the constant compiles to a getstatic, so Pitest's
-        // PrimitiveReturnsMutator would replace it with 0 — an equivalent
-        // mutant no test can kill (16/17 = 94%, below the 95% gate). A literal
-        // 0 makes that mutation non-viable, leaving the class at 17/17 = 100%.
         return 0
     }
 

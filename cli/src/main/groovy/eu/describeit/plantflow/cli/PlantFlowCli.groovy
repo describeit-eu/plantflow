@@ -98,7 +98,7 @@ class PlantFlowCli {
         }
         String invalidKind = invalidKindOf(subcommand, options)
         if (invalidKind != null) {
-            usageError(cli, err, "Unknown --kind value: '${invalidKind}' (expected '${RenderCommand.KIND_PLANTUML}' or '${RenderCommand.KIND_PETRINET}')")
+            usageError(cli, err, "${CliDefinition.MSG_UNKNOWN_KIND}: '${invalidKind}' (expected '${RenderCommand.KIND_PLANTUML}' or '${RenderCommand.KIND_PETRINET}')")
             return null
         }
         int expected = expectedPositionals(subcommand)

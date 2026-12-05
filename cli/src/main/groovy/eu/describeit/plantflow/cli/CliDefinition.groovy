@@ -33,6 +33,9 @@ class CliDefinition {
     static final String OPT_PORT = 'port'
     static final String OPT_KIND = 'kind'
 
+    /** The usage-error message for an unknown {@code --kind} value (render only, spec #90). */
+    static final String MSG_UNKNOWN_KIND = 'Unknown --kind value'
+
     /** Options that apply to every subcommand. */
     static final List<String> GLOBAL_OPTIONS = [OPT_HELP, OPT_VERSION, OPT_JSON]
 
