@@ -47,9 +47,7 @@ class PlantFlowCliRenderPetrinetSpec extends RenderSpecSupport {
         int exitCode = runPuml('render', 'diagram.puml', SEQUENTIAL_PUML, '--kind', 'petrinet', *jsonArgs(json))
 
         then:
-        assertDual(json,
-            { assertJsonSvgSuccess(exitCode, 'Hello world', 'groovy goodness', 'start', 'end') },
-            { assertSvgSuccess(exitCode, 'Hello world', 'groovy goodness', 'start', 'end') })
+        assertRenderSuccess(json, exitCode, 'Hello world', 'groovy goodness', 'start', 'end')
 
         where:
         json << [false, true]
@@ -83,17 +81,14 @@ class PlantFlowCliRenderPetrinetSpec extends RenderSpecSupport {
         int inspectExit = runCli('inspect', puml.path)
 
         then: 'the parser error is not a render outcome: reported like validate/inspect, not as a {"error": {"line": ...}} envelope'
-        renderExit == inspectExit
-        renderExit == 1
-        if (json) {
-            Map doc = Marshaller.fromJson(renderOut, Map)
-            assert doc == [error: DiagramValidator.ERR_MUST_CONTAIN_END]
-            assert renderErr.isEmpty()
-        } else {
-            assert renderErr == stderr()
-            assert renderErr == "Validation error: ${DiagramValidator.ERR_MUST_CONTAIN_END}\n"
-            assert renderOut.isEmpty()
-        }
+        assert renderExit == inspectExit
+        assertFailureOutput(json, renderExit,
+            { Map doc = Marshaller.fromJson(renderOut, Map)
+              assert doc == [error: DiagramValidator.ERR_MUST_CONTAIN_END]
+              assert renderErr.isEmpty() },
+            { assert renderErr == stderr()
+              assert renderErr == "Validation error: ${DiagramValidator.ERR_MUST_CONTAIN_END}\n"
+              assert renderOut.isEmpty() })
 
         where:
         json << [false, true]

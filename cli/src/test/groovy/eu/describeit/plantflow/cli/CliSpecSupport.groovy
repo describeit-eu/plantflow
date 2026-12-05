@@ -177,6 +177,12 @@ abstract class CliSpecSupport extends Specification {
 
     // --- render helpers (ticket #94: the --json envelope mirroring /api/render) ----------
 
+    /** Parses stdout as a single JSON document, asserting it is pretty-printed (more than one line), not one compact line. */
+    private Map parsedPrettyStdout() {
+        assert stdout().readLines().size() > 1: 'the JSON document must be pretty-printed, not one compact line'
+        return parsedStdout()
+    }
+
     /**
      * Asserts a successful render in --json mode (ticket #94): exit 0, empty stderr, and
      * exactly one pretty-printed {@code {"svg": ...}} document on stdout — the
@@ -185,8 +191,7 @@ abstract class CliSpecSupport extends Specification {
     protected void assertJsonSvgSuccess(int exitCode, String... labels) {
         assert exitCode == PlantFlowCli.EXIT_SUCCESS
         assert stderr().isEmpty()
-        assert stdout().readLines().size() > 1: 'the JSON document must be pretty-printed, not one compact line'
-        Map doc = parsedStdout()
+        Map doc = parsedPrettyStdout()
         assert doc.keySet() == ['svg'] as Set
         String svg = doc.svg as String
         assert svg.trim().startsWith('<svg')
@@ -202,13 +207,50 @@ abstract class CliSpecSupport extends Specification {
     protected void assertJsonRenderFailure(int exitCode, Integer line, String messageFragment) {
         assert exitCode == PlantFlowCli.EXIT_FAILURE
         assert stderr().isEmpty()
-        assert stdout().readLines().size() > 1: 'the JSON document must be pretty-printed, not one compact line'
-        Map doc = parsedStdout()
+        Map doc = parsedPrettyStdout()
         assert doc.keySet() == ['error'] as Set
         Map error = doc.error as Map
         assert error.keySet() == ['line', 'message'] as Set
         assert error.line == line
         assert (error.message as String).contains(messageFragment)
+    }
+
+    // --- render helpers (dual mode: the raw SVG in text mode vs the --json envelope) ------
+
+    /**
+     * Asserts a successful render in the given mode (spec #90, ticket #94): with {@code json}
+     * the pretty-printed {@code {"svg": ...}} envelope on stdout, without it the raw SVG —
+     * both exit 0 with an empty stderr and containing each given label.
+     */
+    protected void assertRenderSuccess(boolean json, int exitCode, String... labels) {
+        assertDual(json,
+            { assertJsonSvgSuccess(exitCode, *labels) },
+            { assertSvgSuccess(exitCode, *labels) })
+    }
+
+    /**
+     * Asserts a successful render whose SVG is exactly {@code expectedSvg} in the given mode:
+     * with {@code json} the exact {@code {"svg": expectedSvg}} payload on stdout, without it
+     * the exact SVG line on stdout — both exit 0 with an empty stderr.
+     */
+    protected void assertRenderSuccessExact(boolean json, int exitCode, String expectedSvg) {
+        assertDual(json,
+            { assertJsonSvgSuccess(exitCode)
+              assert parsedStdout() == [svg: expectedSvg] },
+            { assert exitCode == PlantFlowCli.EXIT_SUCCESS
+              assert stderr().isEmpty()
+              assert stdout() == expectedSvg + '\n' })
+    }
+
+    /**
+     * Asserts a failed render in the given mode (spec #90, ticket #94): with {@code json} the
+     * pretty-printed {@code {"error": {"line": ..., "message": ...}}} envelope on stdout,
+     * without it the given stderr fragments and no SVG on stdout — both exit 1.
+     */
+    protected void assertRenderFailure(boolean json, int exitCode, Integer line, String messageFragment, String... stderrFragments) {
+        assertDual(json,
+            { assertJsonRenderFailure(exitCode, line, messageFragment) },
+            { assertRenderFailure(exitCode, *stderrFragments) })
     }
 
     /**

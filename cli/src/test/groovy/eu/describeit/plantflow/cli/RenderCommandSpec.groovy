@@ -40,16 +40,10 @@ class RenderCommandSpec extends CliSpecSupport {
 
         then: 'in --json mode the failure is the {"error": {"line": null, "message": ...}} envelope on stdout'
         String expectedMessage = "Rendering failed: ${message ?: 'IllegalStateException'}"
-        assertDual(json,
-            { assertJsonRenderFailure(exitCode, null, expectedMessage)
-              assert parsedStdout() == [error: [line: null, message: expectedMessage]] },
-            { if (message != null) {
-                  assertRenderFailure(exitCode, 'Render error', message)
-              } else {
-                  assert exitCode == PlantFlowCli.EXIT_FAILURE
-                  assert stderr() == "Render error: ${expectedMessage}\n"
-                  assert stdout().isEmpty()
-              } })
+        assertRenderFailure(json, exitCode, null, expectedMessage, "Render error: ${expectedMessage}")
+        if (json) {
+            assert parsedStdout() == [error: [line: null, message: expectedMessage]]
+        }
 
         where:
         kind                        | message | json
@@ -105,12 +99,7 @@ class RenderCommandSpec extends CliSpecSupport {
 
         then:
         1 * petriNet.render({ PetriNetStructure net -> net.places*.label == ['start', 'P_1', 'end'] }) >> RenderOutcome.success('<svg>the net</svg>')
-        assertDual(json,
-            { assertJsonSvgSuccess(exitCode)
-              assert parsedStdout() == [svg: '<svg>the net</svg>'] },
-            { assert exitCode == 0
-              assert stderr().isEmpty()
-              assert stdout() == '<svg>the net</svg>\n' })
+        assertRenderSuccessExact(json, exitCode, '<svg>the net</svg>')
 
         where:
         json << [false, true]
@@ -127,10 +116,10 @@ class RenderCommandSpec extends CliSpecSupport {
         int exitCode = runRender(RenderCommand.KIND_PETRINET, Stub(PlantUmlRenderer), petriNet, json)
 
         then:
-        assertDual(json,
-            { assertJsonRenderFailure(exitCode, 12, 'Syntax Error?')
-              assert parsedStdout() == [error: [line: 12, message: 'Syntax Error?']] },
-            { assertRenderFailure(exitCode, 'Render error on line 12: Syntax Error?') })
+        assertRenderFailure(json, exitCode, 12, 'Syntax Error?', 'Render error on line 12: Syntax Error?')
+        if (json) {
+            assert parsedStdout() == [error: [line: 12, message: 'Syntax Error?']]
+        }
 
         where:
         json << [false, true]
@@ -147,11 +136,7 @@ class RenderCommandSpec extends CliSpecSupport {
         int exitCode = runRender(RenderCommand.KIND_PLANTUML, plantUml, Stub(PetriNetRenderer), json)
 
         then:
-        assertDual(json,
-            { assertJsonSvgSuccess(exitCode)
-              assert parsedStdout() == [svg: '<svg>raw</svg>'] },
-            { assert exitCode == 0
-              assert stdout() == '<svg>raw</svg>\n' })
+        assertRenderSuccessExact(json, exitCode, '<svg>raw</svg>')
 
         where:
         json << [false, true]

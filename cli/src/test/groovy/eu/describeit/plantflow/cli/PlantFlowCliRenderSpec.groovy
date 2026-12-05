@@ -80,9 +80,7 @@ class PlantFlowCliRenderSpec extends RenderSpecSupport {
         int exitCode = runPuml('render', 'valid.puml', SEQUENTIAL_PUML, *jsonArgs(json))
 
         then:
-        assertDual(json,
-            { assertJsonSvgSuccess(exitCode, 'Hello world', 'groovy goodness') },
-            { assertSvgSuccess(exitCode, 'Hello world', 'groovy goodness') })
+        assertRenderSuccess(json, exitCode, 'Hello world', 'groovy goodness')
 
         where:
         json << [false, true]
@@ -106,9 +104,7 @@ class PlantFlowCliRenderSpec extends RenderSpecSupport {
         int exitCode = runPuml('render', 'broken.puml', SYNTAX_ERROR_PUML, *jsonArgs(json))
 
         then:
-        assertDual(json,
-            { assertJsonRenderFailure(exitCode, 3, 'Syntax Error') },
-            { assertRenderFailure(exitCode, 'line 3', 'Syntax Error') })
+        assertRenderFailure(json, exitCode, 3, 'Syntax Error', 'line 3', 'Syntax Error')
 
         where:
         json << [false, true]
@@ -119,11 +115,11 @@ class PlantFlowCliRenderSpec extends RenderSpecSupport {
         when:
         int exitCode = runPuml('render', 'plain.puml', 'hello world', *jsonArgs(json))
 
-        then:
-        assertDual(json,
-            { assertJsonRenderFailure(exitCode, null, 'No @startuml') },
-            { assertRenderFailure(exitCode, 'No @startuml')
-              assert !stderr().contains('line') })
+        then: 'a null line in the --json payload; no line mention at all in text mode'
+        assertRenderFailure(json, exitCode, null, 'No @startuml', 'No @startuml')
+        if (!json) {
+            assert !stderr().contains('line')
+        }
 
         where:
         json << [false, true]
