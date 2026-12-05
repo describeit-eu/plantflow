@@ -16,12 +16,20 @@ UI's Diagram Preview. It uses the MIT-licensed
 `plantuml` artifact, never in `core`), binds localhost by default, enforces
 the 1 MiB request limit, and forces PlantUML's `SANDBOX` security profile.
 
-`plantflow render` (spec #90, ticket #91): a one-shot `render <file.puml>`
-subcommand that renders the file's raw PlantUML source through the same
-PlantUML renderer as the Render Server — enforcing the `SANDBOX` profile on
-every render — and prints the SVG to stdout, exit 0. Render only, no Activity
-Diagram Parser validation (ADR-0013); the `--kind petrinet` mode and the
-`--json` envelope are later tickets of spec #90.
+`plantflow render [--kind plantuml|petrinet] <file.puml>` (spec #90, tickets
+#91 and #93, ADR-0013/ADR-0014): a one-shot `render` subcommand that prints an
+SVG to stdout, exit 0. `--kind plantuml` (the default) renders the file's raw
+PlantUML source blindly through the same PlantUML renderer as the Render
+Server — `SANDBOX` enforced on every render, no Activity Diagram Parser
+validation (ADR-0013: render only). `--kind petrinet` parses and compiles the
+file into a `PetriNetStructure`, generates its PlantUML source, and renders it
+through the Petri Net Renderer (generator + PlantUML renderer → render
+outcome) as a class-diagram encoding laid out by Smetana (`!pragma layout
+smetana`, no external `dot`) under the same `SANDBOX` profile (ADR-0014);
+invalid diagram or unreadable file exit 1 exactly like `validate`/`inspect`,
+a render error exits 1 with the 1-based line and message on stderr, an unknown
+`--kind` exits 2 with usage. Only the render-specific `--json` envelope is
+still pending (ticket #94).
 
 ## Domain
 
