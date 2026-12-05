@@ -46,7 +46,7 @@ class PetriNetSourceGeneratorSpec extends RenderSpecSupport {
 
     def 'the inlined macros are the vendored library minus its own @startuml/@enduml wrapper, attribution header kept'() {
         given:
-        PetriNetStructure net = sequentialNet()
+        PetriNetStructure net = sequentialNet('Start', 'End')
 
         when:
         String source = generator.generate(net)
@@ -66,7 +66,7 @@ class PetriNetSourceGeneratorSpec extends RenderSpecSupport {
 
     def 'the net is emitted as direct class-diagram lines, not as DOT statements and not as macro calls (ADR-0014 resolved incantation)'() {
         given:
-        PetriNetStructure net = sequentialNet()
+        PetriNetStructure net = sequentialNet('Start', 'End')
 
         when:
         List<String> body = bodyOf(generator.generate(net))
@@ -82,7 +82,7 @@ class PetriNetSourceGeneratorSpec extends RenderSpecSupport {
 
     def 'places and transitions are keyed by P<index>/T<index> aliases with the label as display name'() {
         given:
-        PetriNetStructure net = sequentialNet()
+        PetriNetStructure net = sequentialNet('Start', 'End')
 
         when:
         String source = generator.generate(net)
@@ -118,7 +118,7 @@ class PetriNetSourceGeneratorSpec extends RenderSpecSupport {
 
     def 'the layout is top-down: the emitted body has no digraph, no rankdir, no LeftToRight(), no left-to-right direction'() {
         given:
-        PetriNetStructure net = sequentialNet()
+        PetriNetStructure net = sequentialNet('Start', 'End')
 
         when:
         String body = bodyOf(generator.generate(net)).join('\n')
@@ -217,18 +217,7 @@ class PetriNetSourceGeneratorSpec extends RenderSpecSupport {
 
     // --- fixtures and helpers -----------------------------------------------------------------
 
-    private static PetriNetStructure sequentialNet() {
-        PetriNetBuilder builder = new PetriNetBuilder()
-        Place start = builder.addPlace('Start')
-        Place end = builder.addPlace('End')
-        Transition action = builder.addTransition('do work')
-        builder.connect(start, action)
-        builder.connect(action, end)
-        builder.setStartPlace(start)
-        builder.setEndPlace(end)
-        return builder.build()
-    }
-
+    /** A two-place/two-transition net with weights 2 and 3 on two arcs (the weight-label seam). */
     private static PetriNetStructure weightedNet() {
         PetriNetBuilder builder = new PetriNetBuilder()
         Place p0 = builder.addPlace('p0')
@@ -241,16 +230,6 @@ class PetriNetSourceGeneratorSpec extends RenderSpecSupport {
         builder.connect(t1, p0)
         builder.setStartPlace(p0)
         builder.setEndPlace(p1)
-        return builder.build()
-    }
-
-    private static PetriNetStructure escapedLabelNet() {
-        PetriNetBuilder builder = new PetriNetBuilder()
-        Place place = builder.addPlace('back\\slash "quoted"')
-        Transition transition = builder.addTransition('a\\b')
-        builder.connect(place, transition)
-        builder.setStartPlace(place)
-        builder.setEndPlace(place)
         return builder.build()
     }
 

@@ -1,10 +1,7 @@
 package eu.describeit.plantflow.cli.render
 
 import eu.describeit.plantflow.ActivityDiagramParser
-import eu.describeit.plantflow.engine.PetriNetBuilder
 import eu.describeit.plantflow.engine.PetriNetStructure
-import eu.describeit.plantflow.engine.Place
-import eu.describeit.plantflow.engine.Transition
 import net.sourceforge.plantuml.security.SecurityProfile
 import net.sourceforge.plantuml.security.SecurityUtils
 import spock.lang.Subject
@@ -93,13 +90,7 @@ class PetriNetRendererSpec extends RenderSpecSupport {
 
     def 'a label with backslash and double-quote still renders: the escaping keeps the generated source parseable'() {
         given:
-        PetriNetBuilder builder = new PetriNetBuilder()
-        Place place = builder.addPlace('back\\slash "quoted"')
-        Transition transition = builder.addTransition('a\\b')
-        builder.connect(place, transition)
-        builder.setStartPlace(place)
-        builder.setEndPlace(place)
-        PetriNetStructure net = builder.build()
+        PetriNetStructure net = escapedLabelNet()
 
         when:
         RenderOutcome outcome = new PetriNetRenderer().render(net)
@@ -138,19 +129,5 @@ class PetriNetRendererSpec extends RenderSpecSupport {
         !outcome.error
         outcome.svg.startsWith('<svg')
         SecurityUtils.getSecurityProfile() == SecurityProfile.SANDBOX
-    }
-
-    // --- fixtures -----------------------------------------------------------------------
-
-    private static PetriNetStructure sequentialNet() {
-        PetriNetBuilder builder = new PetriNetBuilder()
-        Place start = builder.addPlace('start')
-        Place end = builder.addPlace('end')
-        Transition action = builder.addTransition('do work')
-        builder.connect(start, action)
-        builder.connect(action, end)
-        builder.setStartPlace(start)
-        builder.setEndPlace(end)
-        return builder.build()
     }
 }

@@ -21,10 +21,10 @@ class RenderCommandSpec extends CliSpecSupport {
 
     def 'the default constructor renders both kinds with the real renderers'() {
         when:
-        int plantumlExit = new RenderCommand().run(writePuml('valid.puml', SEQUENTIAL_PUML), RenderCommand.KIND_PLANTUML, false, outStream(), errStream())
+        int plantumlExit = runDefaultRender(RenderCommand.KIND_PLANTUML)
         String plantumlOut = stdout()
         resetBuffers()
-        int petrinetExit = new RenderCommand().run(writePuml('valid.puml', SEQUENTIAL_PUML), RenderCommand.KIND_PETRINET, false, outStream(), errStream())
+        int petrinetExit = runDefaultRender(RenderCommand.KIND_PETRINET)
 
         then:
         assertSvgSuccess(plantumlExit, 'Hello world')
@@ -32,32 +32,26 @@ class RenderCommandSpec extends CliSpecSupport {
         assertSvgSuccess(petrinetExit, 'Hello world', 'groovy goodness', 'start', 'end')
     }
 
-    def 'a renderer that throws exits 1 with a render error on stderr and no SVG on stdout'() {
-        given:
-        PlantUmlRenderer throwing = Stub(PlantUmlRenderer) {
-            render(_) >> { throw new IllegalStateException('boom') }
-        }
-
+    @Unroll
+    def 'a throwing #kind renderer exits 1 with a render error on stderr and no SVG on stdout (message: #message)'() {
         when:
-        int exitCode = new RenderCommand(throwing, Stub(PetriNetRenderer)).run(writePuml('valid.puml', SEQUENTIAL_PUML), RenderCommand.KIND_PLANTUML, false, outStream(), errStream())
+        int exitCode = runRenderWithThrowingRenderer(kind, message)
 
         then:
-        assertRenderFailure(exitCode, 'Render error', 'boom')
-    }
-
-    def 'a renderer that throws a message-less exception exits 1 and reports the exception class name'() {
-        given:
-        PlantUmlRenderer throwing = Stub(PlantUmlRenderer) {
-            render(_) >> { throw new IllegalStateException() }
+        if (message != null) {
+            assertRenderFailure(exitCode, 'Render error', message)
+        } else {
+            assert exitCode == PlantFlowCli.EXIT_FAILURE
+            assert stderr() == 'Render error: Rendering failed: IllegalStateException\n'
+            assert stdout().isEmpty()
         }
 
-        when:
-        int exitCode = new RenderCommand(throwing, Stub(PetriNetRenderer)).run(writePuml('valid.puml', SEQUENTIAL_PUML), RenderCommand.KIND_PLANTUML, false, outStream(), errStream())
-
-        then:
-        exitCode == 1
-        stderr() == 'Render error: Rendering failed: IllegalStateException\n'
-        stdout().isEmpty()
+        where:
+        kind                        | message
+        RenderCommand.KIND_PLANTUML | 'boom'
+        RenderCommand.KIND_PLANTUML | null
+        RenderCommand.KIND_PETRINET | 'boom'
+        RenderCommand.KIND_PETRINET | null
     }
 
     def 'a file that claims to be readable but cannot be read exits 1 with the I/O error message'() {
@@ -65,7 +59,7 @@ class RenderCommandSpec extends CliSpecSupport {
         File broken = stubFile(tempDir.resolve('gone.puml').toString(), true, true)
 
         when:
-        int exitCode = new RenderCommand().run(broken, RenderCommand.KIND_PLANTUML, false, outStream(), errStream())
+        int exitCode = runDefaultRender(RenderCommand.KIND_PLANTUML, false, broken)
 
         then:
         assertRenderFailure(exitCode, 'Render error', 'No such file or directory')
@@ -77,7 +71,7 @@ class RenderCommandSpec extends CliSpecSupport {
         File unreadable = stubFile(tempDir.resolve('secret.puml').toString(), true, false)
 
         when:
-        int exitCode = new RenderCommand().run(unreadable, kind, json, outStream(), errStream())
+        int exitCode = runDefaultRender(kind, json, unreadable)
 
         then:
         assertUnreadableFileReport(json, exitCode, unreadable.path)
@@ -97,7 +91,7 @@ class RenderCommandSpec extends CliSpecSupport {
         PetriNetRenderer petriNet = Mock(PetriNetRenderer)
 
         when:
-        int exitCode = new RenderCommand(Stub(PlantUmlRenderer), petriNet).run(writePuml('valid.puml', SEQUENTIAL_PUML), RenderCommand.KIND_PETRINET, false, outStream(), errStream())
+        int exitCode = runRender(RenderCommand.KIND_PETRINET, Stub(PlantUmlRenderer), petriNet)
 
         then:
         1 * petriNet.render({ PetriNetStructure net -> net.places*.label == ['start', 'P_1', 'end'] }) >> RenderOutcome.success('<svg>the net</svg>')
@@ -113,43 +107,15 @@ class RenderCommandSpec extends CliSpecSupport {
         }
 
         when:
-        int exitCode = new RenderCommand(Stub(PlantUmlRenderer), petriNet).run(writePuml('valid.puml', SEQUENTIAL_PUML), RenderCommand.KIND_PETRINET, false, outStream(), errStream())
+        int exitCode = runRender(RenderCommand.KIND_PETRINET, Stub(PlantUmlRenderer), petriNet)
 
         then:
         assertRenderFailure(exitCode, 'Render error on line 12: Syntax Error?')
     }
 
-    def 'a PetriNetRenderer that throws exits 1 with a render error on stderr and no SVG on stdout'() {
-        given:
-        PetriNetRenderer throwing = Stub(PetriNetRenderer) {
-            render(_) >> { throw new IllegalStateException('boom') }
-        }
-
-        when:
-        int exitCode = new RenderCommand(Stub(PlantUmlRenderer), throwing).run(writePuml('valid.puml', SEQUENTIAL_PUML), RenderCommand.KIND_PETRINET, false, outStream(), errStream())
-
-        then:
-        assertRenderFailure(exitCode, 'Render error', 'boom')
-    }
-
-    def 'a PetriNetRenderer that throws a message-less exception exits 1 and reports the exception class name'() {
-        given:
-        PetriNetRenderer throwing = Stub(PetriNetRenderer) {
-            render(_) >> { throw new IllegalStateException() }
-        }
-
-        when:
-        int exitCode = new RenderCommand(Stub(PlantUmlRenderer), throwing).run(writePuml('valid.puml', SEQUENTIAL_PUML), RenderCommand.KIND_PETRINET, false, outStream(), errStream())
-
-        then:
-        exitCode == 1
-        stderr() == 'Render error: Rendering failed: IllegalStateException\n'
-        stdout().isEmpty()
-    }
-
     def 'the petrinet kind on an invalid diagram exits 1 with the same validation report as inspect'() {
         when:
-        int exitCode = new RenderCommand().run(writePuml('invalid.puml', INVALID_PUML), RenderCommand.KIND_PETRINET, false, outStream(), errStream())
+        int exitCode = runDefaultRender(RenderCommand.KIND_PETRINET, false, writePuml('invalid.puml', INVALID_PUML))
 
         then:
         exitCode == 1
@@ -162,7 +128,7 @@ class RenderCommandSpec extends CliSpecSupport {
         File broken = stubFile(tempDir.resolve('gone.puml').toString(), true, true)
 
         when:
-        int exitCode = new RenderCommand().run(broken, RenderCommand.KIND_PETRINET, false, outStream(), errStream())
+        int exitCode = runDefaultRender(RenderCommand.KIND_PETRINET, false, broken)
 
         then:
         exitCode == 1
@@ -176,7 +142,7 @@ class RenderCommandSpec extends CliSpecSupport {
     @Unroll
     def 'an unknown kind exits 2 with a usage report (kind: #kind)'() {
         when:
-        int exitCode = new RenderCommand().run(writePuml('valid.puml', SEQUENTIAL_PUML), kind, false, outStream(), errStream())
+        int exitCode = runDefaultRender(kind)
 
         then:
         exitCode == PlantFlowCli.EXIT_USAGE
@@ -185,5 +151,33 @@ class RenderCommandSpec extends CliSpecSupport {
 
         where:
         kind << ['dot', null]
+    }
+
+    // --- helpers ---------------------------------------------------------------------------
+
+    /** Runs the default-constructed RenderCommand (the real renderers) on a fresh SEQUENTIAL_PUML file, or on {@code puml} when given. */
+    private int runDefaultRender(String kind, boolean json = false, File puml = null) {
+        File file = puml != null ? puml : writePuml('valid.puml', SEQUENTIAL_PUML)
+        return new RenderCommand().run(file, kind, json, outStream(), errStream())
+    }
+
+    /** Runs a RenderCommand with the given injected renderers on a fresh SEQUENTIAL_PUML file, plus {@code --json} when {@code json}. */
+    private int runRender(String kind, PlantUmlRenderer plantUmlRenderer, PetriNetRenderer petriNetRenderer, boolean json = false) {
+        return new RenderCommand(plantUmlRenderer, petriNetRenderer).run(writePuml('valid.puml', SEQUENTIAL_PUML), kind, json, outStream(), errStream())
+    }
+
+    /** Runs render with the seam renderer of {@code kind} replaced by one that throws an {@link IllegalStateException} with {@code message}. */
+    private int runRenderWithThrowingRenderer(String kind, String message) {
+        if (kind == RenderCommand.KIND_PETRINET) {
+            PetriNetRenderer throwing = Stub(PetriNetRenderer) { render(_) >> { throw failure(message) } }
+            return runRender(kind, Stub(PlantUmlRenderer), throwing)
+        }
+        PlantUmlRenderer throwing = Stub(PlantUmlRenderer) { render(_) >> { throw failure(message) } }
+        return runRender(kind, throwing, Stub(PetriNetRenderer))
+    }
+
+    /** The IllegalStateException a throwing renderer stub raises: message-less when {@code message} is null. */
+    private static IllegalStateException failure(String message) {
+        return message == null ? new IllegalStateException() : new IllegalStateException(message)
     }
 }

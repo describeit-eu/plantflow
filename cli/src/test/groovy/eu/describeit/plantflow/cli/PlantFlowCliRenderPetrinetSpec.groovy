@@ -2,8 +2,6 @@ package eu.describeit.plantflow.cli
 
 import eu.describeit.plantflow.DiagramValidator
 import eu.describeit.plantflow.cli.render.RenderSpecSupport
-import net.sourceforge.plantuml.security.SecurityProfile
-import net.sourceforge.plantuml.security.SecurityUtils
 import spock.lang.Subject
 import spock.lang.Unroll
 
@@ -88,14 +86,8 @@ class PlantFlowCliRenderPetrinetSpec extends RenderSpecSupport {
 
     @Unroll
     def 'a missing file exits 1 with the same unreadable-file report as validate (json: #json)'() {
-        given:
-        String missing = tempDir.resolve('no-such-file.puml').toString()
-
-        when:
-        int exitCode = runCli('render', missing, '--kind', 'petrinet', *jsonArgs(json))
-
-        then:
-        assertUnreadableFileReport(json, exitCode, missing)
+        expect:
+        assertRenderMissingFileReport(json, '--kind', 'petrinet')
 
         where:
         json << [false, true]
@@ -104,11 +96,8 @@ class PlantFlowCliRenderPetrinetSpec extends RenderSpecSupport {
     // --- usage errors (exit 2) --------------------------------------------------------------
 
     def 'an unknown --kind value exits 2 and prints usage'() {
-        when:
-        int exitCode = runPuml('render', 'valid.puml', SEQUENTIAL_PUML, '--kind', 'graphviz')
-
-        then:
-        assertUsageError(exitCode, "Unknown --kind value: 'graphviz'")
+        expect:
+        assertUnknownKindUsageError('graphviz')
     }
 
     // --- the enforced SANDBOX profile also covers the generated source (ticket #93) ---------
@@ -121,8 +110,7 @@ class PlantFlowCliRenderPetrinetSpec extends RenderSpecSupport {
         int exitCode = runPuml('render', 'diagram.puml', SEQUENTIAL_PUML, '--kind', 'petrinet')
 
         then:
-        assertSvgSuccess(exitCode, 'Hello world', 'groovy goodness', 'start', 'end')
+        assertSandboxedRenderSuccess(exitCode, 'Hello world', 'groovy goodness', 'start', 'end')
         !stdout().contains('suppressed')
-        SecurityUtils.getSecurityProfile() == SecurityProfile.SANDBOX
     }
 }

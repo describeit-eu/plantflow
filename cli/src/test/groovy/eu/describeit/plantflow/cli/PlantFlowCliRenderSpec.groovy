@@ -50,11 +50,8 @@ class PlantFlowCliRenderSpec extends RenderSpecSupport {
     }
 
     def 'an unknown --kind value exits 2 and prints usage'() {
-        when:
-        int exitCode = runPuml('render', 'valid.puml', SEQUENTIAL_PUML, '--kind', 'dot')
-
-        then:
-        assertUsageError(exitCode, "Unknown --kind value: 'dot'")
+        expect:
+        assertUnknownKindUsageError('dot')
     }
 
     def 'an unknown --kind value without a .puml argument exits 2 with the unknown-kind error, not the missing-file error'() {
@@ -120,14 +117,8 @@ class PlantFlowCliRenderSpec extends RenderSpecSupport {
 
     @Unroll
     def 'a missing file exits 1 with the same unreadable-file report as validate (json: #json)'() {
-        given:
-        String missing = tempDir.resolve('no-such-file.puml').toString()
-
-        when:
-        int exitCode = runCli('render', missing, *jsonArgs(json))
-
-        then:
-        assertUnreadableFileReport(json, exitCode, missing)
+        expect:
+        assertRenderMissingFileReport(json)
 
         where:
         json << [false, true]
@@ -223,8 +214,7 @@ class PlantFlowCliRenderSpec extends RenderSpecSupport {
         int exitCode = runPuml('render', 'valid.puml', SEQUENTIAL_PUML)
 
         then:
-        assertSvgSuccess(exitCode)
-        SecurityUtils.getSecurityProfile() == SecurityProfile.SANDBOX
+        assertSandboxedRenderSuccess(exitCode)
     }
 
     @Unroll

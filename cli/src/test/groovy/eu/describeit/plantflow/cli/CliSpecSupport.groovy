@@ -193,6 +193,27 @@ abstract class CliSpecSupport extends Specification {
         }
     }
 
+    /**
+     * Asserts that an unknown {@code --kind} value on {@code render} is a usage error
+     * (spec #90): runs render on a fresh valid .puml with {@code --kind <kindValue>} and
+     * asserts exit 2 with the unknown-kind message and the usage on stderr.
+     */
+    protected void assertUnknownKindUsageError(String kindValue) {
+        int exitCode = runPuml('render', 'valid.puml', SEQUENTIAL_PUML, '--kind', kindValue)
+        assertUsageError(exitCode, "Unknown --kind value: '${kindValue}'")
+    }
+
+    /**
+     * Asserts the missing-file report of the {@code render} subcommand (exit 1, exactly
+     * like validate/inspect), with optional extra render args such as {@code --kind petrinet}.
+     */
+    protected void assertRenderMissingFileReport(boolean json, String... extraArgs) {
+        String missing = tempDir.resolve('no-such-file.puml').toString()
+        List<String> args = ['render', missing] + extraArgs.toList() + jsonArgs(json).toList()
+        int exitCode = runCli(args as String[])
+        assertUnreadableFileReport(json, exitCode, missing)
+    }
+
     /** Runs {@code subcommand} on a fresh valid .puml with the inapplicable {@code optionArgs} and asserts the exit-2 usage error naming the first option. */
     protected void assertOptionNotApplicable(String subcommand, String... optionArgs) {
         File puml = writePuml('valid.puml', SEQUENTIAL_PUML)
