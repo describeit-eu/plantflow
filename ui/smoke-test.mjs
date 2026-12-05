@@ -3,7 +3,7 @@
 //
 // It boots the production server on a test port and checks:
 //   - GET /         -> 200, placeholder card with the "Open editor" link
-//   - GET /editor   -> 200, SSR page shell with the Diagram Preview
+//   - GET /editor   -> 200, SSR page shell with the Diagram and Petri Net preview tabs
 //   - POST /api/render -> 503 with a distinguishable body while no Render
 //     Server (`plantflow serve`) is running
 import { spawn } from 'node:child_process'
@@ -74,7 +74,7 @@ async function checkRenderUnavailable() {
 
 await waitForServer()
 await checkPage('/', ['PlantFlow', 'Open editor'])
-await checkPage('/editor', ['Diagram Preview'])
+await checkPage('/editor', ['Diagram', 'Petri Net'])
 await checkRenderUnavailable()
 
 server.kill('SIGTERM')

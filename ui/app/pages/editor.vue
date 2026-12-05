@@ -1,15 +1,26 @@
 <script setup lang="ts">
-import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { SAMPLE_DIAGRAM } from '../lib/sampleDiagram'
 import { createRenderScheduler, SequenceTracker } from '../lib/renderPipeline'
 import { sanitizeSvg } from '../lib/sanitizeSvg'
 import { createSourceNavigator, type LabeledTextElement, type SelectionRange } from '../lib/sourceNavigator'
 import { routePreviewClick } from '../lib/previewClick'
+import {
+  createPreviewTabState,
+  parseDualEnvelope,
+  PREVIEW_TABS,
+  type ArtifactError,
+  type DualRenderResponse,
+  type PreviewTabId,
+} from '../lib/dualEnvelope'
 
 const source = ref<string>(SAMPLE_DIAGRAM)
-const svg = ref<string>('')
-const syntaxError = ref<{ line: number | null; message: string } | null>(null)
+const artifacts = ref<DualRenderResponse | null>(null)
+const flatError = ref<ArtifactError | null>(null)
 const unavailable = ref<boolean>(false)
+
+const tabState = createPreviewTabState()
+const activeTab = ref<PreviewTabId>(tabState.active)
 
 type SourceEditorHandle = {
   selectRange: (range: SelectionRange) => void
@@ -29,6 +40,21 @@ const scheduler = createRenderScheduler({
 })
 const sequences = new SequenceTracker()
 
+const activeArtifact = computed(() => artifacts.value?.[activeTab.value] ?? null)
+const activeSvg = computed(() => {
+  const artifact = activeArtifact.value
+  return artifact?.kind === 'svg' ? sanitizeSvg(artifact.svg) : ''
+})
+const activeError = computed<ArtifactError | null>(() => {
+  const artifact = activeArtifact.value
+  return artifact?.kind === 'error' ? artifact.error : null
+})
+
+function selectTab(tab: PreviewTabId): void {
+  tabState.activate(tab)
+  activeTab.value = tabState.active
+}
+
 async function parseJsonBody<T>(response: Response): Promise<T | null> {
   return (await response.json().catch(() => null)) as T | null
 }
@@ -36,7 +62,7 @@ async function parseJsonBody<T>(response: Response): Promise<T | null> {
 function renderError(
   error: { line?: unknown; message?: unknown } | undefined,
   fallbackMessage: string,
-): { line: number | null; message: string } {
+): ArtifactError {
   return {
     line: typeof error?.line === 'number' ? error.line : null,
     message: typeof error?.message === 'string' ? error.message : fallbackMessage,
@@ -57,25 +83,24 @@ async function sendRender(doc: string, seq: number): Promise<void> {
   }
   if (!sequences.accept(seq)) return
 
-  if (response.status === 200) {
-    const data = await parseJsonBody<{ svg?: unknown }>(response)
-    if (typeof data?.svg === 'string') {
-      svg.value = sanitizeSvg(data.svg)
-      syntaxError.value = null
+  if (response.status === 503) {
+    unavailable.value = true
+    return
+  }
+  const data = await parseJsonBody<unknown>(response)
+  if (response.status === 200 || response.status === 422 || response.status === 500) {
+    const dual = parseDualEnvelope(data)
+    if (dual !== null) {
+      artifacts.value = dual
+      flatError.value = null
       unavailable.value = false
       void refreshPreviewLabels()
+      return
     }
-  } else if (response.status === 422) {
-    const data = await parseJsonBody<{ error?: { line?: unknown; message?: unknown } }>(response)
-    syntaxError.value = renderError(data?.error, 'Syntax error')
-    unavailable.value = false
-  } else if (response.status === 503) {
-    unavailable.value = true
-  } else {
-    const data = await parseJsonBody<{ error?: { message?: unknown } }>(response)
-    syntaxError.value = renderError(data?.error, `Render failed (HTTP ${response.status})`)
-    unavailable.value = false
   }
+  const error = (data as { error?: { line?: unknown; message?: unknown } } | null)?.error
+  flatError.value = renderError(error, `Render failed (HTTP ${response.status})`)
+  unavailable.value = false
 }
 
 onMounted(() => {
@@ -86,6 +111,9 @@ watch(source, (doc) => {
   sourceNavigator.reset()
   void refreshPreviewLabels()
   if (import.meta.client) scheduler.schedule(doc)
+})
+watch(activeTab, () => {
+  void refreshPreviewLabels()
 })
 onBeforeUnmount(() => {
   scheduler.cancel()
@@ -136,10 +164,27 @@ function onPreviewClick(event: MouseEvent): void {
         </div>
       </section>
       <section class="pane preview-pane">
-        <h2 class="pane-title">Diagram Preview</h2>
-        <div ref="previewSurface" class="preview-surface" v-html="svg" />
-        <p v-if="syntaxError" class="preview-error">
-          <template v-if="syntaxError.line !== null">Line {{ syntaxError.line }}: </template>{{ syntaxError.message }}
+        <h2 class="pane-title">Preview</h2>
+        <div class="preview-tabs" role="tablist">
+          <button
+            v-for="tab in PREVIEW_TABS"
+            :key="tab.id"
+            type="button"
+            role="tab"
+            class="preview-tab"
+            :class="{ 'preview-tab-active': activeTab === tab.id }"
+            :aria-selected="activeTab === tab.id"
+            @click="selectTab(tab.id)"
+          >
+            {{ tab.label }}
+          </button>
+        </div>
+        <div ref="previewSurface" class="preview-surface" v-html="activeSvg" />
+        <p v-if="activeError" class="preview-error">
+          <template v-if="activeError.line !== null">Line {{ activeError.line }}: </template>{{ activeError.message }}
+        </p>
+        <p v-if="flatError" class="preview-error">
+          <template v-if="flatError.line !== null">Line {{ flatError.line }}: </template>{{ flatError.message }}
         </p>
         <p v-if="unavailable" class="preview-unavailable">
           Render Server unavailable — start it with <code>plantflow serve</code>
@@ -226,6 +271,33 @@ function onPreviewClick(event: MouseEvent): void {
 
 .preview-pane {
   overflow: auto;
+}
+
+.preview-tabs {
+  display: flex;
+  gap: 0.25rem;
+  margin-bottom: 0.5rem;
+}
+
+.preview-tab {
+  border: 1px solid #2e7d5b;
+  border-radius: 8px 8px 0 0;
+  background: transparent;
+  color: #b9d9c6;
+  padding: 0.3rem 0.9rem;
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+
+.preview-tab:hover,
+.preview-tab:focus-visible {
+  background: #1d4a31;
+}
+
+.preview-tab-active {
+  background: #1d4a31;
+  color: #7ee2a8;
+  font-weight: 600;
 }
 
 .preview-surface {
