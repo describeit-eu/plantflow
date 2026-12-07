@@ -24,9 +24,10 @@ import java.util.regex.Pattern
  * DOT only parses inside {@code @startdot} and DOT→SVG is suppressed under the
  * enforced {@code SANDBOX} profile (upstream issue #2495), while macro arguments
  * cannot carry double quotes; class-diagram lines render through the bundled
- * Smetana engine. Each Place is an {@code interface} keyed by alias
- * {@code P<index>} with the Place label as display name (rendered as a circle),
- * each Transition a {@code class} keyed by {@code T<index>}; backslash is
+ * Smetana engine. Each Place is a {@code circle} keyed by alias
+ * {@code P<index>} with the Place label as display name (rendered as a plain
+ * circle, not as a UML interface), each Transition a {@code rectangle} keyed
+ * by {@code T<index>} (a plain box, not as a UML class); backslash is
  * escaped as {@code \\} and double-quote as {@code ""} in labels; one arc
  * ({@code -->}) per non-zero Incidence Matrix entry in each direction (input
  * weight → place→transition, output weight → transition→place), labelled with
@@ -43,8 +44,8 @@ class PetriNetSourceGenerator {
     private static final String STARTUML = '@startuml'
     private static final String ENDUML = '@enduml'
     private static final String SMETANA_PRAGMA = '!pragma layout smetana'
-    private static final String PLACE_LINE = 'interface'
-    private static final String TRANSITION_LINE = 'class'
+    private static final String PLACE_LINE = 'circle'
+    private static final String TRANSITION_LINE = 'rectangle'
     private static final String ARC = ' --> '
     private static final String WEIGHT_LABEL = ' : '
     private static final String INDENT = '  '

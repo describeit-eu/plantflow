@@ -32,10 +32,10 @@ class PetriNetSourceGeneratorSpec extends RenderSpecSupport {
 
         then:
         source == expectedSource([
-            '  interface "p0" as P0',
-            '  interface "p1" as P1',
-            '  class "t0" as T0',
-            '  class "t1" as T1',
+            '  circle "p0" as P0',
+            '  circle "p1" as P1',
+            '  rectangle "t0" as T0',
+            '  rectangle "t1" as T1',
             '  P0 --> T0 : 2',
             '  T1 --> P0',
             '  T0 --> P1 : 3',
@@ -72,7 +72,7 @@ class PetriNetSourceGeneratorSpec extends RenderSpecSupport {
         List<String> body = bodyOf(generator.generate(net))
 
         then:
-        body == ['  interface "Start" as P0', '  interface "End" as P1', '  class "do work" as T0', '  P0 --> T0', '  T0 --> P1']
+        body == ['  circle "Start" as P0', '  circle "End" as P1', '  rectangle "do work" as T0', '  P0 --> T0', '  T0 --> P1']
         !body.join('\n').contains('digraph')
         !body.join('\n').contains('Place(')
         !body.join('\n').contains('HTrans(')
@@ -88,9 +88,9 @@ class PetriNetSourceGeneratorSpec extends RenderSpecSupport {
         String source = generator.generate(net)
 
         then:
-        source.contains('  interface "Start" as P0')
-        source.contains('  class "do work" as T0')
-        source.contains('  interface "End" as P1')
+        source.contains('  circle "Start" as P0')
+        source.contains('  rectangle "do work" as T0')
+        source.contains('  circle "End" as P1')
     }
 
     def 'one arc per non-zero incidence entry in each direction, weights > 1 labelled, weight 1 unlabelled'() {
@@ -112,8 +112,8 @@ class PetriNetSourceGeneratorSpec extends RenderSpecSupport {
         String source = generator.generate(net)
 
         then:
-        source.readLines().contains('  interface "back\\\\slash ""quoted""" as P0')
-        source.readLines().contains('  class "a\\\\b" as T0')
+        source.readLines().contains('  circle "back\\\\slash ""quoted""" as P0')
+        source.readLines().contains('  rectangle "a\\\\b" as T0')
     }
 
     def 'the layout is top-down: the emitted body has no digraph, no rankdir, no LeftToRight(), no left-to-right direction'() {
@@ -152,7 +152,7 @@ class PetriNetSourceGeneratorSpec extends RenderSpecSupport {
         String source = generator.generate(net)
 
         then:
-        source.contains('  interface "only place" as P0')
+        source.contains('  circle "only place" as P0')
         linesContaining(source, ' --> ').isEmpty()
     }
 
@@ -165,8 +165,8 @@ class PetriNetSourceGeneratorSpec extends RenderSpecSupport {
         String source = generator.generate(net)
 
         then:
-        source.contains('  class "lonely action" as T0')
-        linesContaining(source, 'interface ').isEmpty()
+        source.contains('  rectangle "lonely action" as T0')
+        linesContaining(source, '  circle ').isEmpty()
         linesContaining(source, ' --> ').isEmpty()
     }
 
@@ -179,7 +179,7 @@ class PetriNetSourceGeneratorSpec extends RenderSpecSupport {
         String source = generator.generate(net)
 
         then:
-        source.contains('  interface "only place" as P0')
+        source.contains('  circle "only place" as P0')
         linesContaining(source, 'class ').isEmpty()
         linesContaining(source, ' --> ').isEmpty()
     }
