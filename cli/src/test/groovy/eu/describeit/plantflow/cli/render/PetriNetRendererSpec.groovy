@@ -71,6 +71,7 @@ class PetriNetRendererSpec extends RenderSpecSupport {
         outcome.svg.contains('end')
         outcome.svg.contains('Hello world')
         outcome.svg.contains('groovy goodness')
+        !outcome.svg.contains('deprecated')
     }
 
     def 'the generated source never yields the suppressed DOT image: rendering works with no external Graphviz dot binary'() {

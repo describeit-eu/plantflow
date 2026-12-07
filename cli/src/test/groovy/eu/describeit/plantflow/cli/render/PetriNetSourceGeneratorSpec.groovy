@@ -195,6 +195,27 @@ class PetriNetSourceGeneratorSpec extends RenderSpecSupport {
         source == expectedSource([])
     }
 
+    def 'the inlined library copy normalizes the deprecated bare _var variables to $_var (no deprecation warning in the SVG)'() {
+        given:
+        PetriNetStructure net = sequentialNet('Start', 'End')
+
+        when:
+        String source = generator.generate(net)
+
+        then:
+        source.contains('!$_token=')
+        source.contains('!$_placeStyle=')
+        source.contains('!$_transStyle=')
+        !source.readLines().any { String line -> line ==~ /!_[A-Za-z]+=.*/ }
+        source.contains('!procedure Place($_name')
+    }
+
+    def 'normalizeLegacyVariables prefixes every bare _var token with $ and leaves other text alone'() {
+        expect:
+        PetriNetSourceGenerator.normalizeLegacyVariables(['!_token="x"', 'rankdir="LR"', '// _comment stays', 'a _b and _c'])
+                == ['!$_token="x"', 'rankdir="LR"', '// $_comment stays', 'a $_b and $_c']
+    }
+
     def 'stripDiagramWrapper removes the library own @startuml/@enduml wrapper lines'() {
         expect:
         PetriNetSourceGenerator.stripDiagramWrapper('@startuml\n!procedure X()\n!end procedure\n@enduml\n') ==
@@ -233,9 +254,9 @@ class PetriNetSourceGeneratorSpec extends RenderSpecSupport {
         return builder.build()
     }
 
-    /** The vendored library lines as the generator inlines them: the resource minus its own @startuml/@enduml wrapper. */
+    /** The vendored library lines as the generator inlines them: the resource minus its own @startuml/@enduml wrapper, with legacy variables normalized. */
     private static List<String> libraryLines() {
-        return PetriNetSourceGenerator.stripDiagramWrapper(vendoredLibraryText())
+        return PetriNetSourceGenerator.normalizeLegacyVariables(PetriNetSourceGenerator.stripDiagramWrapper(vendoredLibraryText()))
     }
 
     /** The full expected generated source: @startuml, the smetana pragma, the inlined library, the node/arc lines, @enduml. */
