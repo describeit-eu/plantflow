@@ -193,7 +193,8 @@ function onPreviewClick(event: MouseEvent): void {
 
 <style scoped>
 .editor-page {
-  min-height: 100vh;
+  height: 100vh;
+  overflow: hidden;
   display: flex;
   flex-direction: column;
 }
@@ -265,7 +266,7 @@ function onPreviewClick(event: MouseEvent): void {
 }
 
 .preview-pane {
-  overflow: auto;
+  min-height: 0;
 }
 
 .preview-tabs {
