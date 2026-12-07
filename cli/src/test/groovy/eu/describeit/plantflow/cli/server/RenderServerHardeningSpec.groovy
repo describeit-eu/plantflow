@@ -1,9 +1,12 @@
 package eu.describeit.plantflow.cli.server
 
+import eu.describeit.plantflow.ActivityDiagramParser
 import eu.describeit.plantflow.Marshaller
 import eu.describeit.plantflow.cli.PlantFlowCli
 import eu.describeit.plantflow.cli.ServeCommand
+import eu.describeit.plantflow.cli.render.PetriNetRenderer
 import eu.describeit.plantflow.cli.render.PlantUmlRenderer
+import eu.describeit.plantflow.cli.render.RenderEnvelope
 import eu.describeit.plantflow.cli.render.RenderOutcome
 import net.sourceforge.plantuml.security.SecurityProfile
 import net.sourceforge.plantuml.security.SecurityUtils
@@ -30,8 +33,8 @@ import java.util.concurrent.TimeUnit
  *   <li>loopback by default — without {@code --host} the server binds to a
  *       loopback address only; {@code --host} overrides it.</li>
  * </ul>
- * The 200/422/400/405 contract of ticket #83 stays intact (see
- * {@link RenderServerSpec}).
+ * The dual-envelope 200/422/500 contract of ticket #99 and the flat
+ * 400/405/413 of ticket #83 stay intact (see {@link RenderServerSpec}).
  */
 @Subject([RenderServer, RenderHandler, PlantUmlRenderer, ServeCommand])
 class RenderServerHardeningSpec extends RenderServerSpecSupport {
@@ -48,9 +51,9 @@ class RenderServerHardeningSpec extends RenderServerSpecSupport {
         when:
         HttpResponse<String> response = postJson([source: source])
 
-        then: 'the directive is refused and the file content never appears in the response'
-        Map body = assertErrorResponse(response, 422)
-        body.error.message != null
+        then: 'the directive is refused (plantuml envelope error) and the file content never appears in the response'
+        Map body = assertDualEnvelopeResponse(response, 422)
+        assertEnvelopeError(body, RenderEnvelope.KEY_PLANTUML).message != null
         !response.body().contains(SECRET_TEXT)
 
         and: 'the render left the SANDBOX profile active again'
@@ -70,7 +73,8 @@ class RenderServerHardeningSpec extends RenderServerSpecSupport {
         HttpResponse<String> response = postJson([source: SEQUENTIAL_PUML])
 
         then:
-        assertSvgResponse(response).contains('Hello world')
+        Map body = assertDualSuccessResponse(response)
+        assertEnvelopeSvg(body, RenderEnvelope.KEY_PLANTUML).contains('Hello world')
         SecurityUtils.getSecurityProfile() == SecurityProfile.SANDBOX
     }
 
@@ -84,37 +88,45 @@ class RenderServerHardeningSpec extends RenderServerSpecSupport {
         HttpResponse<String> response = sendTo(serve.address, 'POST', Marshaller.toJson([source: includeLocalFileSource(secret)]))
 
         then: 'the include is still refused and the file content never appears in the response'
-        assertErrorResponse(response, 422)
+        Map body = assertDualEnvelopeResponse(response, 422)
+        assertEnvelopeError(body, RenderEnvelope.KEY_PLANTUML).message != null
         !response.body().contains(SECRET_TEXT)
     }
 
     // --- the 1 MiB (1,048,576 bytes) request-body limit: 413 without rendering, at or under still processed ---
 
-    def 'POST /api/render with a body over 1 MiB (1,048,576 bytes) returns 413 without the renderer being called'() {
-        given: 'a renderer mock that records whether it was called at all'
+    def 'POST /api/render with a body over 1 MiB (1,048,576 bytes) returns 413 without any render step being called'() {
+        given: 'mocks that record whether they were called at all'
         PlantUmlRenderer renderer = Mock(PlantUmlRenderer)
-        startServer(renderer)
+        PetriNetRenderer petriNet = Mock(PetriNetRenderer)
+        ActivityDiagramParser parser = Mock(ActivityDiagramParser)
+        startServer(renderer, petriNet, parser)
 
         when: 'the body is one byte over the limit'
         HttpResponse<String> response = post(renderBodyOfSize(RenderHandler.MAX_BODY_BYTES + 1))
 
-        then: '413 with a JSON error body, and the body was never rendered'
+        then: '413 with a flat JSON error body, and no render step ran'
         Map body = assertErrorResponse(response, 413)
         body.error.message.contains("${RenderHandler.MAX_BODY_BYTES}")
         0 * renderer.render(_)
+        0 * parser.parse(_)
+        0 * petriNet.render(_)
     }
 
     @Unroll
     def 'POST /api/render with a body at or just under 1 MiB (offset #offset) is still processed'() {
-        given: 'a renderer mock that records the render call'
+        given: 'a renderer mock that records the render call, plus stubbed petrinet steps'
         PlantUmlRenderer renderer = Mock(PlantUmlRenderer)
-        startServer(renderer)
+        startServer(renderer, stubbedPetriNetRenderer(),
+                stubbedParser())
 
         when:
         HttpResponse<String> response = post(renderBodyOfSize(RenderHandler.MAX_BODY_BYTES + offset))
 
-        then: 'the body was rendered and answered with 200'
-        assertSvgResponse(response) == '<svg/>'
+        then: 'the body was rendered and answered with the 200 dual envelope'
+        Map body = assertDualSuccessResponse(response)
+        assertEnvelopeSvg(body, RenderEnvelope.KEY_PLANTUML) == '<svg/>'
+        assertEnvelopeSvg(body, RenderEnvelope.KEY_PETRINET) == '<svg>net</svg>'
         1 * renderer.render(_) >> RenderOutcome.success('<svg/>')
 
         where:

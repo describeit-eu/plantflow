@@ -3,6 +3,7 @@ package eu.describeit.plantflow.cli
 import eu.describeit.plantflow.DiagramValidator
 import eu.describeit.plantflow.cli.render.PetriNetRenderer
 import eu.describeit.plantflow.cli.render.PlantUmlRenderer
+import eu.describeit.plantflow.cli.render.RenderEnvelope
 import eu.describeit.plantflow.cli.render.RenderOutcome
 import eu.describeit.plantflow.engine.PetriNetStructure
 import spock.lang.Subject
@@ -34,16 +35,22 @@ class RenderCommandSpec extends CliSpecSupport {
     }
 
     @Unroll
-    def 'a throwing #kind renderer exits 1 with a render error on stderr and no SVG on stdout (message: #message, json: #json)'() {
+    def 'a throwing #kind renderer exits 1 with a render error on stderr in text mode, or the dual envelope with that artifact\'s error and the other artifact\'s SVG in --json mode (message: #message, json: #json)'() {
         when:
         int exitCode = runRenderWithThrowingRenderer(kind, message, json)
 
-        then: 'in --json mode the failure is the {"error": {"line": null, "message": ...}} envelope on stdout'
+        then: 'text mode: the render error on stderr, no SVG on stdout; --json mode: the dual envelope on stdout'
         String expectedMessage = "Rendering failed: ${message ?: 'IllegalStateException'}"
-        assertRenderFailure(json, exitCode, null, expectedMessage, "Render error: ${expectedMessage}")
-        if (json) {
-            assert parsedStdout() == [error: [line: null, message: expectedMessage]]
-        }
+        Map<String, String> envelopeKeys = [(RenderCommand.KIND_PLANTUML): RenderEnvelope.KEY_PLANTUML, (RenderCommand.KIND_PETRINET): RenderEnvelope.KEY_PETRINET]
+        String throwingKey = envelopeKeys[kind]
+        String otherKey = envelopeKeys.find { String k, String v -> k != kind }.value
+        assertDual(json,
+            { Map doc = assertJsonDualDocument(exitCode)
+              Map error = dualError(doc, throwingKey)
+              assert error.line == null
+              assert error.message == expectedMessage
+              assert dualSvg(doc, otherKey) == '<svg>ok</svg>' },
+            { assertRenderFailure(exitCode, "Render error: ${expectedMessage}") })
 
         where:
         kind                        | message | json
@@ -94,49 +101,60 @@ class RenderCommandSpec extends CliSpecSupport {
         given:
         PetriNetRenderer petriNet = Mock(PetriNetRenderer)
 
-        when:
-        int exitCode = runRender(RenderCommand.KIND_PETRINET, Stub(PlantUmlRenderer), petriNet, json)
+        when: 'text mode honors the single kind; --json mode always renders both kinds'
+        int exitCode = runRender(RenderCommand.KIND_PETRINET, Stub(PlantUmlRenderer) { render(_) >> RenderOutcome.success('<svg>raw</svg>') }, petriNet, json)
 
         then:
         1 * petriNet.render({ PetriNetStructure net -> net.places*.label == ['start', 'P_1', 'end'] }) >> RenderOutcome.success('<svg>the net</svg>')
-        assertRenderSuccessExact(json, exitCode, '<svg>the net</svg>')
+        assertDual(json,
+            { Map doc = assertJsonDualSuccess(exitCode)
+              assert dualSvg(doc, RenderEnvelope.KEY_PLANTUML) == '<svg>raw</svg>'
+              assert dualSvg(doc, RenderEnvelope.KEY_PETRINET) == '<svg>the net</svg>' },
+            { assertRenderSuccessExact(false, exitCode, '<svg>the net</svg>') })
 
         where:
         json << [false, true]
     }
 
     @Unroll
-    def 'the petrinet kind reports a render-outcome error as the {"error": {"line": ..., "message": ...}} envelope in --json mode (json: #json)'() {
+    def 'the petrinet kind reports a render-outcome error as that artifact\'s envelope in the dual --json document (json: #json)'() {
         given:
         PetriNetRenderer petriNet = Stub(PetriNetRenderer) {
             render(_) >> RenderOutcome.error(12, 'Syntax Error?')
         }
 
         when:
-        int exitCode = runRender(RenderCommand.KIND_PETRINET, Stub(PlantUmlRenderer), petriNet, json)
+        int exitCode = runRender(RenderCommand.KIND_PETRINET, Stub(PlantUmlRenderer) { render(_) >> RenderOutcome.success('<svg>raw</svg>') }, petriNet, json)
 
         then:
-        assertRenderFailure(json, exitCode, 12, 'Syntax Error?', 'Render error on line 12: Syntax Error?')
-        if (json) {
-            assert parsedStdout() == [error: [line: 12, message: 'Syntax Error?']]
-        }
+        assertDual(json,
+            { Map doc = assertJsonDualDocument(exitCode)
+              Map error = dualError(doc, RenderEnvelope.KEY_PETRINET)
+              assert error.line == 12
+              assert error.message == 'Syntax Error?'
+              assert dualSvg(doc, RenderEnvelope.KEY_PLANTUML) == '<svg>raw</svg>' },
+            { assertRenderFailure(exitCode, 'Render error on line 12: Syntax Error?') })
 
         where:
         json << [false, true]
     }
 
     @Unroll
-    def 'the plantuml kind emits the stubbed render outcome as the /api/render envelope in both modes (json: #json)'() {
+    def 'the plantuml kind emits the stubbed render outcome as the plantuml envelope of the dual /api/render document in --json mode (json: #json)'() {
         given:
         PlantUmlRenderer plantUml = Stub(PlantUmlRenderer) {
             render(_) >> RenderOutcome.success('<svg>raw</svg>')
         }
 
         when:
-        int exitCode = runRender(RenderCommand.KIND_PLANTUML, plantUml, Stub(PetriNetRenderer), json)
+        int exitCode = runRender(RenderCommand.KIND_PLANTUML, plantUml, Stub(PetriNetRenderer) { render(_) >> RenderOutcome.success('<svg>net</svg>') }, json)
 
         then:
-        assertRenderSuccessExact(json, exitCode, '<svg>raw</svg>')
+        assertDual(json,
+            { Map doc = assertJsonDualSuccess(exitCode)
+              assert dualSvg(doc, RenderEnvelope.KEY_PLANTUML) == '<svg>raw</svg>'
+              assert dualSvg(doc, RenderEnvelope.KEY_PETRINET) == '<svg>net</svg>' },
+            { assertRenderSuccessExact(false, exitCode, '<svg>raw</svg>') })
 
         where:
         json << [false, true]
@@ -150,6 +168,32 @@ class RenderCommandSpec extends CliSpecSupport {
         exitCode == 1
         stderr() == "Validation error: ${DiagramValidator.ERR_MUST_CONTAIN_END}\n"
         stdout().isEmpty()
+    }
+
+    def 'in --json mode an invalid diagram exits 1 with the dual envelope: the plantuml SVG plus a petrinet error with line null and the parser message'() {
+        when:
+        int exitCode = runDefaultRender(RenderCommand.KIND_PETRINET, true, writePuml('invalid.puml', INVALID_PUML))
+
+        then:
+        Map doc = assertJsonDualDocument(exitCode)
+        dualSvg(doc, RenderEnvelope.KEY_PLANTUML)
+        Map petrinetError = dualError(doc, RenderEnvelope.KEY_PETRINET)
+        petrinetError.line == null
+        petrinetError.message == DiagramValidator.ERR_MUST_CONTAIN_END
+    }
+
+    def 'in --json mode a file that claims to be readable but cannot be read exits 1 with the existing shared error report, not a dual envelope'() {
+        given: 'a File that claims to be readable but whose path does not exist'
+        File broken = stubFile(tempDir.resolve('gone.puml').toString(), true, true)
+
+        when:
+        int exitCode = runDefaultRender(RenderCommand.KIND_PLANTUML, true, broken)
+
+        then:
+        exitCode == 1
+        assert parsedStdout().keySet() == ['error'] as Set
+        (parsedStdout().error as String).contains('No such file or directory')
+        stderr().isEmpty()
     }
 
     def 'the petrinet kind on a file that claims to be readable but cannot be parsed exits 1 with the I/O error as a validation report'() {
@@ -169,17 +213,22 @@ class RenderCommandSpec extends CliSpecSupport {
     // --- the unknown kind (usage error, exit 2) --------------------------------------------
 
     @Unroll
-    def 'an unknown kind exits 2 with a usage report (kind: #kind)'() {
+    def 'an unknown kind exits 2 with a usage report even in --json mode, where --kind does not select the rendered kinds (kind: #kind, json: #json)'() {
         when:
-        int exitCode = runDefaultRender(kind)
+        int exitCode = runDefaultRender(kind, json)
 
         then:
         exitCode == PlantFlowCli.EXIT_USAGE
-        stderr().contains("error: Unknown --kind value: '${kind}'")
-        stdout().isEmpty()
+        assertDual(json,
+            { assert parsedStdout().keySet() == ['error'] as Set
+              assert (parsedStdout().error as String).contains("Unknown --kind value: '${kind}'")
+              assert stderr().isEmpty() },
+            { assert stderr().contains("error: Unknown --kind value: '${kind}'")
+              assert stdout().isEmpty() })
 
         where:
         kind << ['dot', null]
+        json << [false, true]
     }
 
     // --- helpers ---------------------------------------------------------------------------
@@ -195,14 +244,14 @@ class RenderCommandSpec extends CliSpecSupport {
         return new RenderCommand(plantUmlRenderer, petriNetRenderer).run(writePuml('valid.puml', SEQUENTIAL_PUML), kind, json, outStream(), errStream())
     }
 
-    /** Runs render with the seam renderer of {@code kind} replaced by one that throws an {@link IllegalStateException} with {@code message}, plus {@code --json} when {@code json}. */
+    /** Runs render with the seam renderer of {@code kind} replaced by one that throws an {@link IllegalStateException} with {@code message}, plus {@code --json} when {@code json}; the other kind's stub succeeds. */
     private int runRenderWithThrowingRenderer(String kind, String message, boolean json = false) {
         if (kind == RenderCommand.KIND_PETRINET) {
             PetriNetRenderer throwing = Stub(PetriNetRenderer) { render(_) >> { throw failure(message) } }
-            return runRender(kind, Stub(PlantUmlRenderer), throwing, json)
+            return runRender(kind, Stub(PlantUmlRenderer) { render(_) >> RenderOutcome.success('<svg>ok</svg>') }, throwing, json)
         }
         PlantUmlRenderer throwing = Stub(PlantUmlRenderer) { render(_) >> { throw failure(message) } }
-        return runRender(kind, throwing, Stub(PetriNetRenderer), json)
+        return runRender(kind, throwing, Stub(PetriNetRenderer) { render(_) >> RenderOutcome.success('<svg>ok</svg>') }, json)
     }
 
     /** The IllegalStateException a throwing renderer stub raises: message-less when {@code message} is null. */

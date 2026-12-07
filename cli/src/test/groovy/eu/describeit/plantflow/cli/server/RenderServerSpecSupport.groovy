@@ -1,9 +1,13 @@
 package eu.describeit.plantflow.cli.server
 
+import eu.describeit.plantflow.ActivityDiagramParser
 import eu.describeit.plantflow.Marshaller
 import eu.describeit.plantflow.cli.CliDefinition
 import eu.describeit.plantflow.cli.ServeCommand
+import eu.describeit.plantflow.cli.render.PetriNetRenderer
 import eu.describeit.plantflow.cli.render.PlantUmlRenderer
+import eu.describeit.plantflow.cli.render.RenderEnvelope
+import eu.describeit.plantflow.cli.render.RenderOutcome
 import eu.describeit.plantflow.cli.render.RenderSpecSupport
 import groovy.cli.picocli.OptionAccessor
 
@@ -59,6 +63,23 @@ abstract class RenderServerSpecSupport extends RenderSpecSupport {
         return server
     }
 
+    /** Starts a {@link RenderServer} on an ephemeral loopback port with the injected renderer, Petri Net Renderer and parser (ticket #99 seam). */
+    protected RenderServer startServer(PlantUmlRenderer renderer, PetriNetRenderer petriNetRenderer, ActivityDiagramParser parser) {
+        server = new RenderServer('127.0.0.1', 0, renderer, petriNetRenderer, parser)
+        server.start()
+        return server
+    }
+
+    /** Stubbed petrinet steps that succeed: the parser compiles any source to the sequential net, the Petri Net Renderer renders '<svg>net</svg>'. */
+    protected PetriNetRenderer stubbedPetriNetRenderer() {
+        return Stub(PetriNetRenderer) { render(_) >> RenderOutcome.success('<svg>net</svg>') }
+    }
+
+    /** A stubbed parser that compiles any source to the sequential net. */
+    protected ActivityDiagramParser stubbedParser() {
+        return Stub(ActivityDiagramParser) { parse(_) >> sequentialNet() }
+    }
+
     // --- HTTP requests to /api/render -------------------------------------------------------
 
     /** Sends {@code method} with {@code body} to the running {@link #server}. */
@@ -89,24 +110,59 @@ abstract class RenderServerSpecSupport extends RenderSpecSupport {
 
     // --- response assertions -----------------------------------------------------------------
 
-    /** Asserts a 200 JSON response carrying an SVG document and no error; returns the SVG. */
-    protected static String assertSvgResponse(HttpResponse<String> response) {
+    /**
+     * Asserts a 200 dual-envelope response (ticket #99, spec #97): both the
+     * {@code plantuml} and the {@code petrinet} key carry an SVG envelope and no
+     * error; returns the body.
+     */
+    protected static Map assertDualSuccessResponse(HttpResponse<String> response) {
         assert response.statusCode() == 200
         assert response.headers().firstValue('Content-Type').orElse('').startsWith('application/json')
         Map body = jsonBody(response)
-        assert !body.containsKey('error')
-        String svg = body.svg as String
+        assertEnvelopeSvg(body, RenderEnvelope.KEY_PLANTUML)
+        assertEnvelopeSvg(body, RenderEnvelope.KEY_PETRINET)
+        return body
+    }
+
+    /**
+     * Asserts a 422/500 dual-envelope response: both the {@code plantuml} and the
+     * {@code petrinet} key are present, each an envelope; returns the body for
+     * per-artifact assertions.
+     */
+    protected static Map assertDualEnvelopeResponse(HttpResponse<String> response, int expectedStatus) {
+        assert response.statusCode() == expectedStatus
+        assert response.headers().firstValue('Content-Type').orElse('').startsWith('application/json')
+        Map body = jsonBody(response)
+        assert body.containsKey(RenderEnvelope.KEY_PLANTUML)
+        assert body.containsKey(RenderEnvelope.KEY_PETRINET)
+        return body
+    }
+
+    /** Asserts that the {@code key} envelope of a dual body is an SVG envelope; returns the SVG. */
+    protected static String assertEnvelopeSvg(Map body, String key) {
+        Map envelope = body[key] as Map
+        assert envelope != null && envelope.containsKey(RenderEnvelope.KEY_SVG)
+        String svg = envelope[RenderEnvelope.KEY_SVG] as String
         assert svg != null && svg.startsWith('<svg')
         return svg
     }
 
-    /** Asserts an error response with the given status, a JSON {@code error} body and no {@code svg}; returns the body. */
+    /** Asserts that the {@code key} envelope of a dual body is an error envelope; returns the {@code error} map. */
+    protected static Map assertEnvelopeError(Map body, String key) {
+        Map envelope = body[key] as Map
+        assert envelope != null && envelope.containsKey(RenderEnvelope.KEY_ERROR)
+        return envelope[RenderEnvelope.KEY_ERROR] as Map
+    }
+
+    /** Asserts an error response with the given status, a flat JSON {@code error} body (400/405/413 — no dual envelopes); returns the body. */
     protected static Map assertErrorResponse(HttpResponse<String> response, int expectedStatus) {
         assert response.statusCode() == expectedStatus
         assert response.headers().firstValue('Content-Type').orElse('').startsWith('application/json')
         Map body = jsonBody(response)
         assert body.containsKey('error')
-        assert !body.containsKey('svg')
+        assert !body.containsKey(RenderEnvelope.KEY_SVG)
+        assert !body.containsKey(RenderEnvelope.KEY_PLANTUML)
+        assert !body.containsKey(RenderEnvelope.KEY_PETRINET)
         return body
     }
 

@@ -1,7 +1,9 @@
 package eu.describeit.plantflow.cli.server
 
 import com.sun.net.httpserver.HttpServer
+import eu.describeit.plantflow.ActivityDiagramParser
 import eu.describeit.plantflow.cli.ServeCommand
+import eu.describeit.plantflow.cli.render.PetriNetRenderer
 import eu.describeit.plantflow.cli.render.PlantUmlRenderer
 import groovy.transform.CompileStatic
 
@@ -12,8 +14,9 @@ import groovy.transform.CompileStatic
  * {@code host:port} (port 0 means an ephemeral port, used by the specs); the
  * {@code serve} subcommand defaults {@code host} to the loopback address
  * {@link ServeCommand#DEFAULT_HOST}, so without {@code --host} the server
- * listens on loopback only. Render only — no Activity Diagram Parser
- * validation.
+ * listens on loopback only. Every {@code POST /api/render} renders both
+ * artifacts of the dual-envelope contract (ticket #99, spec #97): the blind
+ * PlantUML render and the compiled Petri net render.
  */
 @CompileStatic
 class RenderServer {
@@ -28,9 +31,14 @@ class RenderServer {
     }
 
     RenderServer(String host, int port, PlantUmlRenderer renderer) {
+        this(host, port, renderer, new PetriNetRenderer(), new ActivityDiagramParser())
+    }
+
+    /** Package-private seam: the specs inject stubbed renderer, Petri Net Renderer and parser (ticket #99). */
+    RenderServer(String host, int port, PlantUmlRenderer renderer, PetriNetRenderer petriNetRenderer, ActivityDiagramParser parser) {
         this.host = host
         this.server = HttpServer.create(new InetSocketAddress(host, port), 0)
-        server.createContext(RENDER_PATH, new RenderHandler(renderer))
+        server.createContext(RENDER_PATH, new RenderHandler(renderer, petriNetRenderer, parser))
     }
 
     void start() {

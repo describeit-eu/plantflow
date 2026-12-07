@@ -71,6 +71,34 @@ class PetriNetRendererSpec extends RenderSpecSupport {
         outcome.svg.contains('end')
         outcome.svg.contains('Hello world')
         outcome.svg.contains('groovy goodness')
+        !outcome.svg.contains('deprecated')
+    }
+
+    def 'places render as plain circles and transitions as plain rectangles — no UML interface/class icons'() {
+        given:
+        PetriNetStructure net = new ActivityDiagramParser().parse(SEQUENTIAL_PUML)
+
+        when:
+        RenderOutcome outcome = new PetriNetRenderer().render(net)
+
+        then:
+        !outcome.error
+        String svg = outcome.svg
+        String placeGroup = entityGroup(svg, 'P0')
+        (placeGroup.contains('<circle') || placeGroup.contains('<ellipse'))
+        !placeGroup.contains('#B4A7E5') && !placeGroup.contains('#ADD1B2')
+        !placeGroup.contains('font-style="italic"')
+        String transitionGroup = entityGroup(svg, 'T0')
+        transitionGroup.contains('<rect')
+        !transitionGroup.contains('#B4A7E5') && !transitionGroup.contains('#ADD1B2')
+        !transitionGroup.contains('font-style="italic"')
+    }
+
+    private static String entityGroup(String svg, String name) {
+        int start = svg.indexOf("data-qualified-name=\"${name}\"")
+        assert start >= 0: "no entity ${name} in the SVG"
+        int end = svg.indexOf('</g>', start)
+        return svg.substring(start, end)
     }
 
     def 'the generated source never yields the suppressed DOT image: rendering works with no external Graphviz dot binary'() {

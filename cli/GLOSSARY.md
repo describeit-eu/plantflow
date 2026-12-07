@@ -13,5 +13,5 @@ The `cli` component that renders a compiled Petri net (`PetriNetStructure`) as a
 _Avoid_: Net visualizer, graph renderer
 
 **Render Server**:
-The long-running `plantflow serve` process that renders PlantUML source to SVG for the Diagram Preview.
+The long-running `plantflow serve` process behind `POST /api/render` (spec #97 dual-envelope contract, ADR-0013 as amended). It returns both the blind PlantUML render of the posted source (`plantuml`, for the Diagram Preview) and the compiled Petri net rendered to SVG (`petrinet`, for the Petri Net Preview) as per-artifact envelopes in one response.
 _Avoid_: Render service, PlantUML server, backend

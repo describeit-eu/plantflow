@@ -6,6 +6,9 @@ import eu.describeit.plantflow.engine.Place
 import eu.describeit.plantflow.engine.Transition
 import groovy.transform.CompileStatic
 
+import java.util.regex.Matcher
+import java.util.regex.Pattern
+
 /**
  * The generator half of the Petri Net Renderer (ticket #92, spec #90, ADR-0014):
  * a pure function {@link PetriNetStructure} → petrinet PlantUML source {@code String},
@@ -21,9 +24,10 @@ import groovy.transform.CompileStatic
  * DOT only parses inside {@code @startdot} and DOT→SVG is suppressed under the
  * enforced {@code SANDBOX} profile (upstream issue #2495), while macro arguments
  * cannot carry double quotes; class-diagram lines render through the bundled
- * Smetana engine. Each Place is an {@code interface} keyed by alias
- * {@code P<index>} with the Place label as display name (rendered as a circle),
- * each Transition a {@code class} keyed by {@code T<index>}; backslash is
+ * Smetana engine. Each Place is a {@code circle} keyed by alias
+ * {@code P<index>} with the Place label as display name (rendered as a plain
+ * circle, not as a UML interface), each Transition a {@code rectangle} keyed
+ * by {@code T<index>} (a plain box, not as a UML class); backslash is
  * escaped as {@code \\} and double-quote as {@code ""} in labels; one arc
  * ({@code -->}) per non-zero Incidence Matrix entry in each direction (input
  * weight → place→transition, output weight → transition→place), labelled with
@@ -40,15 +44,18 @@ class PetriNetSourceGenerator {
     private static final String STARTUML = '@startuml'
     private static final String ENDUML = '@enduml'
     private static final String SMETANA_PRAGMA = '!pragma layout smetana'
-    private static final String PLACE_LINE = 'interface'
-    private static final String TRANSITION_LINE = 'class'
+    private static final String PLACE_LINE = 'circle'
+    private static final String TRANSITION_LINE = 'rectangle'
     private static final String ARC = ' --> '
     private static final String WEIGHT_LABEL = ' : '
     private static final String INDENT = '  '
     private static final String NEWLINE = '\n'
     private static final String UTF_8 = 'UTF-8'
 
-    private final List<String> libraryLines = stripDiagramWrapper(loadLibrarySource(LIBRARY_RESOURCE_PATH))
+    /** The library's bare {@code _var} variable tokens; PlantUML deprecates them in favor of {@code $_var}. */
+    private static final Pattern LEGACY_VARIABLE = Pattern.compile('\\b(_[A-Za-z]+)')
+
+    private final List<String> libraryLines = normalizeLegacyVariables(stripDiagramWrapper(loadLibrarySource(LIBRARY_RESOURCE_PATH)))
 
     /** Reads the vendored library from the classpath; fails loudly when it is missing. Package-private seam for the specs. */
     static String loadLibrarySource(String resourcePath) {
@@ -62,6 +69,24 @@ class PetriNetSourceGenerator {
     /** Strips the library's own {@code @startuml}/{@code @enduml} wrapper so its macros can be inlined into our block. */
     static List<String> stripDiagramWrapper(String librarySource) {
         return librarySource.readLines().findAll { String line -> line.trim() != STARTUML && line.trim() != ENDUML }
+    }
+
+    /**
+     * Rewrites the library's deprecated bare {@code _var} variable tokens to PlantUML's
+     * {@code $_var} form, so the inlined copy renders no "declared without '$'" deprecation
+     * warning into the SVG. Applied to the inlined copy only — the vendored resource stays
+     * byte-verbatim upstream. Package-private seam for the specs.
+     */
+    static List<String> normalizeLegacyVariables(List<String> lines) {
+        return lines.collect { String line ->
+            Matcher matcher = LEGACY_VARIABLE.matcher(line)
+            StringBuilder out = new StringBuilder()
+            while (matcher.find()) {
+                matcher.appendReplacement(out, Matcher.quoteReplacement('$' + matcher.group(1)))
+            }
+            matcher.appendTail(out)
+            out.toString()
+        }
     }
 
     /** Generates the petrinet PlantUML source of {@code net}; deterministic for a given structure. */

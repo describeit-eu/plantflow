@@ -29,11 +29,15 @@ smetana`, no external `dot`) under the same `SANDBOX` profile (ADR-0014);
 invalid diagram or unreadable file exit 1 exactly like `validate`/`inspect`,
 a render error exits 1 with the 1-based line and message on stderr in text
 mode (in `--json` mode the error envelope goes to stdout, see below), an
-unknown `--kind` exits 2 with usage. With the global `--json` (ticket #94), `render`
-prints one pretty-printed JSON document on stdout mirroring the Render Server's
-`/api/render` contract: `{"svg": "<svg …>"}` on success, `{"error": {"line":
-<1-based or null>, "message": "<PlantUML error text>"}}` on a render failure
-(same exit codes; text mode unchanged).
+unknown `--kind` exits 2 with usage. With the global `--json` (spec #97,
+tickets #99/#100), `render`
+prints one pretty-printed dual envelope on stdout mirroring the Render Server's
+`/api/render` contract: `{"plantuml": E, "petrinet": E}` with each `E` a
+`{"svg": "<svg …>"}` or `{"error": {"line": <1-based or null>, "message": ...}}`
+envelope; both kinds are always rendered, exit 0 iff both succeed (a parse
+failure is a `petrinet` error with `line: null`), `--kind` is still validated
+but selects nothing in `--json` mode, and text mode is unchanged (single
+`--kind`, today's exit codes).
 
 ## Domain
 

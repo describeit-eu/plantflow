@@ -2,13 +2,14 @@ package eu.describeit.plantflow.cli
 
 import eu.describeit.plantflow.DiagramValidator
 import eu.describeit.plantflow.Marshaller
+import eu.describeit.plantflow.cli.render.RenderEnvelope
 import eu.describeit.plantflow.cli.render.RenderSpecSupport
 import spock.lang.Subject
 import spock.lang.Unroll
 
 /**
  * Behavioural spec for {@code render --kind petrinet <file.puml>} (ticket #93, spec #90,
- * ADR-0014; ticket #94 for the {@code --json} envelope mirroring {@code /api/render}):
+ * ADR-0014; ticket #100 for the dual {@code --json} envelope mirroring {@code /api/render}):
  * drives the primary test seam {@code PlantFlowCli.execute(args, out, err)} with
  * the shared diagram fixtures in a temp directory. The petrinet kind parses and compiles
  * the file through the Activity Diagram Parser facade (invalid diagram or unreadable file
@@ -42,12 +43,17 @@ class PlantFlowCliRenderPetrinetSpec extends RenderSpecSupport {
     }
 
     @Unroll
-    def 'render --kind petrinet prints the net SVG on stdout in text mode and the {"svg": ...} envelope in --json mode (json: #json)'() {
+    def 'render --kind petrinet prints the net SVG on stdout in text mode and the dual envelope in --json mode, where --kind does not select the rendered kinds (json: #json)'() {
         when:
         int exitCode = runPuml('render', 'diagram.puml', SEQUENTIAL_PUML, '--kind', 'petrinet', *jsonArgs(json))
 
         then:
         assertRenderSuccess(json, exitCode, 'Hello world', 'groovy goodness', 'start', 'end')
+        if (json) {
+            Map doc = parsedStdout()
+            assert dualSvg(doc, RenderEnvelope.KEY_PLANTUML).contains('Hello world')
+            assert dualSvg(doc, RenderEnvelope.KEY_PETRINET).contains('P_1')
+        }
 
         where:
         json << [false, true]
@@ -69,7 +75,7 @@ class PlantFlowCliRenderPetrinetSpec extends RenderSpecSupport {
     // --- invalid diagram / unreadable file: exit 1, exactly like validate/inspect ---------
 
     @Unroll
-    def 'an invalid Activity Diagram exits 1 with exactly the report inspect prints (json: #json)'() {
+    def 'an invalid Activity Diagram exits 1: the report inspect prints in text mode, the dual envelope with a petrinet error (line null) in --json mode (json: #json)'() {
         given:
         File puml = writePuml('invalid.puml', INVALID_PUML)
 
@@ -77,18 +83,24 @@ class PlantFlowCliRenderPetrinetSpec extends RenderSpecSupport {
         int renderExit = runCli('render', puml.path, '--kind', 'petrinet', *jsonArgs(json))
         String renderErr = stderr()
         String renderOut = stdout()
+
+        then: 'text mode: the parser error is reported exactly like validate/inspect, not as an error envelope; --json mode: the dual envelope carries it as a petrinet error with line null'
+        assertFailureOutput(json, renderExit,
+            { Map doc = assertJsonDualDocument(renderExit)
+              Map petrinetError = dualError(doc, RenderEnvelope.KEY_PETRINET)
+              assert petrinetError.line == null
+              assert petrinetError.message == DiagramValidator.ERR_MUST_CONTAIN_END
+              dualSvg(doc, RenderEnvelope.KEY_PLANTUML)
+              assert renderErr.isEmpty() },
+            { assert renderErr == "Validation error: ${DiagramValidator.ERR_MUST_CONTAIN_END}\n"
+              assert renderOut.isEmpty() })
+
+        when: 'inspect runs on the same file'
         resetBuffers()
         int inspectExit = runCli('inspect', puml.path)
 
-        then: 'the parser error is not a render outcome: reported like validate/inspect, not as a {"error": {"line": ...}} envelope'
-        assert renderExit == inspectExit
-        assertFailureOutput(json, renderExit,
-            { Map doc = Marshaller.fromJson(renderOut, Map)
-              assert doc == [error: DiagramValidator.ERR_MUST_CONTAIN_END]
-              assert renderErr.isEmpty() },
-            { assert renderErr == stderr()
-              assert renderErr == "Validation error: ${DiagramValidator.ERR_MUST_CONTAIN_END}\n"
-              assert renderOut.isEmpty() })
+        then: 'the exit code matches inspect'
+        renderExit == inspectExit
 
         where:
         json << [false, true]
