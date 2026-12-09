@@ -4,6 +4,7 @@ import com.sun.net.httpserver.HttpServer
 import eu.describeit.plantflow.ActivityDiagramParser
 import eu.describeit.plantflow.cli.ServeCommand
 import eu.describeit.plantflow.cli.render.PetriNetRenderer
+import eu.describeit.plantflow.cli.render.PlantUmlExplainer
 import eu.describeit.plantflow.cli.render.PlantUmlRenderer
 import groovy.transform.CompileStatic
 
@@ -36,9 +37,14 @@ class RenderServer {
 
     /** Package-private seam: the specs inject stubbed renderer, Petri Net Renderer and parser (ticket #99). */
     RenderServer(String host, int port, PlantUmlRenderer renderer, PetriNetRenderer petriNetRenderer, ActivityDiagramParser parser) {
+        this(host, port, renderer, petriNetRenderer, parser, new PlantUmlExplainer())
+    }
+
+    /** Package-private seam: the specs also inject the explainer (ticket #106, spec #104). */
+    RenderServer(String host, int port, PlantUmlRenderer renderer, PetriNetRenderer petriNetRenderer, ActivityDiagramParser parser, PlantUmlExplainer explainer) {
         this.host = host
         this.server = HttpServer.create(new InetSocketAddress(host, port), 0)
-        server.createContext(RENDER_PATH, new RenderHandler(renderer, petriNetRenderer, parser))
+        server.createContext(RENDER_PATH, new RenderHandler(renderer, petriNetRenderer, parser, explainer))
     }
 
     void start() {

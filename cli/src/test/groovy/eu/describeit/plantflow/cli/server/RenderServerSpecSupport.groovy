@@ -5,6 +5,7 @@ import eu.describeit.plantflow.Marshaller
 import eu.describeit.plantflow.cli.CliDefinition
 import eu.describeit.plantflow.cli.ServeCommand
 import eu.describeit.plantflow.cli.render.PetriNetRenderer
+import eu.describeit.plantflow.cli.render.PlantUmlExplainer
 import eu.describeit.plantflow.cli.render.PlantUmlRenderer
 import eu.describeit.plantflow.cli.render.RenderEnvelope
 import eu.describeit.plantflow.cli.render.RenderOutcome
@@ -70,6 +71,13 @@ abstract class RenderServerSpecSupport extends RenderSpecSupport {
         return server
     }
 
+    /** Starts a {@link RenderServer} on an ephemeral loopback port with the injected renderer, Petri Net Renderer, parser and explainer (ticket #106 seam). */
+    protected RenderServer startServer(PlantUmlRenderer renderer, PetriNetRenderer petriNetRenderer, ActivityDiagramParser parser, PlantUmlExplainer explainer) {
+        server = new RenderServer('127.0.0.1', 0, renderer, petriNetRenderer, parser, explainer)
+        server.start()
+        return server
+    }
+
     /** Stubbed petrinet steps that succeed: the parser compiles any source to the sequential net, the Petri Net Renderer renders '<svg>net</svg>'. */
     protected PetriNetRenderer stubbedPetriNetRenderer() {
         return Stub(PetriNetRenderer) { render(_) >> RenderOutcome.success('<svg>net</svg>') }
@@ -78,6 +86,13 @@ abstract class RenderServerSpecSupport extends RenderSpecSupport {
     /** A stubbed parser that compiles any source to the sequential net. */
     protected ActivityDiagramParser stubbedParser() {
         return Stub(ActivityDiagramParser) { parse(_) >> sequentialNet() }
+    }
+
+    /** A stubbed explainer (ticket #106 seam): one located entry, in the PicoMcp shape of ticket #105. */
+    protected PlantUmlExplainer stubbedExplainer() {
+        return Stub(PlantUmlExplainer) {
+            explain(_) >> [[(PlantUmlExplainer.KEY_INPUT): ['@startuml'], (PlantUmlExplainer.KEY_EXPLAIN): 'starts the diagram', (PlantUmlExplainer.KEY_LINE_NUMBER): 1]]
+        }
     }
 
     // --- HTTP requests to /api/render -------------------------------------------------------
@@ -111,9 +126,10 @@ abstract class RenderServerSpecSupport extends RenderSpecSupport {
     // --- response assertions -----------------------------------------------------------------
 
     /**
-     * Asserts a 200 dual-envelope response (ticket #99, spec #97): both the
-     * {@code plantuml} and the {@code petrinet} key carry an SVG envelope and no
-     * error; returns the body.
+     * Asserts a 200 triple-property response (ticket #99, spec #97; ticket #106,
+     * spec #104): both the {@code plantuml} and the {@code petrinet} key carry an
+     * SVG envelope and no error, and the {@code explanation} key carries an array;
+     * returns the body.
      */
     protected static Map assertDualSuccessResponse(HttpResponse<String> response) {
         assert response.statusCode() == 200
@@ -121,12 +137,14 @@ abstract class RenderServerSpecSupport extends RenderSpecSupport {
         Map body = jsonBody(response)
         assertEnvelopeSvg(body, RenderEnvelope.KEY_PLANTUML)
         assertEnvelopeSvg(body, RenderEnvelope.KEY_PETRINET)
+        assertExplanationArray(body)
         return body
     }
 
     /**
-     * Asserts a 422/500 dual-envelope response: both the {@code plantuml} and the
-     * {@code petrinet} key are present, each an envelope; returns the body for
+     * Asserts a 422/500 triple-property response: both the {@code plantuml} and the
+     * {@code petrinet} key are present, each an envelope, and the {@code explanation}
+     * key is present as an array (ticket #106, spec #104); returns the body for
      * per-artifact assertions.
      */
     protected static Map assertDualEnvelopeResponse(HttpResponse<String> response, int expectedStatus) {
@@ -135,7 +153,16 @@ abstract class RenderServerSpecSupport extends RenderSpecSupport {
         Map body = jsonBody(response)
         assert body.containsKey(RenderEnvelope.KEY_PLANTUML)
         assert body.containsKey(RenderEnvelope.KEY_PETRINET)
+        assertExplanationArray(body)
         return body
+    }
+
+    /** Asserts that the body's {@code explanation} key (spec #104) is a JSON array; returns it. */
+    protected static List assertExplanationArray(Map body) {
+        assert body.containsKey(RenderEnvelope.KEY_EXPLANATION)
+        List explanation = body[RenderEnvelope.KEY_EXPLANATION] as List
+        assert explanation != null
+        return explanation
     }
 
     /** Asserts that the {@code key} envelope of a dual body is an SVG envelope; returns the SVG. */
@@ -154,7 +181,7 @@ abstract class RenderServerSpecSupport extends RenderSpecSupport {
         return envelope[RenderEnvelope.KEY_ERROR] as Map
     }
 
-    /** Asserts an error response with the given status, a flat JSON {@code error} body (400/405/413 — no dual envelopes); returns the body. */
+    /** Asserts an error response with the given status, a flat JSON {@code error} body (400/405/413 — no envelopes, no {@code explanation}, spec #104); returns the body. */
     protected static Map assertErrorResponse(HttpResponse<String> response, int expectedStatus) {
         assert response.statusCode() == expectedStatus
         assert response.headers().firstValue('Content-Type').orElse('').startsWith('application/json')
@@ -163,6 +190,7 @@ abstract class RenderServerSpecSupport extends RenderSpecSupport {
         assert !body.containsKey(RenderEnvelope.KEY_SVG)
         assert !body.containsKey(RenderEnvelope.KEY_PLANTUML)
         assert !body.containsKey(RenderEnvelope.KEY_PETRINET)
+        assert !body.containsKey(RenderEnvelope.KEY_EXPLANATION)
         return body
     }
 

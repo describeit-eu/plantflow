@@ -5,6 +5,7 @@ import com.sun.net.httpserver.HttpExchange
 import eu.describeit.plantflow.ActivityDiagramParser
 import eu.describeit.plantflow.Marshaller
 import eu.describeit.plantflow.cli.render.PetriNetRenderer
+import eu.describeit.plantflow.cli.render.PlantUmlExplainer
 import eu.describeit.plantflow.cli.render.PlantUmlRenderer
 import eu.describeit.plantflow.cli.render.RenderEnvelope
 import eu.describeit.plantflow.cli.render.RenderOutcome
@@ -144,6 +145,106 @@ class RenderHandlerSpec extends RenderServerSpecSupport {
         Map body = assertDualSuccessResponse(response)
         assertEnvelopeSvg(body, RenderEnvelope.KEY_PLANTUML) == '<svg>raw</svg>'
         assertEnvelopeSvg(body, RenderEnvelope.KEY_PETRINET) == '<svg>net</svg>'
+    }
+
+    // --- ticket #106 / spec #104: the explanation third property on every dual-envelope response ---
+
+    def 'a 200 response carries the explanation array as the last top-level key, computed from the raw posted source'() {
+        given: 'stubbed steps that succeed and a mock explainer'
+        PlantUmlExplainer explainer = Mock(PlantUmlExplainer)
+        startServer(Stub(PlantUmlRenderer) { render(_) >> RenderOutcome.success('<svg>raw</svg>') },
+                stubbedPetriNetRenderer(), stubbedParser(), explainer)
+
+        when:
+        HttpResponse<String> response = postJson([source: SEQUENTIAL_PUML])
+
+        then: 'the explainer was called exactly once, with the raw posted source'
+        1 * explainer.explain(SEQUENTIAL_PUML) >> [[(PlantUmlExplainer.KEY_INPUT): ['@startuml'], (PlantUmlExplainer.KEY_EXPLAIN): 'starts the diagram', (PlantUmlExplainer.KEY_LINE_NUMBER): 1]]
+
+        and: 'the explanation is the third key, after plantuml and petrinet'
+        Map body = assertDualSuccessResponse(response)
+        body.keySet().toList() == [RenderEnvelope.KEY_PLANTUML, RenderEnvelope.KEY_PETRINET, RenderEnvelope.KEY_EXPLANATION]
+        assertExplanationArray(body) == [[(PlantUmlExplainer.KEY_INPUT): ['@startuml'], (PlantUmlExplainer.KEY_EXPLAIN): 'starts the diagram', (PlantUmlExplainer.KEY_LINE_NUMBER): 1]]
+    }
+
+    def 'a 422 response still carries the explanation array — a parser failure does not blank it (the parses are independent)'() {
+        given: 'a parser that rejects the source, plus a stubbed explainer'
+        ActivityDiagramParser parser = Stub(ActivityDiagramParser)
+        parser.parse(_) >> { throw new IllegalArgumentException('must contain an end') }
+        startServer(Stub(PlantUmlRenderer) { render(_) >> RenderOutcome.success('<svg>raw</svg>') },
+                Stub(PetriNetRenderer), parser, stubbedExplainer())
+
+        when:
+        HttpResponse<String> response = postJson([source: INVALID_PUML])
+
+        then:
+        Map body = assertDualEnvelopeResponse(response, 422)
+        assertEnvelopeError(body, RenderEnvelope.KEY_PETRINET).message == 'must contain an end'
+        assertExplanationArray(body).size() == 1
+    }
+
+    def 'a 500 response still carries the explanation array — the status comes from the envelopes only'() {
+        given: 'a renderer that throws, plus a stubbed explainer'
+        PlantUmlRenderer renderer = Stub(PlantUmlRenderer)
+        renderer.render(_) >> { throw new RuntimeException('boom') }
+        startServer(renderer, stubbedPetriNetRenderer(), stubbedParser(), stubbedExplainer())
+
+        when:
+        HttpResponse<String> response = postJson([source: SEQUENTIAL_PUML])
+
+        then:
+        Map body = assertDualEnvelopeResponse(response, 500)
+        assertEnvelopeError(body, RenderEnvelope.KEY_PLANTUML).message == 'Rendering failed: boom'
+        assertExplanationArray(body).size() == 1
+    }
+
+    def 'an explain step that throws maps to explanation [] with the status still decided by the two envelopes'() {
+        given: 'both artifact steps succeed, but the injected explainer throws'
+        PlantUmlExplainer explainer = Stub(PlantUmlExplainer)
+        explainer.explain(_) >> { throw new RuntimeException('explain boom') }
+        startServer(Stub(PlantUmlRenderer) { render(_) >> RenderOutcome.success('<svg>raw</svg>') },
+                stubbedPetriNetRenderer(), stubbedParser(), explainer)
+
+        when:
+        HttpResponse<String> response = postJson([source: SEQUENTIAL_PUML])
+
+        then: 'still a 200 — the explanation never influences the status — with explanation == []'
+        Map body = assertDualSuccessResponse(response)
+        assertEnvelopeSvg(body, RenderEnvelope.KEY_PLANTUML) == '<svg>raw</svg>'
+        assertExplanationArray(body) == []
+    }
+
+    def 'PlantUML error entries stay in the explanation array with no lineNumber key (presence of the key means has a location)'() {
+        given: 'an explainer returning one error entry without a location'
+        PlantUmlExplainer explainer = Stub(PlantUmlExplainer) {
+            explain(_) >> [[(PlantUmlExplainer.KEY_INPUT): [], (PlantUmlExplainer.KEY_EXPLAIN): 'The input must start with a @start... directive']]
+        }
+        startServer(Stub(PlantUmlRenderer) { render(_) >> RenderOutcome.success('<svg>raw</svg>') },
+                stubbedPetriNetRenderer(), stubbedParser(), explainer)
+
+        when:
+        HttpResponse<String> response = postJson([source: SEQUENTIAL_PUML])
+
+        then:
+        Map body = assertDualSuccessResponse(response)
+        List explanation = assertExplanationArray(body)
+        explanation.size() == 1
+        Map entry = explanation[0] as Map
+        entry[PlantUmlExplainer.KEY_INPUT] == []
+        entry[PlantUmlExplainer.KEY_EXPLAIN] == 'The input must start with a @start... directive'
+        !entry.containsKey(PlantUmlExplainer.KEY_LINE_NUMBER)
+    }
+
+    def 'a 405 response stays flat without an explanation key'() {
+        given:
+        startServer(Stub(PlantUmlRenderer), stubbedPetriNetRenderer(), stubbedParser(), Stub(PlantUmlExplainer))
+
+        when:
+        HttpResponse<String> response = send('GET', '')
+
+        then:
+        Map body = assertErrorResponse(response, 405)
+        !body.containsKey(RenderEnvelope.KEY_EXPLANATION)
     }
 
     // --- handle(): the exchange is always closed -------------------------------------------

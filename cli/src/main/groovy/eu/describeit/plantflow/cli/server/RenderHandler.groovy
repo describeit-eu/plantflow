@@ -6,6 +6,7 @@ import com.sun.net.httpserver.HttpHandler
 import eu.describeit.plantflow.ActivityDiagramParser
 import eu.describeit.plantflow.Marshaller
 import eu.describeit.plantflow.cli.render.PetriNetRenderer
+import eu.describeit.plantflow.cli.render.PlantUmlExplainer
 import eu.describeit.plantflow.cli.render.PlantUmlRenderer
 import eu.describeit.plantflow.cli.render.RenderEnvelope
 import eu.describeit.plantflow.cli.render.RenderOutcome
@@ -14,11 +15,13 @@ import groovy.transform.CompileStatic
 
 /**
  * The {@code POST /api/render} handler of the Render Server (ticket #83,
- * hardening ticket #84, dual-envelope ticket #99, spec #97, ADR-0013): JSON
- * {@code {"source": "<PlantUML>"}} in, then the dual envelope out — the keys
- * {@code plantuml} and {@code petrinet} each carry one artifact envelope
- * {@code {"svg": ...}} or {@code {"error": {"line": ..., "message": ...}}}
- * with that artifact's real outcome:
+ * hardening ticket #84, dual-envelope ticket #99, spec #97, triple-property
+ * ticket #106, spec #104, ADR-0013): JSON {@code {"source": "<PlantUML>"}} in,
+ * then the triple-property response out — the keys {@code plantuml} and
+ * {@code petrinet} each carry one artifact envelope {@code {"svg": ...}} or
+ * {@code {"error": {"line": ..., "message": ...}}} with that artifact's real
+ * outcome, and the key {@code explanation} carries PlantUML's line-by-line
+ * explanation array of the raw source (see {@link PlantUmlExplainer}):
  * <ul>
  *   <li>{@code 200} iff both envelopes are SVGs — the blind PlantUML render
  *       of the raw source and the parse + compile + Petri Net Renderer render
@@ -27,8 +30,8 @@ import groovy.transform.CompileStatic
  *       still delivers its SVG under a 422); a parse/compile failure is a
  *       petrinet envelope error with {@code line: null} and the parser's
  *       message,</li>
- *   <li>{@code 500} with dual envelopes when a render step throws unexpectedly
- *       (the throwing step carries
+ *   <li>{@code 500} with the same top-level properties when a render step throws
+ *       unexpectedly (the throwing step carries
  *       {@code {"error": {"line": null, "message": "Rendering failed: ..."}}} —
  *       the error image is never returned),</li>
  *   <li>{@code 413} when the request body exceeds {@link #MAX_BODY_BYTES}
@@ -36,10 +39,15 @@ import groovy.transform.CompileStatic
  *   <li>{@code 400} for malformed JSON or a missing/non-string source,</li>
  *   <li>{@code 405} for any method other than POST.</li>
  * </ul>
+ * 200/422/500 always carry the {@code explanation} array (last key), computed
+ * from the raw posted source by its own independent PlantUML parse — it never
+ * influences the status code and is {@code []} when the explain step throws.
  * 400/405/413 keep the flat {@code {"error": {"message": ...}}} bodies — no
- * dual envelopes. Both renders run through the shared {@link PlantUmlRenderer},
- * so the enforced {@code SANDBOX} profile applies to both; both steps always
- * run, independently (no fail-fast), sequentially in that order.
+ * envelopes, no {@code explanation}. Both renders run through the shared
+ * {@link PlantUmlRenderer} and the explain step through the shared
+ * {@link PlantUmlExplainer}, so the enforced {@code SANDBOX} profile applies
+ * to all three; the steps always run, independently (no fail-fast),
+ * sequentially in that order (render, compile+render, explain).
  */
 @CompileStatic
 class RenderHandler implements HttpHandler {
@@ -67,16 +75,23 @@ class RenderHandler implements HttpHandler {
     private final PlantUmlRenderer renderer
     private final PetriNetRenderer petriNetRenderer
     private final ActivityDiagramParser parser
+    private final PlantUmlExplainer explainer
 
     RenderHandler(PlantUmlRenderer renderer) {
-        this(renderer, new PetriNetRenderer(), new ActivityDiagramParser())
+        this(renderer, new PetriNetRenderer(), new ActivityDiagramParser(), new PlantUmlExplainer())
     }
 
     /** Package-private seam: the specs inject stubbed renderer, Petri Net Renderer and parser. */
     RenderHandler(PlantUmlRenderer renderer, PetriNetRenderer petriNetRenderer, ActivityDiagramParser parser) {
+        this(renderer, petriNetRenderer, parser, new PlantUmlExplainer())
+    }
+
+    /** Package-private seam: the specs also inject the explainer (ticket #106, spec #104). */
+    RenderHandler(PlantUmlRenderer renderer, PetriNetRenderer petriNetRenderer, ActivityDiagramParser parser, PlantUmlExplainer explainer) {
         this.renderer = renderer
         this.petriNetRenderer = petriNetRenderer
         this.parser = parser
+        this.explainer = explainer
     }
 
     /** One HTTP response: the status code and the JSON payload. */
@@ -160,16 +175,20 @@ class RenderHandler implements HttpHandler {
 
     /**
      * Renders both artifacts from {@code source} — first the blind PlantUML render,
-     * then parse + compile + Petri Net Renderer render — and maps the two outcomes
-     * to the 200 / 422 / 500 dual response. Both steps always run, independently
-     * of each other (no fail-fast).
+     * then parse + compile + Petri Net Renderer render — then explains the raw source
+     * (spec #104), and maps the two outcomes plus the explanation array to the
+     * 200 / 422 / 500 triple-property response. All three steps always run,
+     * independently of each other (no fail-fast), sequentially in that order; the
+     * explanation never influences the status code.
      */
     private Response dualResponse(String source) {
         Artifact plantuml = renderPlantumlArtifact(source)
         Artifact petrinet = renderPetrinetArtifact(source)
+        List<Map<String, Object>> explanation = explainSource(source)
         Map<String, Object> payload = [
                 (RenderEnvelope.KEY_PLANTUML): plantuml.envelope,
                 (RenderEnvelope.KEY_PETRINET): petrinet.envelope,
+                (RenderEnvelope.KEY_EXPLANATION): explanation,
         ]
         if (plantuml.threw || petrinet.threw) {
             return new Response(STATUS_INTERNAL_ERROR, payload)
@@ -221,6 +240,26 @@ class RenderHandler implements HttpHandler {
             return new Artifact(RenderEnvelope.of(petriNetRenderer.render(net)), false)
         } catch (Exception e) {
             return failureArtifact(e)
+        }
+    }
+
+    /**
+     * PlantUML's line-by-line explanation of the raw {@code source}, computed by the
+     * {@link PlantUmlExplainer} seam (ticket #105) from the source itself — not from
+     * the compiled Petri net — under the same enforced {@code SANDBOX} profile. The
+     * catch stays broad on purpose for the same reason as the artifact steps: the
+     * triple-property contract (spec #104) requires the {@code explanation} property
+     * to always be an array and to never influence the status code, so even a
+     * misbehaving explain seam maps to {@code []} here and the 200/422/500 decision
+     * stays with the two artifact envelopes. {@code Error}s are deliberately not
+     * caught.
+     */
+    @SuppressWarnings(['CatchException', 'IllegalCatch'])
+    private List<Map<String, Object>> explainSource(String source) {
+        try {
+            return explainer.explain(source)
+        } catch (Exception e) {
+            return []
         }
     }
 }
