@@ -98,8 +98,10 @@ envelopes plus a third top-level property, always last:
   explanation computed from the file's source; exit codes unchanged — 0 iff
   both envelopes are SVGs; text mode unchanged, no explanation output). The
   `/editor` preview pane gains a third "Explanation" tab fed by the same single
-  debounced response; the UI treats the key as optional, so older servers
-  without it keep working (empty state).
+  debounced response, and the source editor shows each located entry as a
+  hover tooltip on its line (Explanation Hover); the UI treats the key as
+  optional, so older servers without it keep working (empty tab state, no
+  tooltips).
 
 ## Considered Options
 

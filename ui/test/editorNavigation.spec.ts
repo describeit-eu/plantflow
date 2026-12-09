@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { EditorState } from '@codemirror/state'
-import { EditorView } from '@codemirror/view'
-import { applySourceNavigation, navigationHighlightField } from '../app/lib/editorNavigation'
+import { EditorView, type Tooltip } from '@codemirror/view'
+import { applySourceNavigation, explanationTooltipSource, navigationHighlightField } from '../app/lib/editorNavigation'
 import { rangeOf } from './helpers'
 
 const DOC = '@startuml\nstart\n:Receive order;\n:Ship order;\n:Ship order;\n:See the [[https://plantuml.com PlantUML documentation]];\nend\n@enduml\n'
@@ -71,5 +71,42 @@ describe('applySourceNavigation', () => {
     expect(highlightedTexts()).toEqual(['Receive order'])
     view.dispatch({ changes: { from: 0, insert: ' ' } })
     expect(highlightedTexts()).toEqual([])
+  })
+})
+
+describe('explanationTooltipSource', () => {
+  const lineOf = (text: string): number => DOC.split('\n').findIndex((l) => l.includes(text)) + 1
+  const posInLine = (text: string): number => DOC.indexOf(text)
+
+  it('returns a tooltip spanning the hovered line with the explanation text when the line has an entry', () => {
+    view = createEditor()
+    const source = explanationTooltipSource(() => new Map([[3, 'explains :Receive order;']]))
+    const tooltip = source(view, posInLine(':Receive order;'), 1) as Tooltip
+    expect(tooltip).not.toBeNull()
+    const line3 = view!.state.doc.line(3)
+    expect(tooltip.pos).toBe(line3.from)
+    expect(tooltip.end).toBe(line3.to)
+    expect(tooltip.above).toBe(true)
+    const tooltipView = tooltip.create(view!)
+    expect(tooltipView.dom.textContent).toBe('explains :Receive order;')
+    expect(tooltipView.dom.className).toBe('cm-explanation-tooltip')
+  })
+
+  it('returns null for a line without an explanation entry', () => {
+    view = createEditor()
+    const source = explanationTooltipSource(() => new Map([[3, 'explains :Receive order;']]))
+    expect(source(view, posInLine('start'), 1)).toBeNull()
+  })
+
+  it('reads the map through the getter at hover time, so a new render response replaces the tooltips', () => {
+    view = createEditor()
+    let current = new Map([[lineOf('start'), 'starts the workflow']])
+    const source = explanationTooltipSource(() => current)
+    const first = source(view!, posInLine('start'), 1) as Tooltip
+    expect(first.create(view!).dom.textContent).toBe('starts the workflow')
+    current = new Map([[lineOf(':Ship order;'), 'ships the order']])
+    expect((source(view!, posInLine('start'), 1) as Tooltip | null)).toBeNull()
+    const second = source(view!, posInLine(':Ship order;'), 1) as Tooltip
+    expect(second.create(view!).dom.textContent).toBe('ships the order')
   })
 })

@@ -6,7 +6,10 @@ placeholder card with an "Open editor" link; `/editor` (spec #81, spec #97, spec
 `../docs/adr/`) is a split view with a client-only CodeMirror 6 source editor
 on the left and a three-tab preview pane on the right (Diagram Preview, default,
 Petri Net Preview, and Explanation Preview), pre-filled with a built-in
-sample Activity Diagram. The previews' SVGs come from the `cli` Render Server
+sample Activity Diagram. Hovering a source line shows the Explanation Hover:
+a CodeMirror hover tooltip with the `explain` text of the `explanation` entry
+whose 1-based `lineNumber` matches the line (pure mapping in
+`app/lib/lineExplanations.ts`, CodeMirror glue in `app/lib/editorNavigation.ts`). The previews' SVGs come from the `cli` Render Server
 (`plantflow serve`) through the same-origin Nitro proxy `POST /api/render`,
 whose triple-property response carries the `plantuml` and `petrinet`
 envelopes plus the `explanation` array in one request, so

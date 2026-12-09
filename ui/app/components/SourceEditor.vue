@@ -3,10 +3,12 @@ import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { EditorState } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
 import { basicSetup } from 'codemirror'
-import { applySourceNavigation, navigationHighlightField } from '../lib/editorNavigation'
+import { applySourceNavigation, explanationHoverTooltip, navigationHighlightField } from '../lib/editorNavigation'
 import type { SelectionRange } from '../lib/sourceNavigator'
 
-const props = defineProps<{ modelValue: string }>()
+const props = withDefaults(defineProps<{ modelValue: string; lineExplanations?: ReadonlyMap<number, string> }>(), {
+  lineExplanations: () => new Map(),
+})
 const emit = defineEmits<{ 'update:modelValue': [value: string] }>()
 
 const host = ref<HTMLElement | null>(null)
@@ -38,6 +40,7 @@ onMounted(() => {
         basicSetup,
         editorTheme,
         navigationHighlightField,
+        explanationHoverTooltip(() => props.lineExplanations),
         EditorView.updateListener.of((update) => {
           if (update.docChanged) emit('update:modelValue', update.state.doc.toString())
         }),
@@ -75,5 +78,16 @@ onBeforeUnmount(() => {
 .source-editor :deep(.cm-source-navigation-highlight) {
   background-color: rgba(126, 226, 168, 0.32);
   border-radius: 2px;
+}
+
+.source-editor :deep(.cm-explanation-tooltip) {
+  max-width: 26rem;
+  padding: 0.35rem 0.6rem;
+  border: 1px solid #2e7d5b;
+  border-radius: 6px;
+  background: #143723;
+  color: #b9d9c6;
+  font-size: 0.8rem;
+  white-space: pre-wrap;
 }
 </style>
