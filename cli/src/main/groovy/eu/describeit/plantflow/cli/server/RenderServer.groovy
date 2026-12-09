@@ -36,9 +36,18 @@ class RenderServer {
 
     /** Package-private seam: the specs inject stubbed renderer, Petri Net Renderer and parser (ticket #99). */
     RenderServer(String host, int port, PlantUmlRenderer renderer, PetriNetRenderer petriNetRenderer, ActivityDiagramParser parser) {
+        this(host, port, new RenderHandler(renderer, petriNetRenderer, parser))
+    }
+
+    /**
+     * Package-private seam: the specs inject a fully composed handler — including the
+     * explainer (ticket #106, spec #104) — through the handler's own 4-arg seam, keeping
+     * every constructor at or under the CodeNarc ParameterCount limit of 5.
+     */
+    RenderServer(String host, int port, RenderHandler handler) {
         this.host = host
         this.server = HttpServer.create(new InetSocketAddress(host, port), 0)
-        server.createContext(RENDER_PATH, new RenderHandler(renderer, petriNetRenderer, parser))
+        server.createContext(RENDER_PATH, handler)
     }
 
     void start() {

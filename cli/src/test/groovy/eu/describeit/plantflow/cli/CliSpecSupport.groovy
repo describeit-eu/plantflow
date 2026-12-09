@@ -216,37 +216,47 @@ abstract class CliSpecSupport extends Specification {
         assert (error.message as String).contains(messageFragment)
     }
 
-    // --- render helpers (ticket #100: the dual {"plantuml": ..., "petrinet": ...} --json envelope mirroring /api/render) ----
+    // --- render helpers (ticket #100: the dual {"plantuml": ..., "petrinet": ...} --json envelope mirroring /api/render;
+    // --- ticket #107 / spec #104: the triple-property {"plantuml": ..., "petrinet": ..., "explanation": [...]} document) ----
 
     /**
-     * Asserts the dual {@code --json} success (ticket #100): exit 0, empty stderr, and exactly
-     * one pretty-printed document on stdout keyed {@code plantuml}/{@code petrinet}, each an
-     * SVG envelope; returns the document.
+     * Asserts the triple-property {@code --json} success (ticket #100; ticket #107, spec #104):
+     * exit 0, empty stderr, and exactly one pretty-printed document on stdout keyed
+     * {@code plantuml}/{@code petrinet}/{@code explanation}, the first two SVG envelopes and the
+     * last an array; returns the document.
      */
     protected Map assertJsonDualSuccess(int exitCode) {
         assert exitCode == PlantFlowCli.EXIT_SUCCESS
         assert stderr().isEmpty()
         Map doc = parsedPrettyStdout()
-        assert doc.keySet() == [RenderEnvelope.KEY_PLANTUML, RenderEnvelope.KEY_PETRINET] as Set
+        assert doc.keySet() == [RenderEnvelope.KEY_PLANTUML, RenderEnvelope.KEY_PETRINET, RenderEnvelope.KEY_EXPLANATION] as Set
         assert (doc[RenderEnvelope.KEY_PLANTUML] as Map).keySet() == [RenderEnvelope.KEY_SVG] as Set
         assert (doc[RenderEnvelope.KEY_PETRINET] as Map).keySet() == [RenderEnvelope.KEY_SVG] as Set
         assert dualSvg(doc, RenderEnvelope.KEY_PLANTUML).trim().startsWith('<svg')
         assert dualSvg(doc, RenderEnvelope.KEY_PETRINET).trim().startsWith('<svg')
+        assert dualExplanation(doc) != null
         return doc
     }
 
-    /** Asserts the dual {@code --json} document carries both artifact keys; returns the document. */
+    /** Asserts the triple-property {@code --json} document carries the artifact keys and the explanation array; returns the document. */
     protected Map assertJsonDualDocument(int exitCode) {
         assert exitCode == PlantFlowCli.EXIT_FAILURE
         assert stderr().isEmpty()
         Map doc = parsedPrettyStdout()
-        assert doc.keySet() == [RenderEnvelope.KEY_PLANTUML, RenderEnvelope.KEY_PETRINET] as Set
+        assert doc.keySet() == [RenderEnvelope.KEY_PLANTUML, RenderEnvelope.KEY_PETRINET, RenderEnvelope.KEY_EXPLANATION] as Set
+        assert dualExplanation(doc) != null
         return doc
     }
 
     /** The SVG of the {@code key} envelope of a dual --json document. */
     protected static String dualSvg(Map doc, String key) {
         return (doc[key] as Map)[RenderEnvelope.KEY_SVG] as String
+    }
+
+    /** The {@code explanation} array of a triple-property --json document (spec #104); asserts it is a JSON array. */
+    protected static List dualExplanation(Map doc) {
+        assert doc.containsKey(RenderEnvelope.KEY_EXPLANATION)
+        return doc[RenderEnvelope.KEY_EXPLANATION] as List
     }
 
     /** Asserts the {@code key} envelope of a dual --json document is an error envelope; returns the error map. */

@@ -24,6 +24,9 @@ class RenderEnvelope {
     /** The dual-envelope response keys of the {@code /api/render} contract (spec #97): the compiled Petri net render. */
     static final String KEY_PETRINET = 'petrinet'
 
+    /** The triple-property response key of the {@code /api/render} contract (spec #104, ticket #105): PlantUML's line-by-line explanation array of the raw source. */
+    static final String KEY_EXPLANATION = 'explanation'
+
     private RenderEnvelope() {
     }
 

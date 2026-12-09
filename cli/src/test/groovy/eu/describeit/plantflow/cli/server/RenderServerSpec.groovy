@@ -2,6 +2,7 @@ package eu.describeit.plantflow.cli.server
 
 import eu.describeit.plantflow.ActivityDiagramParser
 import eu.describeit.plantflow.cli.render.PetriNetRenderer
+import eu.describeit.plantflow.cli.render.PlantUmlExplainer
 import eu.describeit.plantflow.cli.render.PlantUmlRenderer
 import eu.describeit.plantflow.cli.render.RenderEnvelope
 import eu.describeit.plantflow.cli.render.RenderOutcome
@@ -37,6 +38,34 @@ class RenderServerSpec extends RenderServerSpecSupport {
         Map body = assertDualSuccessResponse(response)
         assertEnvelopeSvg(body, RenderEnvelope.KEY_PLANTUML).contains('Hello world')
         assertEnvelopeSvg(body, RenderEnvelope.KEY_PETRINET).contains('start')
+    }
+
+    def 'POST /api/render with a valid Activity Diagram returns 200 with a non-empty explanation array of input/explain elements'() {
+        when: 'the real explainer runs on the raw posted source (ticket #106, spec #104)'
+        HttpResponse<String> response = postJson([source: SEQUENTIAL_PUML])
+
+        then:
+        Map body = assertDualSuccessResponse(response)
+        List explanation = assertExplanationArray(body)
+        !explanation.isEmpty()
+        explanation.every { Map entry ->
+            entry.containsKey(PlantUmlExplainer.KEY_INPUT) && entry.containsKey(PlantUmlExplainer.KEY_EXPLAIN)
+        }
+        explanation.any { it.containsKey(PlantUmlExplainer.KEY_LINE_NUMBER) }
+    }
+
+    def 'POST /api/render with a source not starting with @start... returns 422 with a PlantUML error entry (empty input, no lineNumber) in the explanation'() {
+        when:
+        HttpResponse<String> response = postJson([source: 'hello world'])
+
+        then: 'the plantuml envelope is the no-@startuml error and the explanation carries the PlantUML error entry as data'
+        Map body = assertDualEnvelopeResponse(response, 422)
+        assertEnvelopeError(body, RenderEnvelope.KEY_PLANTUML).line == null
+        List explanation = assertExplanationArray(body)
+        Map errorEntry = explanation.find { Map entry -> (entry[PlantUmlExplainer.KEY_INPUT] as List)?.isEmpty() } as Map
+        errorEntry != null
+        (errorEntry[PlantUmlExplainer.KEY_EXPLAIN] as String).contains('@start')
+        !errorEntry.containsKey(PlantUmlExplainer.KEY_LINE_NUMBER)
     }
 
     // --- 422: per-artifact real outcomes -------------------------------------------------

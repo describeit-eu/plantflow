@@ -5,6 +5,7 @@ import eu.describeit.plantflow.Marshaller
 import eu.describeit.plantflow.cli.PlantFlowCli
 import eu.describeit.plantflow.cli.ServeCommand
 import eu.describeit.plantflow.cli.render.PetriNetRenderer
+import eu.describeit.plantflow.cli.render.PlantUmlExplainer
 import eu.describeit.plantflow.cli.render.PlantUmlRenderer
 import eu.describeit.plantflow.cli.render.RenderEnvelope
 import eu.describeit.plantflow.cli.render.RenderOutcome
@@ -51,10 +52,13 @@ class RenderServerHardeningSpec extends RenderServerSpecSupport {
         when:
         HttpResponse<String> response = postJson([source: source])
 
-        then: 'the directive is refused (plantuml envelope error) and the file content never appears in the response'
+        then: 'the directive is refused (plantuml envelope error) and the file content never appears in the response — nor in the explanation array'
         Map body = assertDualEnvelopeResponse(response, 422)
         assertEnvelopeError(body, RenderEnvelope.KEY_PLANTUML).message != null
         !response.body().contains(SECRET_TEXT)
+        assertExplanationArray(body).every { Map entry ->
+            !(entry[PlantUmlExplainer.KEY_EXPLAIN] as String).contains(SECRET_TEXT)
+        }
 
         and: 'the render left the SANDBOX profile active again'
         SecurityUtils.getSecurityProfile() == SecurityProfile.SANDBOX
@@ -95,22 +99,24 @@ class RenderServerHardeningSpec extends RenderServerSpecSupport {
 
     // --- the 1 MiB (1,048,576 bytes) request-body limit: 413 without rendering, at or under still processed ---
 
-    def 'POST /api/render with a body over 1 MiB (1,048,576 bytes) returns 413 without any render step being called'() {
+    def 'POST /api/render with a body over 1 MiB (1,048,576 bytes) returns 413 without any render or explain step being called'() {
         given: 'mocks that record whether they were called at all'
         PlantUmlRenderer renderer = Mock(PlantUmlRenderer)
         PetriNetRenderer petriNet = Mock(PetriNetRenderer)
         ActivityDiagramParser parser = Mock(ActivityDiagramParser)
-        startServer(renderer, petriNet, parser)
+        PlantUmlExplainer explainer = Mock(PlantUmlExplainer)
+        startServer(renderer, petriNet, parser, explainer)
 
         when: 'the body is one byte over the limit'
         HttpResponse<String> response = post(renderBodyOfSize(RenderHandler.MAX_BODY_BYTES + 1))
 
-        then: '413 with a flat JSON error body, and no render step ran'
+        then: '413 with a flat JSON error body — no explanation key — and no step ran'
         Map body = assertErrorResponse(response, 413)
         body.error.message.contains("${RenderHandler.MAX_BODY_BYTES}")
         0 * renderer.render(_)
         0 * parser.parse(_)
         0 * petriNet.render(_)
+        0 * explainer.explain(_)
     }
 
     @Unroll

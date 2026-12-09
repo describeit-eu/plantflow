@@ -2,14 +2,17 @@
 
 `ui` is the standalone PlantFlow web UI: a Nuxt 4 app written in TypeScript
 with default server-side rendering. `/` renders the PlantFlow-branded
-placeholder card with an "Open editor" link; `/editor` (spec #81, spec #97, ADR-0013 as amended —
+placeholder card with an "Open editor" link; `/editor` (spec #81, spec #97, spec #104, ADR-0013 as amended —
 `../docs/adr/`) is a split view with a client-only CodeMirror 6 source editor
-on the left and a two-tab preview pane on the right (Diagram Preview, default,
-and Petri Net Preview), pre-filled with a built-in
-sample Activity Diagram. The previews' SVGs come from the `cli` Render Server
+on the left and a three-tab preview pane on the right (Diagram Preview, default,
+Petri Net Preview, and Explanation Preview), pre-filled with a built-in
+sample Activity Diagram. Hovering a source line shows the Explanation Hover:
+a CodeMirror hover tooltip with the `explain` text of the `explanation` entry
+whose 1-based `lineNumber` matches the line (pure mapping in
+`app/lib/lineExplanations.ts`, CodeMirror glue in `app/lib/editorNavigation.ts`). The previews' SVGs come from the `cli` Render Server
 (`plantflow serve`) through the same-origin Nitro proxy `POST /api/render`,
-whose dual-envelope response carries both the `plantuml` and the `petrinet`
-envelope in one request, so
+whose triple-property response carries the `plantuml` and `petrinet`
+envelopes plus the `explanation` array in one request, so
 the preview needs `plantflow serve` running while the UI production server
 (`ui/.output/server/index.mjs`) is still built and served on its own. The
 Render Server address is `runtimeConfig.plantflowApiUrl` (default
@@ -68,16 +71,18 @@ first one (global numbering). On consumption rules: `../docs/agents/domain.md`.
   `server/api/render.post.ts` forwards `POST /api/render` to
   `runtimeConfig.plantflowApiUrl` and relays status + body unchanged (503 with
   a distinguishable error when the Render Server is unreachable). The response
-  is the dual envelope (spec #97): `app/lib/dualEnvelope.ts` parses the
-  `plantuml`/`petrinet` envelopes into typed per-artifact results and owns the
-  active preview tab (default Diagram); each tab's SVG is untrusted:
+  is the triple-property envelope (spec #97, spec #104): `app/lib/dualEnvelope.ts`
+  parses the `plantuml`/`petrinet` envelopes into typed per-artifact results
+  plus the optional `explanation` array (absent or malformed becomes `[]`, so
+  older servers keep working) and owns the active preview tab (default Diagram,
+  with Petri Net and Explanation alongside); each SVG tab's content is untrusted:
   `app/lib/sanitizeSvg.ts` sanitises it with DOMPurify's SVG
   profile before inline insertion, and returns an empty string when DOMPurify
   is unsupported — unsanitised markup is never inserted. Edit → render
   debounce (300 ms) and sequence numbering live in the framework-free
   `app/lib/renderPipeline.ts`; a slow, stale render response is always dropped
-  in favour of a newer one, and one response drives both tabs (switching tabs
-  needs no new request). The sample document is `app/lib/sampleDiagram.ts`.
+  in favour of a newer one, and one response drives all three tabs (switching
+  tabs needs no new request). The sample document is `app/lib/sampleDiagram.ts`.
 - **Source Navigation** (ticket #86, spec #81): `app/lib/sourceNavigator.ts` is
   the framework-free test seam — given sanitised SVG markup and the current
   document it extracts Preview Labels (one per non-empty SVG `<text>`

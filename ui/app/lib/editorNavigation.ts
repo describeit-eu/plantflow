@@ -1,5 +1,5 @@
-import { EditorSelection, StateEffect, StateField } from '@codemirror/state'
-import { Decoration, EditorView, type DecorationSet } from '@codemirror/view'
+import { EditorSelection, StateEffect, StateField, type Extension } from '@codemirror/state'
+import { Decoration, EditorView, hoverTooltip, type DecorationSet, type HoverTooltipSource } from '@codemirror/view'
 import type { SelectionRange } from './sourceNavigator'
 
 export const setNavigationHighlight = StateEffect.define<DecorationSet>()
@@ -29,4 +29,27 @@ export function applySourceNavigation(view: EditorView, range: SelectionRange): 
     ],
   })
   view.focus()
+}
+
+export function explanationTooltipSource(getLineExplanations: () => ReadonlyMap<number, string>): HoverTooltipSource {
+  return (view, pos) => {
+    const line = view.state.doc.lineAt(pos)
+    const text = getLineExplanations().get(line.number)
+    if (text === undefined) return null
+    return {
+      pos: line.from,
+      end: line.to,
+      above: true,
+      create: () => {
+        const dom = document.createElement('div')
+        dom.className = 'cm-explanation-tooltip'
+        dom.textContent = text
+        return { dom }
+      },
+    }
+  }
+}
+
+export function explanationHoverTooltip(getLineExplanations: () => ReadonlyMap<number, string>): Extension {
+  return hoverTooltip(explanationTooltipSource(getLineExplanations))
 }
