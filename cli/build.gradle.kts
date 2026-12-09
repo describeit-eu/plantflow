@@ -12,6 +12,7 @@ val slf4jVersion = rootProject.extra["slf4jVersion"] as String
 val logbackVersion = rootProject.extra["logbackVersion"] as String
 val picocliVersion = rootProject.extra["picocliVersion"] as String
 val plantumlVersion = rootProject.extra["plantumlVersion"] as String
+val swaggerUiVersion = rootProject.extra["swaggerUiVersion"] as String
 
 application {
   mainClass = "eu.describeit.plantflow.cli.PlantFlowCli"
@@ -31,6 +32,9 @@ dependencies {
 
   implementation("net.sourceforge.plantuml:plantuml-mit:$plantumlVersion")
 
+  // Swagger UI static assets for the Render Server's GET /api/docs/ route (spec #111, ticket #114)
+  implementation("org.webjars:swagger-ui:$swaggerUiVersion")
+
   implementation("org.slf4j:slf4j-api:${slf4jVersion}")
   implementation("ch.qos.logback:logback-classic:${logbackVersion}")
 
@@ -42,6 +46,11 @@ tasks.processResources {
   inputs.property("projectVersion", projectVersion)
   filesMatching("eu/describeit/plantflow/cli/plantflow-version.properties") {
     expand("version" to projectVersion)
+  }
+  // the Render Server serves the committed API contract byte-identical from the
+  // classpath (GET /api/openapi.yaml, /api/schemas/*; spec #111, ticket #114)
+  from(rootProject.projectDir.resolve("docs/api")) {
+    into("api")
   }
 }
 

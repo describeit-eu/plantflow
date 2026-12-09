@@ -16,7 +16,9 @@ import groovy.transform.CompileStatic
  * {@link #PETRINET_RENDER_PATH} and {@link #DIAGRAM_EXPLAIN_PATH}, each
  * guarded by a {@link RenderHandler} dispatching to its {@link RenderStep}.
  * The old bundled {@code /api/render} endpoint is hard-removed: as an
- * unregistered path it answers 404. Binds {@code host:port} (port 0 means an
+ * unregistered path it answers 404. It also serves its own contract (ticket #114):
+ * {@link #OPENAPI_SPEC_PATH}, {@link #SCHEMAS_PATH} and the Swagger UI at
+ * {@link #SWAGGER_UI_PATH}. Binds {@code host:port} (port 0 means an
  * ephemeral port, used by the specs); the {@code serve} subcommand defaults
  * {@code host} to the loopback address {@link ServeCommand#DEFAULT_HOST}, so
  * without {@code --host} the server listens on loopback only.
@@ -32,6 +34,15 @@ class RenderServer {
 
     /** The line-by-line explanation endpoint (Explanation artifact). */
     static final String DIAGRAM_EXPLAIN_PATH = '/api/diagram/explain'
+
+    /** The served OpenAPI 3.0.4 document (spec #111, ticket #114). */
+    static final String OPENAPI_SPEC_PATH = '/api/openapi.yaml'
+
+    /** The served JSON Schema documents (spec #111, ticket #114). */
+    static final String SCHEMAS_PATH = '/api/schemas/'
+
+    /** The Swagger UI route (spec #111, ticket #114). */
+    static final String SWAGGER_UI_PATH = '/api/docs/'
 
     private final HttpServer server
     private final String host
@@ -63,6 +74,9 @@ class RenderServer {
         server.createContext(DIAGRAM_RENDER_PATH, diagramRenderHandler)
         server.createContext(PETRINET_RENDER_PATH, petriNetRenderHandler)
         server.createContext(DIAGRAM_EXPLAIN_PATH, explainHandler)
+        server.createContext(OPENAPI_SPEC_PATH, new ApiSpecHandler())
+        server.createContext(SCHEMAS_PATH, new ApiSchemaHandler())
+        server.createContext(SWAGGER_UI_PATH, new SwaggerUiHandler())
     }
 
     void start() {

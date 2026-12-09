@@ -31,6 +31,7 @@ extra.set("spockVersion", "2.4-groovy-5.0")
 extra.set("jacksonVersion", "2.22.2")
 extra.set("picocliVersion", "4.7.7")
 extra.set("plantumlVersion", "1.2026.10")
+extra.set("swaggerUiVersion", "5.36.0")
 
 val junitVersion = extra["junitVersion"] as String
 val spockVersion = extra["spockVersion"] as String
