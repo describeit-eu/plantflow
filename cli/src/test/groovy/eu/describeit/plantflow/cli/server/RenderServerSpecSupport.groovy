@@ -71,9 +71,9 @@ abstract class RenderServerSpecSupport extends RenderSpecSupport {
         return server
     }
 
-    /** Starts a {@link RenderServer} on an ephemeral loopback port with the injected renderer, Petri Net Renderer, parser and explainer (ticket #106 seam). */
+    /** Starts a {@link RenderServer} on an ephemeral loopback port with the injected renderer, Petri Net Renderer, parser and explainer, composed into the handler seam (ticket #106). */
     protected RenderServer startServer(PlantUmlRenderer renderer, PetriNetRenderer petriNetRenderer, ActivityDiagramParser parser, PlantUmlExplainer explainer) {
-        server = new RenderServer('127.0.0.1', 0, renderer, petriNetRenderer, parser, explainer)
+        server = new RenderServer('127.0.0.1', 0, new RenderHandler(renderer, petriNetRenderer, parser, explainer))
         server.start()
         return server
     }
