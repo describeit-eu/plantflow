@@ -4,24 +4,34 @@ import com.sun.net.httpserver.HttpServer
 import eu.describeit.plantflow.ActivityDiagramParser
 import eu.describeit.plantflow.cli.ServeCommand
 import eu.describeit.plantflow.cli.render.PetriNetRenderer
+import eu.describeit.plantflow.cli.render.PlantUmlExplainer
 import eu.describeit.plantflow.cli.render.PlantUmlRenderer
 import groovy.transform.CompileStatic
 
 /**
  * The Render Server of the {@code plantflow serve} subcommand (ticket #83,
  * hardening ticket #84, ADR-0013): a long-running server built on the JDK's
- * built-in HTTP server, exposing {@code POST /api/render}. Binds
- * {@code host:port} (port 0 means an ephemeral port, used by the specs); the
- * {@code serve} subcommand defaults {@code host} to the loopback address
- * {@link ServeCommand#DEFAULT_HOST}, so without {@code --host} the server
- * listens on loopback only. Every {@code POST /api/render} renders both
- * artifacts of the dual-envelope contract (ticket #99, spec #97): the blind
- * PlantUML render and the compiled Petri net render.
+ * built-in HTTP server, exposing the three per-artifact POST endpoints of
+ * spec #111 (ticket #113) — {@link #DIAGRAM_RENDER_PATH},
+ * {@link #PETRINET_RENDER_PATH} and {@link #DIAGRAM_EXPLAIN_PATH}, each
+ * guarded by a {@link RenderHandler} dispatching to its {@link RenderStep}.
+ * The old bundled {@code /api/render} endpoint is hard-removed: as an
+ * unregistered path it answers 404. Binds {@code host:port} (port 0 means an
+ * ephemeral port, used by the specs); the {@code serve} subcommand defaults
+ * {@code host} to the loopback address {@link ServeCommand#DEFAULT_HOST}, so
+ * without {@code --host} the server listens on loopback only.
  */
 @CompileStatic
 class RenderServer {
 
-    static final String RENDER_PATH = '/api/render'
+    /** The blind PlantUML render endpoint (Diagram Preview artifact). */
+    static final String DIAGRAM_RENDER_PATH = '/api/diagram/render'
+
+    /** The compiled Petri net render endpoint (Petri Net Preview artifact). */
+    static final String PETRINET_RENDER_PATH = '/api/petrinet/render'
+
+    /** The line-by-line explanation endpoint (Explanation artifact). */
+    static final String DIAGRAM_EXPLAIN_PATH = '/api/diagram/explain'
 
     private final HttpServer server
     private final String host
@@ -36,18 +46,23 @@ class RenderServer {
 
     /** Package-private seam: the specs inject stubbed renderer, Petri Net Renderer and parser (ticket #99). */
     RenderServer(String host, int port, PlantUmlRenderer renderer, PetriNetRenderer petriNetRenderer, ActivityDiagramParser parser) {
-        this(host, port, new RenderHandler(renderer, petriNetRenderer, parser))
+        this(host, port,
+                new RenderHandler(DIAGRAM_RENDER_PATH, new DiagramRenderStep(renderer)),
+                new RenderHandler(PETRINET_RENDER_PATH, new PetriNetRenderStep(petriNetRenderer, parser)),
+                new RenderHandler(DIAGRAM_EXPLAIN_PATH, new DiagramExplainStep(new PlantUmlExplainer())))
     }
 
     /**
-     * Package-private seam: the specs inject a fully composed handler — including the
-     * explainer (ticket #106, spec #104) — through the handler's own 4-arg seam, keeping
-     * every constructor at or under the CodeNarc ParameterCount limit of 5.
+     * Package-private seam: the specs inject the three fully composed handlers —
+     * including the explainer (ticket #106, spec #104) — keeping every constructor
+     * at or under the CodeNarc ParameterCount limit of 5.
      */
-    RenderServer(String host, int port, RenderHandler handler) {
+    RenderServer(String host, int port, RenderHandler diagramRenderHandler, RenderHandler petriNetRenderHandler, RenderHandler explainHandler) {
         this.host = host
         this.server = HttpServer.create(new InetSocketAddress(host, port), 0)
-        server.createContext(RENDER_PATH, handler)
+        server.createContext(DIAGRAM_RENDER_PATH, diagramRenderHandler)
+        server.createContext(PETRINET_RENDER_PATH, petriNetRenderHandler)
+        server.createContext(DIAGRAM_EXPLAIN_PATH, explainHandler)
     }
 
     void start() {

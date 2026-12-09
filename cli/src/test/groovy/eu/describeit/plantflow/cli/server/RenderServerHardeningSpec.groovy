@@ -21,64 +21,75 @@ import java.net.http.HttpResponse
 import java.util.concurrent.TimeUnit
 
 /**
- * Hardening spec of the Render Server (ticket #84, parent spec #81, ADR-0013),
- * on an ephemeral port via {@link RenderServerSpecSupport}:
+ * Hardening spec of the Render Server (ticket #84, parent spec #81, ADR-0013;
+ * per-artifact endpoints of spec #111, ticket #113), on an ephemeral port via
+ * {@link RenderServerSpecSupport}:
  * <ul>
- *   <li>sandboxed rendering — every render runs under PlantUML's {@code SANDBOX}
- *       security profile enforced by the server itself, so a {@code !include} of
- *       a readable local file is refused even when a more permissive profile was
- *       active (as an operator environment would set it);</li>
- *   <li>the 1 MiB (1,048,576 bytes) request-body limit — a body over the limit returns {@code 413}
- *       without being rendered, a body at or just under the limit is still
- *       processed;</li>
+ *   <li>sandboxed rendering — every endpoint's step runs under PlantUML's
+ *       {@code SANDBOX} security profile enforced by the server itself, so a
+ *       {@code !include} of a readable local file is refused even when a more
+ *       permissive profile was active (as an operator environment would set it),
+ *       on all three endpoints including explain;</li>
+ *   <li>the 1 MiB (1,048,576 bytes) request-body limit — a body over the limit
+ *       returns {@code 413} on all three endpoints without any step being called,
+ *       a body at or just under the limit is still processed;</li>
  *   <li>loopback by default — without {@code --host} the server binds to a
  *       loopback address only; {@code --host} overrides it.</li>
  * </ul>
- * The dual-envelope 200/422/500 contract of ticket #99 and the flat
- * 400/405/413 of ticket #83 stay intact (see {@link RenderServerSpec}).
+ * The per-endpoint 200/422/500 contract of ticket #113 stays intact (see
+ * {@link RenderServerSpec} and {@link RenderHandlerSpec}).
  */
 @Subject([RenderServer, RenderHandler, PlantUmlRenderer, ServeCommand])
 class RenderServerHardeningSpec extends RenderServerSpecSupport {
 
+    private static final List<String> POST_PATHS = [RenderServer.DIAGRAM_RENDER_PATH, RenderServer.PETRINET_RENDER_PATH, RenderServer.DIAGRAM_EXPLAIN_PATH]
+
     // --- sandboxed rendering: SANDBOX is enforced by the server itself -----------------------
 
     @Unroll
-    def 'POST /api/render with #directive is refused (422) under the enforced SANDBOX profile, even with a permissive profile active'() {
+    def 'POST #path with #directive is refused under the enforced SANDBOX profile, even with a permissive profile active'() {
         given: 'a permissive profile (as an operator env var would set) and the server running'
         installPermissiveProfile()
         startServer()
         String source = sandboxEscapeSource(useLocalFile)
 
         when:
-        HttpResponse<String> response = postJson([source: source])
+        HttpResponse<String> response = postJson(path, [source: source])
 
-        then: 'the directive is refused (plantuml envelope error) and the file content never appears in the response — nor in the explanation array'
-        Map body = assertDualEnvelopeResponse(response, 422)
-        assertEnvelopeError(body, RenderEnvelope.KEY_PLANTUML).message != null
-        !response.body().contains(SECRET_TEXT)
-        assertExplanationArray(body).every { Map entry ->
-            !(entry[PlantUmlExplainer.KEY_EXPLAIN] as String).contains(SECRET_TEXT)
+        then: 'the directive is refused (a render endpoint answers a 422 error envelope, explain answers 200 without the secret) and the file content never appears in the response'
+        if (path == RenderServer.DIAGRAM_EXPLAIN_PATH) {
+            List explanation = assertExplanationResponse(response)
+            !response.body().contains(SECRET_TEXT)
+            explanation.every { Map entry ->
+                !(entry[PlantUmlExplainer.KEY_EXPLAIN] as String).contains(SECRET_TEXT)
+            }
+        } else {
+            Map error = assertArtifactErrorResponse(response, 422)
+            error[RenderEnvelope.KEY_MESSAGE] != null
+            !response.body().contains(SECRET_TEXT)
         }
 
         and: 'the render left the SANDBOX profile active again'
         SecurityUtils.getSecurityProfile() == SecurityProfile.SANDBOX
 
         where:
-        directive       | useLocalFile
-        'a !include'    | true
-        'a !includeurl' | false
+        path                           | directive       | useLocalFile
+        RenderServer.DIAGRAM_RENDER_PATH   | 'a !include'    | true
+        RenderServer.DIAGRAM_RENDER_PATH   | 'a !includeurl' | false
+        RenderServer.PETRINET_RENDER_PATH  | 'a !include'    | true
+        RenderServer.DIAGRAM_EXPLAIN_PATH  | 'a !include'    | true
     }
 
-    def 'POST /api/render with a valid diagram still returns 200 under the enforced SANDBOX profile'() {
+    def 'POST /api/diagram/render with a valid diagram still returns 200 under the enforced SANDBOX profile'() {
         given:
         startServer()
 
         when:
-        HttpResponse<String> response = postJson([source: SEQUENTIAL_PUML])
+        HttpResponse<String> response = postJson(RenderServer.DIAGRAM_RENDER_PATH, [source: SEQUENTIAL_PUML])
 
         then:
-        Map body = assertDualSuccessResponse(response)
-        assertEnvelopeSvg(body, RenderEnvelope.KEY_PLANTUML).contains('Hello world')
+        Map body = assertSvgSuccessResponse(response)
+        (body[RenderEnvelope.KEY_SVG] as String).contains('Hello world')
         SecurityUtils.getSecurityProfile() == SecurityProfile.SANDBOX
     }
 
@@ -89,17 +100,17 @@ class RenderServerHardeningSpec extends RenderServerSpecSupport {
         ForkedServe serve = forkServeWithEnv(['PLANTUML_SECURITY_PROFILE': 'INSECURE'])
 
         when: 'a diagram that includes the secret file is rendered'
-        HttpResponse<String> response = sendTo(serve.address, 'POST', Marshaller.toJson([source: includeLocalFileSource(secret)]))
+        HttpResponse<String> response = sendTo(serve.address, RenderServer.DIAGRAM_RENDER_PATH, 'POST', Marshaller.toJson([source: includeLocalFileSource(secret)]))
 
         then: 'the include is still refused and the file content never appears in the response'
-        Map body = assertDualEnvelopeResponse(response, 422)
-        assertEnvelopeError(body, RenderEnvelope.KEY_PLANTUML).message != null
+        Map error = assertArtifactErrorResponse(response, 422)
+        error[RenderEnvelope.KEY_MESSAGE] != null
         !response.body().contains(SECRET_TEXT)
     }
 
-    // --- the 1 MiB (1,048,576 bytes) request-body limit: 413 without rendering, at or under still processed ---
+    // --- the 1 MiB (1,048,576 bytes) request-body limit: 413 without any step being called, at or under still processed ---
 
-    def 'POST /api/render with a body over 1 MiB (1,048,576 bytes) returns 413 without any render or explain step being called'() {
+    def 'a body over 1 MiB (1,048,576 bytes) returns 413 on every POST endpoint without any step being called'() {
         given: 'mocks that record whether they were called at all'
         PlantUmlRenderer renderer = Mock(PlantUmlRenderer)
         PetriNetRenderer petriNet = Mock(PetriNetRenderer)
@@ -108,31 +119,32 @@ class RenderServerHardeningSpec extends RenderServerSpecSupport {
         startServer(renderer, petriNet, parser, explainer)
 
         when: 'the body is one byte over the limit'
-        HttpResponse<String> response = post(renderBodyOfSize(RenderHandler.MAX_BODY_BYTES + 1))
+        HttpResponse<String> response = post(path, renderBodyOfSize(RenderHandler.MAX_BODY_BYTES + 1))
 
-        then: '413 with a flat JSON error body — no explanation key — and no step ran'
+        then: '413 with a flat JSON error body and no step ran'
         Map body = assertErrorResponse(response, 413)
         body.error.message.contains("${RenderHandler.MAX_BODY_BYTES}")
         0 * renderer.render(_)
         0 * parser.parse(_)
         0 * petriNet.render(_)
         0 * explainer.explain(_)
+
+        where:
+        path << POST_PATHS
     }
 
     @Unroll
-    def 'POST /api/render with a body at or just under 1 MiB (offset #offset) is still processed'() {
+    def 'a body at or just under 1 MiB (offset #offset) on /api/diagram/render is still processed'() {
         given: 'a renderer mock that records the render call, plus stubbed petrinet steps'
         PlantUmlRenderer renderer = Mock(PlantUmlRenderer)
-        startServer(renderer, stubbedPetriNetRenderer(),
-                stubbedParser())
+        startServer(renderer, stubbedPetriNetRenderer(), stubbedParser(), stubbedExplainer())
 
         when:
-        HttpResponse<String> response = post(renderBodyOfSize(RenderHandler.MAX_BODY_BYTES + offset))
+        HttpResponse<String> response = post(RenderServer.DIAGRAM_RENDER_PATH, renderBodyOfSize(RenderHandler.MAX_BODY_BYTES + offset))
 
-        then: 'the body was rendered and answered with the 200 dual envelope'
-        Map body = assertDualSuccessResponse(response)
-        assertEnvelopeSvg(body, RenderEnvelope.KEY_PLANTUML) == '<svg/>'
-        assertEnvelopeSvg(body, RenderEnvelope.KEY_PETRINET) == '<svg>net</svg>'
+        then: 'the body was rendered and answered with the 200 SVG envelope'
+        Map body = assertSvgSuccessResponse(response)
+        body[RenderEnvelope.KEY_SVG] == '<svg/>'
         1 * renderer.render(_) >> RenderOutcome.success('<svg/>')
 
         where:
@@ -171,11 +183,11 @@ class RenderServerHardeningSpec extends RenderServerSpecSupport {
     // --- helpers -----------------------------------------------------------------------------
 
     /**
-     * A valid {@code POST /api/render} JSON body of exactly {@code targetBytes}
-     * UTF-8 bytes: a small Activity Diagram padded with a single-line PlantUML
-     * comment ({@code 'aaaa…}) of {@code 'a'} characters to reach the target
-     * size — a comment keeps the real render fast while the body stays valid
-     * JSON (all ASCII, so one byte per character).
+     * A valid POST JSON body of exactly {@code targetBytes} UTF-8 bytes: a small
+     * Activity Diagram padded with a single-line PlantUML comment ({@code 'aaaa…})
+     * of {@code 'a'} characters to reach the target size — a comment keeps the real
+     * render fast while the body stays valid JSON (all ASCII, so one byte per
+     * character).
      */
     private static String renderBodyOfSize(int targetBytes) {
         String probeSource = "@startuml\n'\nstart\n:x;\nend\n@enduml"

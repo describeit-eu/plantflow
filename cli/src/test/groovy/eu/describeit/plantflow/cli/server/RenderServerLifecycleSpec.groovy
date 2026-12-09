@@ -6,25 +6,28 @@ import spock.lang.Subject
 import java.net.http.HttpResponse
 
 /**
- * Lifecycle spec of the Render Server (ticket #83, dual-envelope ticket #99,
- * ADR-0013): the host/port constructor wiring the default renderers, the {@code address}
- * URL with the bound (ephemeral) port, and stop idempotency — after
- * {@code stop()} the listener is closed and accepts no connections.
+ * Lifecycle spec of the Render Server (ticket #83, per-artifact endpoints of
+ * spec #111 ticket #113, ADR-0013): the host/port constructor wiring the default
+ * steps, the {@code address} URL with the bound (ephemeral) port, and stop
+ * idempotency — after {@code stop()} the listener is closed and accepts no
+ * connections.
  */
 @Subject(RenderServer)
 class RenderServerLifecycleSpec extends RenderServerSpecSupport {
 
-    def 'the host/port constructor wires the default renderers and serves the dual envelope of POST /api/render'() {
+    def 'the host/port constructor wires the default steps and serves all three per-artifact endpoints'() {
         given: 'a server from the two-arg host/port constructor'
         startServer()
 
-        when:
-        HttpResponse<String> response = postJson([source: SEQUENTIAL_PUML])
+        expect: 'the render endpoints answer their bare artifact payloads'
+        Map diagram = assertSvgSuccessResponse(postJson(RenderServer.DIAGRAM_RENDER_PATH, [source: SEQUENTIAL_PUML]))
+        diagram[RenderEnvelope.KEY_SVG] != null
+        Map petriNet = assertSvgSuccessResponse(postJson(RenderServer.PETRINET_RENDER_PATH, [source: SEQUENTIAL_PUML]))
+        petriNet[RenderEnvelope.KEY_SVG] != null
+        assertExplanationResponse(postJson(RenderServer.DIAGRAM_EXPLAIN_PATH, [source: SEQUENTIAL_PUML])) != null
 
-        then:
-        Map body = assertDualSuccessResponse(response)
-        assertEnvelopeSvg(body, RenderEnvelope.KEY_PLANTUML)
-        assertEnvelopeSvg(body, RenderEnvelope.KEY_PETRINET)
+        and: 'the old bundled endpoint answers 404'
+        post('/api/render', '{}').statusCode() == 404
     }
 
     def 'getAddress returns the http URL with the bound port (ephemeral when 0 was requested)'() {
