@@ -78,6 +78,25 @@ class RenderHandlerSpec extends RenderServerSpecSupport {
         petrinetError.message == 'must contain an end'
     }
 
+    def 'a parser that throws an unexpected non-IllegalArgumentException returns 500 with dual envelopes: the petrinet step carries the error'() {
+        given: 'a parser throwing a RuntimeException (not the IllegalArgumentException of a parse failure)'
+        ActivityDiagramParser parser = Stub(ActivityDiagramParser)
+        parser.parse(_) >> { throw new RuntimeException('parser boom') }
+        startServer(Stub(PlantUmlRenderer) { render(_) >> RenderOutcome.success('<svg>raw</svg>') },
+                Stub(PetriNetRenderer), parser, stubbedExplainer())
+
+        when:
+        HttpResponse<String> response = postJson([source: SEQUENTIAL_PUML])
+
+        then:
+        Map body = assertDualEnvelopeResponse(response, 500)
+        assertEnvelopeSvg(body, RenderEnvelope.KEY_PLANTUML) == '<svg>raw</svg>'
+        Map petrinetError = assertEnvelopeError(body, RenderEnvelope.KEY_PETRINET)
+        petrinetError.line == null
+        petrinetError.message == 'Rendering failed: parser boom'
+        assertExplanationArray(body).size() == 1
+    }
+
     def 'a petriNetRenderer exception returns 500 with dual envelopes: the petrinet step carries the error'() {
         given: 'a Petri Net Renderer that always throws'
         PetriNetRenderer petriNet = Stub(PetriNetRenderer)
