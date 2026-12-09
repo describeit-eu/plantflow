@@ -9,7 +9,9 @@ Nitro proxy (`ui`, ticket #85), Source Navigation with its Vitest specs
 tab (`ui`, ticket #87) are landed. Amended in place by spec #97 (tickets
 #98–#102): `POST /api/render` now returns the dual-envelope contract (below),
 `render --json` mirrors it, and `/editor` shows the Diagram Preview and the
-Petri Net Preview as two tabs.
+Petri Net Preview as two tabs. Amended again in place by spec #104 (tickets
+#105–#109): both contracts gain the `explanation` third property (below) and
+`/editor` gains the Explanation tab.
 
 ## Context
 
@@ -60,6 +62,45 @@ both kinds; exit 0 iff both succeed) while text mode keeps the single `--kind`
 behavior; the `/editor` preview pane shows the two artifacts as the Diagram
 Preview and Petri Net Preview tabs.
 
+### Amendment (spec #104, tickets #105–#109): the `explanation` third property
+
+The dual-envelope paragraph above is extended as follows. It said: "The
+response body carries the keys `plantuml` and `petrinet` … each value is an
+envelope `{"svg": "<svg …>"}` on success or `{"error": {"line": <1-based or
+null>, "message": "<text>"}}` on failure, with that artifact's real outcome."
+Since tickets #106/#107 the 200/422/500 bodies instead carry
+`{"plantuml": E, "petrinet": E, "explanation": [...]}` — the same two artifact
+envelopes plus a third top-level property, always last:
+
+- `explanation` is the JSON array produced by PlantUML's own
+  `net.sourceforge.plantuml.explain.DiagramExplainer.explain(source)` run on the
+  raw posted source, mapped in the same shape PlantUML's own MCP tool uses:
+  each element `{"input": [...], "explain": "...", "lineNumber": <1-based>}`
+  with `lineNumber` = location position + 1 and omitted (not null) when the
+  entry has no location. PlantUML error entries (e.g. a source not starting
+  with `@start...`) stay in the array as data, e.g. `{"input": [], "explain":
+  "The input must start with a @start... directive..."}`.
+- The property is always a JSON array on the 200/422/500 responses — `[]` only
+  when the explain step itself throws — and never influences the status code:
+  200/422/500 stay decided solely by the two artifact envelopes, so the
+  explanation is present on 422s too (the two parses are independent; a source
+  the Activity Diagram Parser rejects still gets PlantUML's explanation).
+- The explanation is computed from the raw posted `source` by its own
+  independent PlantUML parse (not from the compiled Petri net), sequentially
+  after the two artifact renders, with no fail-fast, through the new
+  `PlantUmlExplainer` seam in `cli` (`render` package) — which enforces the
+  same `SANDBOX` security profile before every explain, so a `!include` /
+  `!includeurl` in the source is not followed while being explained.
+- 400/405/413 keep the flat `{"error": {"message": ...}}` bodies without an
+  `explanation` key. The change is additive on the wire: clients reading only
+  `plantuml`/`petrinet` are unaffected.
+- `plantflow render --json` mirrors the same triple-property document (the
+  explanation computed from the file's source; exit codes unchanged — 0 iff
+  both envelopes are SVGs; text mode unchanged, no explanation output). The
+  `/editor` preview pane gains a third "Explanation" tab fed by the same single
+  debounced response; the UI treats the key as optional, so older servers
+  without it keep working (empty state).
+
 ## Considered Options
 
 - **In-browser `@plantuml/core`**: no server and the UI stays standalone;
@@ -82,3 +123,9 @@ Preview and Petri Net Preview tabs.
   accepted for v1; parallelizing is out of scope), and both artifacts are
   always attempted independently so one view's failure never hides the other
   view's outcome.
+- Amended by spec #104: every `/api/render` request additionally pays the
+  sequential explain step (a third PlantUML parse of the raw source under the
+  enforced `SANDBOX` profile). That added sequential cost is accepted for v1,
+  exactly like the dual renders above — parallelizing the now three sequential
+  steps (render, compile+render, explain) is out of scope; the explanation
+  never affects the status code or exit code.

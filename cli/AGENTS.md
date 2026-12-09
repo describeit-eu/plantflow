@@ -11,7 +11,9 @@ the generated launcher's `serve` subcommand; extra options pass through with
 
 `plantflow serve` (spec #81, ADR-0013 in `../docs/adr/`): a long-running
 `serve` subcommand, the Render Server, which renders PlantUML to SVG for the
-UI's Diagram Preview. It uses the MIT-licensed
+UI's Diagram Preview. Its `POST /api/render` returns the triple-property
+contract (spec #97 dual envelopes plus the spec #104 `explanation` array).
+It uses the MIT-licensed
 `net.sourceforge.plantuml:plantuml-mit` in `cli` only (never the GPL
 `plantuml` artifact, never in `core`), binds localhost by default, enforces
 the 1 MiB request limit, and forces PlantUML's `SANDBOX` security profile.
@@ -30,14 +32,17 @@ invalid diagram or unreadable file exit 1 exactly like `validate`/`inspect`,
 a render error exits 1 with the 1-based line and message on stderr in text
 mode (in `--json` mode the error envelope goes to stdout, see below), an
 unknown `--kind` exits 2 with usage. With the global `--json` (spec #97,
-tickets #99/#100), `render`
-prints one pretty-printed dual envelope on stdout mirroring the Render Server's
-`/api/render` contract: `{"plantuml": E, "petrinet": E}` with each `E` a
+tickets #99/#100, spec #104 tickets #105/#107), `render`
+prints one pretty-printed triple-property document on stdout mirroring the Render Server's
+`/api/render` contract: `{"plantuml": E, "petrinet": E, "explanation": [...]}` with each `E` a
 `{"svg": "<svg …>"}` or `{"error": {"line": <1-based or null>, "message": ...}}`
-envelope; both kinds are always rendered, exit 0 iff both succeed (a parse
+envelope and `explanation` PlantUML's line-by-line explanation array of the file's source
+(`{"input": [...], "explain": "...", "lineNumber": <1-based, omitted when no location>}`,
+`[]` when the explain step throws — never affecting the exit code); both kinds are always
+rendered, exit 0 iff both succeed (a parse
 failure is a `petrinet` error with `line: null`), `--kind` is still validated
 but selects nothing in `--json` mode, and text mode is unchanged (single
-`--kind`, today's exit codes).
+`--kind`, today's exit codes, no explanation output).
 
 ## Domain
 

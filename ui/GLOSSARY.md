@@ -5,11 +5,15 @@ The PlantFlow web UI, where users edit an Activity Diagram's PlantUML source nex
 ## Language
 
 **Diagram Preview**:
-The `plantuml` tab (default) of the `/editor` preview pane: the blind PlantUML render of the Activity Diagram currently being edited, fed by the `plantuml` envelope of the dual-envelope `POST /api/render` response (spec #97).
+The `plantuml` tab (default) of the `/editor` preview pane: the blind PlantUML render of the Activity Diagram currently being edited, fed by the `plantuml` envelope of the triple-property `POST /api/render` response (spec #97, spec #104).
 _Avoid_: Diagram image, render, viewer
 
+**Explanation Preview**:
+The `explanation` tab ("Explanation") of the `/editor` preview pane: PlantUML's line-by-line explanation of the Activity Diagram currently being edited, fed by the `explanation` array of the triple-property `POST /api/render` response (spec #104) — each entry's input line(s), explanation text and 1-based line number when present, error entries shown as error text. The key is optional: against an older Render Server that does not send it, the tab renders an empty state and the other tabs keep working. Distinct from the Diagram Preview and Petri Net Preview, which show rendered SVGs.
+_Avoid_: Parse output, diagram notes, tooltip
+
 **Petri Net Preview**:
-The `petrinet` tab of the `/editor` preview pane: the compiled Petri net of the Activity Diagram currently being edited, fed by the `petrinet` envelope of the dual-envelope `POST /api/render` response (spec #97). Distinct from the Diagram Preview, which shows the raw source's render.
+The `petrinet` tab of the `/editor` preview pane: the compiled Petri net of the Activity Diagram currently being edited, fed by the `petrinet` envelope of the triple-property `POST /api/render` response (spec #97, spec #104). Distinct from the Diagram Preview, which shows the raw source's render.
 _Avoid_: Net preview, graph view, compiled diagram
 
 **Preview Label**:
