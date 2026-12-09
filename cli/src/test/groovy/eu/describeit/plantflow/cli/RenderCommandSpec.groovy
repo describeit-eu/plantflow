@@ -2,6 +2,7 @@ package eu.describeit.plantflow.cli
 
 import eu.describeit.plantflow.DiagramValidator
 import eu.describeit.plantflow.cli.render.PetriNetRenderer
+import eu.describeit.plantflow.cli.render.PlantUmlExplainer
 import eu.describeit.plantflow.cli.render.PlantUmlRenderer
 import eu.describeit.plantflow.cli.render.RenderEnvelope
 import eu.describeit.plantflow.cli.render.RenderOutcome
@@ -210,6 +211,90 @@ class RenderCommandSpec extends CliSpecSupport {
         stdout().isEmpty()
     }
 
+    // --- ticket #107 / spec #104: the explanation third property of the --json document ----
+
+    def 'in --json mode a success prints the triple-property document with the explanation array as the last key, from the injected explainer on the file source'() {
+        given: 'stubbed renderers that succeed and a mock explainer'
+        PlantUmlExplainer explainer = Mock(PlantUmlExplainer)
+
+        when:
+        int exitCode = runRenderWithExplainer(RenderCommand.KIND_PLANTUML,
+                Stub(PlantUmlRenderer) { render(_) >> RenderOutcome.success('<svg>raw</svg>') },
+                Stub(PetriNetRenderer) { render(_) >> RenderOutcome.success('<svg>net</svg>') },
+                explainer, true)
+
+        then: 'the explainer was called exactly once, with the file source'
+        1 * explainer.explain(SEQUENTIAL_PUML) >> [[(PlantUmlExplainer.KEY_INPUT): ['@startuml'], (PlantUmlExplainer.KEY_EXPLAIN): 'starts the diagram', (PlantUmlExplainer.KEY_LINE_NUMBER): 1]]
+
+        and: 'exit 0 with the triple-property document, explanation last'
+        Map doc = assertJsonDualSuccess(exitCode)
+        doc.keySet().toList() == [RenderEnvelope.KEY_PLANTUML, RenderEnvelope.KEY_PETRINET, RenderEnvelope.KEY_EXPLANATION]
+        dualSvg(doc, RenderEnvelope.KEY_PLANTUML) == '<svg>raw</svg>'
+        dualSvg(doc, RenderEnvelope.KEY_PETRINET) == '<svg>net</svg>'
+        dualExplanation(doc) == [[(PlantUmlExplainer.KEY_INPUT): ['@startuml'], (PlantUmlExplainer.KEY_EXPLAIN): 'starts the diagram', (PlantUmlExplainer.KEY_LINE_NUMBER): 1]]
+    }
+
+    def 'in --json mode a render failure exits 1 with the per-artifact error envelope and the explanation still present (the explanation never affects the exit code)'() {
+        given: 'a throwing plantuml renderer, a succeeding petrinet stub and a stubbed explainer'
+        PlantUmlExplainer explainer = Stub(PlantUmlExplainer) {
+            explain(_) >> [[(PlantUmlExplainer.KEY_INPUT): ['start'], (PlantUmlExplainer.KEY_EXPLAIN): 'starts the workflow', (PlantUmlExplainer.KEY_LINE_NUMBER): 2]]
+        }
+
+        when:
+        int exitCode = runRenderWithExplainer(RenderCommand.KIND_PLANTUML,
+                Stub(PlantUmlRenderer) { render(_) >> { throw new RuntimeException('boom') } },
+                Stub(PetriNetRenderer) { render(_) >> RenderOutcome.success('<svg>net</svg>') },
+                explainer, true)
+
+        then:
+        Map doc = assertJsonDualDocument(exitCode)
+        Map error = dualError(doc, RenderEnvelope.KEY_PLANTUML)
+        error.line == null
+        error.message == 'Rendering failed: boom'
+        dualSvg(doc, RenderEnvelope.KEY_PETRINET) == '<svg>net</svg>'
+        dualExplanation(doc).size() == 1
+    }
+
+    def 'in --json mode an invalid diagram exits 1 with the petrinet error (line null) and the explanation still present'() {
+        when: 'the real explainer runs on the invalid file source'
+        int exitCode = runDefaultRender(RenderCommand.KIND_PETRINET, true, writePuml('invalid.puml', INVALID_PUML))
+
+        then:
+        Map doc = assertJsonDualDocument(exitCode)
+        dualSvg(doc, RenderEnvelope.KEY_PLANTUML)
+        Map petrinetError = dualError(doc, RenderEnvelope.KEY_PETRINET)
+        petrinetError.line == null
+        petrinetError.message == DiagramValidator.ERR_MUST_CONTAIN_END
+        dualExplanation(doc) != null
+    }
+
+    def 'in --json mode an explain step that throws maps to explanation [] with the exit code still from the two artifact outcomes'() {
+        given: 'both renderers succeed but the injected explainer throws'
+        PlantUmlExplainer explainer = Stub(PlantUmlExplainer)
+        explainer.explain(_) >> { throw new RuntimeException('explain boom') }
+
+        when:
+        int exitCode = runRenderWithExplainer(RenderCommand.KIND_PLANTUML,
+                Stub(PlantUmlRenderer) { render(_) >> RenderOutcome.success('<svg>raw</svg>') },
+                Stub(PetriNetRenderer) { render(_) >> RenderOutcome.success('<svg>net</svg>') },
+                explainer, true)
+
+        then: 'still exit 0 — the explanation never affects the exit code — with explanation == []'
+        Map doc = assertJsonDualSuccess(exitCode)
+        dualExplanation(doc) == []
+    }
+
+    def 'text mode has no explanation output: stdout is exactly the single-kind SVG'() {
+        when:
+        int exitCode = runRenderWithExplainer(RenderCommand.KIND_PLANTUML,
+                Stub(PlantUmlRenderer) { render(_) >> RenderOutcome.success('<svg>raw</svg>') },
+                Stub(PetriNetRenderer) { render(_) >> RenderOutcome.success('<svg>net</svg>') },
+                Stub(PlantUmlExplainer), false)
+
+        then:
+        assertRenderSuccessExact(false, exitCode, '<svg>raw</svg>')
+    }
+
     // --- the unknown kind (usage error, exit 2) --------------------------------------------
 
     @Unroll
@@ -242,6 +327,11 @@ class RenderCommandSpec extends CliSpecSupport {
     /** Runs a RenderCommand with the given injected renderers on a fresh SEQUENTIAL_PUML file, plus {@code --json} when {@code json}. */
     private int runRender(String kind, PlantUmlRenderer plantUmlRenderer, PetriNetRenderer petriNetRenderer, boolean json = false) {
         return new RenderCommand(plantUmlRenderer, petriNetRenderer).run(writePuml('valid.puml', SEQUENTIAL_PUML), kind, json, outStream(), errStream())
+    }
+
+    /** Runs a RenderCommand with the given injected renderers and explainer on a fresh SEQUENTIAL_PUML file, plus {@code --json} when {@code json} (ticket #107 seam). */
+    private int runRenderWithExplainer(String kind, PlantUmlRenderer plantUmlRenderer, PetriNetRenderer petriNetRenderer, PlantUmlExplainer explainer, boolean json = false) {
+        return new RenderCommand(plantUmlRenderer, petriNetRenderer, explainer).run(writePuml('valid.puml', SEQUENTIAL_PUML), kind, json, outStream(), errStream())
     }
 
     /** Runs render with the seam renderer of {@code kind} replaced by one that throws an {@link IllegalStateException} with {@code message}, plus {@code --json} when {@code json}; the other kind's stub succeeds. */

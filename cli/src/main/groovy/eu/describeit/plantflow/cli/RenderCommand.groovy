@@ -2,6 +2,7 @@ package eu.describeit.plantflow.cli
 
 import eu.describeit.plantflow.ActivityDiagramParser
 import eu.describeit.plantflow.cli.render.PetriNetRenderer
+import eu.describeit.plantflow.cli.render.PlantUmlExplainer
 import eu.describeit.plantflow.cli.render.PlantUmlRenderer
 import eu.describeit.plantflow.cli.render.RenderEnvelope
 import eu.describeit.plantflow.cli.render.RenderOutcome
@@ -25,19 +26,22 @@ import groovy.transform.CompileStatic
  * composed into the existing render outcome — and prints the SVG to stdout, exit 0.
  * A render-outcome error exits 1 with the 1-based line and message on stderr.
  *
- * <p>{@code --json} prints one pretty-printed dual envelope on stdout mirroring the
- * Render Server's {@code /api/render} contract (ticket #100, spec #97, ADR-0013):
- * {@code {"plantuml": E, "petrinet": E}} where each {@code E} is
- * {@code {"svg": "<svg …>"}} or {@code {"error": {"line": <1-based or null>, "message": ...}}}.
- * Both kinds are always rendered from the file's source — the blind PlantUML render
- * and the parse + compile + Petri Net Renderer render — each with its own error capture
- * (no fail-fast); {@code --kind} is still validated (an unknown value exits 2) but does
- * not select the rendered kinds in {@code --json} mode. The exit code is 0 iff both
- * artifacts succeed, otherwise 1; a parse failure is a petrinet envelope error with
+ * <p>{@code --json} prints one pretty-printed triple-property document on stdout mirroring
+ * the Render Server's {@code /api/render} contract (ticket #100, spec #97; triple property
+ * ticket #107, spec #104, ADR-0013): {@code {"plantuml": E, "petrinet": E, "explanation": [...]}}
+ * where each {@code E} is {@code {"svg": "<svg …>"}} or
+ * {@code {"error": {"line": <1-based or null>, "message": ...}}} and {@code explanation} is
+ * PlantUML's line-by-line explanation array of the file's source (see
+ * {@link PlantUmlExplainer}). Both kinds are always rendered from the file's source — the
+ * blind PlantUML render and the parse + compile + Petri Net Renderer render — each with its
+ * own error capture (no fail-fast), then the explain step runs on the raw source; {@code --kind}
+ * is still validated (an unknown value exits 2) but does not select the rendered kinds in
+ * {@code --json} mode. The exit code is 0 iff both artifacts succeed, otherwise 1 — the
+ * explanation never affects it; a parse failure is a petrinet envelope error with
  * {@code line: null} and the parser's message; an unreadable file keeps the shared
  * {@link CliOutput} reports, exactly like {@code validate}/{@code inspect}. In text mode
  * a single {@code --kind} is honored with today's exit codes: the SVG goes to stdout
- * as-is and the render errors to stderr.
+ * as-is and the render errors to stderr — no explanation output.
  */
 @CompileStatic
 class RenderCommand {
@@ -53,15 +57,22 @@ class RenderCommand {
 
     private final PlantUmlRenderer renderer
     private final PetriNetRenderer petriNetRenderer
+    private final PlantUmlExplainer explainer
 
     RenderCommand() {
-        this(new PlantUmlRenderer(), new PetriNetRenderer())
+        this(new PlantUmlRenderer(), new PetriNetRenderer(), new PlantUmlExplainer())
     }
 
     /** Package-private seam: the specs inject stubbed renderers. */
     RenderCommand(PlantUmlRenderer renderer, PetriNetRenderer petriNetRenderer) {
+        this(renderer, petriNetRenderer, new PlantUmlExplainer())
+    }
+
+    /** Package-private seam: the specs also inject the explainer (ticket #107, spec #104). */
+    RenderCommand(PlantUmlRenderer renderer, PetriNetRenderer petriNetRenderer, PlantUmlExplainer explainer) {
         this.renderer = renderer
         this.petriNetRenderer = petriNetRenderer
+        this.explainer = explainer
     }
 
     /**
@@ -113,14 +124,15 @@ class RenderCommand {
     }
 
     /**
-     * The {@code --json} mode (ticket #100, spec #97): renders BOTH kinds from the file's
-     * source — the blind PlantUML render and the parse + compile + Petri Net Renderer
-     * render — each independently with its own error capture (no fail-fast), and prints
-     * one pretty-printed dual envelope {@code {"plantuml": E, "petrinet": E}} on
-     * stdout. Exit 0 iff both outcomes are SVGs, otherwise 1. A parse failure is a
-     * petrinet envelope error with {@code line: null} and the parser's message; a file
-     * that cannot be read at all keeps the existing shared error report (a file error is
-     * not a render error).
+     * The {@code --json} mode (ticket #100, spec #97; triple property ticket #107, spec #104):
+     * renders BOTH kinds from the file's source — the blind PlantUML render and the parse +
+     * compile + Petri Net Renderer render — each independently with its own error capture
+     * (no fail-fast), then explains the raw source, and prints one pretty-printed
+     * triple-property document {@code {"plantuml": E, "petrinet": E, "explanation": [...]}}
+     * on stdout, mirroring {@code /api/render}. Exit 0 iff both outcomes are SVGs, otherwise
+     * 1 — the explanation never affects the exit code. A parse failure is a petrinet envelope
+     * error with {@code line: null} and the parser's message; a file that cannot be read at
+     * all keeps the existing shared error report (a file error is not a render error).
      *
      * The catches stay broad on purpose, for the same reason as {@link #runPlantuml}:
      * PlantUML's internals can throw arbitrary unchecked exceptions while rendering, and
@@ -138,15 +150,35 @@ class RenderCommand {
         }
         RenderOutcome plantumlOutcome = renderPlantumlOutcome(source)
         RenderOutcome petrinetOutcome = renderPetrinetOutcome(source)
+        List<Map<String, Object>> explanation = explainSource(source)
         Map<String, Object> payload = [
                 (RenderEnvelope.KEY_PLANTUML): RenderEnvelope.of(plantumlOutcome),
                 (RenderEnvelope.KEY_PETRINET): RenderEnvelope.of(petrinetOutcome),
+                (RenderEnvelope.KEY_EXPLANATION): explanation,
         ]
         // json-only path: the text fallback never runs (text mode uses the single-kind paths)
         cli.emit(payload) {}
         // a literal 0 instead of PlantFlowCli.EXIT_SUCCESS on purpose, for the same
         // Pitest reason as emitOutcome: a literal makes the return-value mutation non-viable
         return plantumlOutcome.error || petrinetOutcome.error ? PlantFlowCli.EXIT_FAILURE : 0
+    }
+
+    /**
+     * PlantUML's line-by-line explanation of the raw file {@code source}, computed by the
+     * {@link PlantUmlExplainer} seam (ticket #105) under the enforced {@code SANDBOX} profile,
+     * sequentially after the two render outcomes. The catch stays broad on purpose for the
+     * same reason as the render steps: the triple-property contract (spec #104) requires the
+     * {@code explanation} property to always be an array and to never influence the exit
+     * code, so even a misbehaving explain seam maps to {@code []} here. {@code Error}s are
+     * deliberately not caught.
+     */
+    @SuppressWarnings(['CatchException', 'IllegalCatch'])
+    private List<Map<String, Object>> explainSource(String source) {
+        try {
+            return explainer.explain(source)
+        } catch (Exception e) {
+            return []
+        }
     }
 
     /** The blind PlantUML render outcome of {@code source}, or the 500-style error outcome when rendering throws. */
