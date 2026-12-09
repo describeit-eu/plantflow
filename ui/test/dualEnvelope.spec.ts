@@ -3,6 +3,7 @@ import {
   createPreviewTabState,
   DEFAULT_PREVIEW_TAB,
   parseDualEnvelope,
+  parseExplanation,
   PREVIEW_TABS,
 } from '../app/lib/dualEnvelope'
 
@@ -15,6 +16,7 @@ describe('parseDualEnvelope', () => {
     expect(parsed).toEqual({
       plantuml: { kind: 'svg', svg: '<svg>raw</svg>' },
       petrinet: { kind: 'svg', svg: '<svg>net</svg>' },
+      explanation: [],
     })
   })
 
@@ -78,6 +80,81 @@ describe('parseDualEnvelope', () => {
       error: { line: null, message: 'Malformed petrinet envelope' },
     })
   })
+
+  it('parses the explanation array: entries with and without lineNumber', () => {
+    const parsed = parseDualEnvelope({
+      plantuml: { svg: '<svg>raw</svg>' },
+      petrinet: { svg: '<svg>net</svg>' },
+      explanation: [
+        { input: ['@startuml'], explain: 'starts the diagram', lineNumber: 1 },
+        { input: ['start'], explain: 'starts the workflow', lineNumber: 2 },
+      ],
+    })
+    expect(parsed?.explanation).toEqual([
+      { input: ['@startuml'], explain: 'starts the diagram', lineNumber: 1 },
+      { input: ['start'], explain: 'starts the workflow', lineNumber: 2 },
+    ])
+  })
+
+  it('keeps PlantUML error entries (empty input, no lineNumber key) as data', () => {
+    const parsed = parseDualEnvelope({
+      plantuml: { error: { line: null, message: 'No @startuml found in the source' } },
+      petrinet: { error: { line: null, message: 'parser message' } },
+      explanation: [{ input: [], explain: 'The input must start with a @start... directive' }],
+    })
+    expect(parsed?.explanation).toEqual([
+      { input: [], explain: 'The input must start with a @start... directive' },
+    ])
+    expect('lineNumber' in (parsed?.explanation[0] ?? {})).toBe(false)
+  })
+
+  it('maps an absent or malformed explanation key to an empty array (older servers keep working)', () => {
+    const without = parseDualEnvelope({
+      plantuml: { svg: '<svg>raw</svg>' },
+      petrinet: { svg: '<svg>net</svg>' },
+    })
+    expect(without?.explanation).toEqual([])
+    const malformed = parseDualEnvelope({
+      plantuml: { svg: '<svg>raw</svg>' },
+      petrinet: { svg: '<svg>net</svg>' },
+      explanation: 'oops',
+    })
+    expect(malformed?.explanation).toEqual([])
+    const nullKey = parseDualEnvelope({
+      plantuml: { svg: '<svg>raw</svg>' },
+      petrinet: { svg: '<svg>net</svg>' },
+      explanation: null,
+    })
+    expect(nullKey?.explanation).toEqual([])
+  })
+})
+
+describe('parseExplanation', () => {
+  it('returns [] for non-array input', () => {
+    expect(parseExplanation(undefined)).toEqual([])
+    expect(parseExplanation(null)).toEqual([])
+    expect(parseExplanation({})).toEqual([])
+    expect(parseExplanation('text')).toEqual([])
+  })
+
+  it('normalizes entry fields: non-string input lines dropped, non-string explain to empty, non-number lineNumber omitted', () => {
+    expect(
+      parseExplanation([
+        { input: ['start', 42, null], explain: 7, lineNumber: '2' },
+        'not an object',
+        { input: 'start', explain: 'no input array' },
+      ]),
+    ).toEqual([
+      { input: ['start'], explain: '', },
+      { input: [], explain: 'no input array' },
+    ])
+  })
+
+  it('keeps a numeric lineNumber on the entry', () => {
+    expect(parseExplanation([{ input: ['end'], explain: 'ends the diagram', lineNumber: 5 }])).toEqual([
+      { input: ['end'], explain: 'ends the diagram', lineNumber: 5 },
+    ])
+  })
 })
 
 describe('createPreviewTabState', () => {
@@ -94,10 +171,19 @@ describe('createPreviewTabState', () => {
     expect(tabs.active).toBe('plantuml')
   })
 
-  it('exposes the Diagram and Petri Net tabs in order', () => {
+  it('switches to the Explanation tab and back', () => {
+    const tabs = createPreviewTabState()
+    tabs.activate('explanation')
+    expect(tabs.active).toBe('explanation')
+    tabs.activate('plantuml')
+    expect(tabs.active).toBe('plantuml')
+  })
+
+  it('exposes the Diagram, Petri Net and Explanation tabs in order', () => {
     expect(PREVIEW_TABS).toEqual([
       { id: 'plantuml', label: 'Diagram' },
       { id: 'petrinet', label: 'Petri Net' },
+      { id: 'explanation', label: 'Explanation' },
     ])
   })
 })

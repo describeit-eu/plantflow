@@ -1,4 +1,4 @@
-export type PreviewTabId = 'plantuml' | 'petrinet'
+export type PreviewTabId = 'plantuml' | 'petrinet' | 'explanation'
 
 export interface ArtifactError {
   line: number | null
@@ -9,14 +9,22 @@ export type ArtifactEnvelope =
   | { kind: 'svg'; svg: string }
   | { kind: 'error'; error: ArtifactError }
 
+export interface ExplanationEntry {
+  input: string[]
+  explain: string
+  lineNumber?: number
+}
+
 export interface DualRenderResponse {
   plantuml: ArtifactEnvelope
   petrinet: ArtifactEnvelope
+  explanation: ExplanationEntry[]
 }
 
 export const PREVIEW_TABS: ReadonlyArray<{ id: PreviewTabId; label: string }> = [
   { id: 'plantuml', label: 'Diagram' },
   { id: 'petrinet', label: 'Petri Net' },
+  { id: 'explanation', label: 'Explanation' },
 ]
 
 export const DEFAULT_PREVIEW_TAB: PreviewTabId = 'plantuml'
@@ -48,6 +56,23 @@ function parseEnvelope(value: unknown, fallbackMessage: string): ArtifactEnvelop
   return { kind: 'error', error: { line: null, message: fallbackMessage } }
 }
 
+export function parseExplanation(value: unknown): ExplanationEntry[] {
+  if (!Array.isArray(value)) return []
+  const entries: ExplanationEntry[] = []
+  for (const item of value) {
+    if (typeof item !== 'object' || item === null) continue
+    const record = item as Record<string, unknown>
+    const input = Array.isArray(record.input)
+      ? record.input.filter((line): line is string => typeof line === 'string')
+      : []
+    const explain = typeof record.explain === 'string' ? record.explain : ''
+    const entry: ExplanationEntry = { input, explain }
+    if (typeof record.lineNumber === 'number') entry.lineNumber = record.lineNumber
+    entries.push(entry)
+  }
+  return entries
+}
+
 export function parseDualEnvelope(body: unknown): DualRenderResponse | null {
   if (typeof body !== 'object' || body === null) return null
   const record = body as Record<string, unknown>
@@ -55,6 +80,7 @@ export function parseDualEnvelope(body: unknown): DualRenderResponse | null {
   return {
     plantuml: parseEnvelope(record.plantuml, 'Malformed plantuml envelope'),
     petrinet: parseEnvelope(record.petrinet, 'Malformed petrinet envelope'),
+    explanation: parseExplanation(record.explanation),
   }
 }
 
