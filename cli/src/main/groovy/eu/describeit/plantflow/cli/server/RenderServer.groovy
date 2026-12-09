@@ -74,9 +74,7 @@ class RenderServer {
         server.createContext(DIAGRAM_RENDER_PATH, diagramRenderHandler)
         server.createContext(PETRINET_RENDER_PATH, petriNetRenderHandler)
         server.createContext(DIAGRAM_EXPLAIN_PATH, explainHandler)
-        server.createContext(OPENAPI_SPEC_PATH, new ApiSpecHandler())
-        server.createContext(SCHEMAS_PATH, new ApiSchemaHandler())
-        server.createContext(SWAGGER_UI_PATH, new SwaggerUiHandler())
+        registerContractRoutes(server)
     }
 
     void start() {
@@ -104,5 +102,12 @@ class RenderServer {
     /** The {@code http://host:port} address the server listens on. */
     String getAddress() {
         return "http://${host}:${port}"
+    }
+
+    /** Registers the self-served contract routes (ticket #114): the OpenAPI document, the schemas and the Swagger UI. */
+    private static void registerContractRoutes(HttpServer server) {
+        server.createContext(OPENAPI_SPEC_PATH, new ApiSpecHandler())
+        server.createContext(SCHEMAS_PATH, new ApiSchemaHandler())
+        server.createContext(SWAGGER_UI_PATH, new SwaggerUiHandler())
     }
 }

@@ -1,5 +1,7 @@
 package eu.describeit.plantflow.cli.server
 
+import com.sun.net.httpserver.Headers
+import com.sun.net.httpserver.HttpExchange
 import spock.lang.Subject
 import spock.lang.Unroll
 
@@ -91,16 +93,21 @@ class RenderServerContractSpec extends RenderServerSpecSupport {
     }
 
     @Unroll
-    def 'GET /api/docs/#asset loads the Swagger UI static asset with 200'() {
+    def 'GET /api/docs/#asset loads the Swagger UI static asset with 200 and a matching content type'() {
         when:
         HttpResponse<String> response = send("${RenderServer.SWAGGER_UI_PATH}${asset}", 'GET', '')
 
         then:
         response.statusCode() == 200
         response.body().length() > 0
+        response.headers().firstValue('Content-Type').orElse('') == contentType
 
         where:
-        asset << ['swagger-ui.css', 'swagger-ui-bundle.js', 'swagger-ui-standalone-preset.js']
+        asset                             | contentType
+        'swagger-ui.css'                  | 'text/css; charset=utf-8'
+        'swagger-ui-bundle.js'            | 'application/javascript; charset=utf-8'
+        'swagger-ui-standalone-preset.js' | 'application/javascript; charset=utf-8'
+        'favicon-32x32.png'               | 'image/png'
     }
 
     def 'GET /api/docs/ with an unknown asset returns 404 with a flat error body'() {
@@ -113,7 +120,39 @@ class RenderServerContractSpec extends RenderServerSpecSupport {
         assertErrorResponse(send(RenderServer.SWAGGER_UI_PATH, 'POST', '{}'), 405).error.message.contains('Only GET is supported')
     }
 
+    // --- handle(): the exchange is always closed -------------------------------------------------
+
+    @Unroll
+    def '#handlerClass simple name closes the exchange after answering'() {
+        given:
+        HttpExchange exchange = mockExchange('GET', path)
+
+        when:
+        handler.handle(exchange)
+
+        then:
+        1 * exchange.sendResponseHeaders(_, _)
+        1 * exchange.close()
+
+        where:
+        handler                                    | path                                                   | handlerClass
+        new ApiSpecHandler()                       | RenderServer.OPENAPI_SPEC_PATH                         | ApiSpecHandler
+        new ApiSchemaHandler()                     | "${RenderServer.SCHEMAS_PATH}RenderRequest.schema.json" | ApiSchemaHandler
+        new SwaggerUiHandler()                     | RenderServer.SWAGGER_UI_PATH                           | SwaggerUiHandler
+    }
+
     // --- helpers -------------------------------------------------------------------------------
+
+    /** A mock exchange for {@code method} on {@code path}. */
+    private HttpExchange mockExchange(String method, String path) {
+        HttpExchange exchange = Mock(HttpExchange)
+        exchange.requestMethod >> method
+        exchange.requestURI >> URI.create("http://127.0.0.1${path}")
+        exchange.requestBody >> new ByteArrayInputStream(new byte[0])
+        exchange.responseHeaders >> new Headers()
+        exchange.responseBody >> new ByteArrayOutputStream()
+        return exchange
+    }
 
     /** The committed contract file's bytes from the classpath (what the server serves must equal these). */
     private static byte[] committedBytes(String resource) {

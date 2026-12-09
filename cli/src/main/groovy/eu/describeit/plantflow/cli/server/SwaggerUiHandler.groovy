@@ -27,6 +27,11 @@ class SwaggerUiHandler implements HttpHandler {
     // leading slash: Class#getResourceAsStream resolves names without it against the class's package
     private static final String WEBJAR_PREFIX = '/META-INF/resources/webjars/swagger-ui/'
     private static final String WEBJAR_JAR_PREFIX = 'swagger-ui-'
+    private static final String JAR_SUFFIX = '.jar'
+    private static final String FILE_URL_PREFIX = 'file:'
+    private static final String PATH_SEPARATOR = '/'
+    private static final String CONTENT_HTML = 'text/html; charset=utf-8'
+    private static final String CONTENT_DEFAULT = 'application/octet-stream'
     private static final int STATUS_OK = 200
     private static final int STATUS_NOT_FOUND = 404
     private static final int STATUS_METHOD_NOT_ALLOWED = 405
@@ -44,10 +49,10 @@ class SwaggerUiHandler implements HttpHandler {
             String path = exchange.requestURI.path
             String suffix = path.substring(PREFIX.length())
             if (suffix.isEmpty() || suffix == 'index.html') {
-                serveResource(exchange, INDEX_RESOURCE, 'text/html; charset=utf-8', "Swagger UI index not found on the classpath")
+                serveResource(exchange, INDEX_RESOURCE, CONTENT_HTML, 'Swagger UI index not found on the classpath')
                 return
             }
-            if (suffix.contains('..') || suffix.contains('/')) {
+            if (suffix.contains('..') || suffix.contains(PATH_SEPARATOR)) {
                 ServerResponses.flatError(exchange, STATUS_NOT_FOUND, "Unknown asset: ${suffix}")
                 return
             }
@@ -82,7 +87,7 @@ class SwaggerUiHandler implements HttpHandler {
             return 'application/javascript; charset=utf-8'
         }
         if (asset.endsWith('.html')) {
-            return 'text/html; charset=utf-8'
+            return CONTENT_HTML
         }
         if (asset.endsWith('.png')) {
             return 'image/png'
@@ -93,10 +98,7 @@ class SwaggerUiHandler implements HttpHandler {
         if (asset.endsWith('.map')) {
             return 'application/json'
         }
-        if (asset.endsWith('.ico')) {
-            return 'image/x-icon'
-        }
-        return 'application/octet-stream'
+        return asset.endsWith('.ico') ? 'image/x-icon' : CONTENT_DEFAULT
     }
 
     /**
@@ -110,14 +112,14 @@ class SwaggerUiHandler implements HttpHandler {
         List<String> candidates = System.getProperty('java.class.path').split(File.pathSeparator).toList()
         ClassLoader classLoader = SwaggerUiHandler.classLoader
         if (classLoader instanceof URLClassLoader) {
-            candidates.addAll(((URLClassLoader) classLoader).URLs.collect { URL url -> url.toString() })
+            candidates.addAll(((URLClassLoader) classLoader).URLs*.toString())
         }
         for (String entry : candidates) {
-            String path = entry.startsWith('file:') ? entry.substring('file:'.length()) : entry
-            String fileName = path.substring(path.lastIndexOf('/') + 1)
-            if (path.endsWith('.jar') && fileName.startsWith(WEBJAR_JAR_PREFIX)) {
-                String version = fileName.substring(WEBJAR_JAR_PREFIX.length()).replace('.jar', '')
-                return "${WEBJAR_PREFIX}${version}/"
+            String path = entry.startsWith(FILE_URL_PREFIX) ? entry.substring(FILE_URL_PREFIX.length()) : entry
+            String fileName = path.substring(path.lastIndexOf(PATH_SEPARATOR) + 1)
+            if (path.endsWith(JAR_SUFFIX) && fileName.startsWith(WEBJAR_JAR_PREFIX)) {
+                String version = fileName.substring(WEBJAR_JAR_PREFIX.length()).replace(JAR_SUFFIX, '')
+                return "${WEBJAR_PREFIX}${version}${PATH_SEPARATOR}"
             }
         }
         throw new IllegalStateException("The swagger-ui webjar (${WEBJAR_JAR_PREFIX}<version>.jar) is not on the classpath")
