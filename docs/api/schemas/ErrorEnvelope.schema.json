@@ -1,0 +1,13 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://plantflow.describeit.eu/api/schemas/ErrorEnvelope.schema.json",
+  "title": "ErrorEnvelope",
+  "description": "Error envelope of the render endpoints (422 artifact error, 500 unexpected failure).",
+  "type": "object",
+  "required": ["error"],
+  "properties": {
+    "error": {
+      "$ref": "ArtifactError.schema.json"
+    }
+  }
+}

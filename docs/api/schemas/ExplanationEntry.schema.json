@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://plantflow.describeit.eu/api/schemas/ExplanationEntry.schema.json",
+  "title": "ExplanationEntry",
+  "description": "One element of PlantUML's line-by-line explanation of the posted source, in the shape PlantUML's own MCP tool uses. PlantUML error entries stay in the array as data.",
+  "type": "object",
+  "required": ["input", "explain"],
+  "properties": {
+    "input": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "The source line(s) this entry explains."
+    },
+    "explain": {
+      "type": "string",
+      "description": "PlantUML's explanation text."
+    },
+    "lineNumber": {
+      "type": "integer",
+      "description": "1-based line number; omitted (not null) when the entry has no location."
+    }
+  }
+}

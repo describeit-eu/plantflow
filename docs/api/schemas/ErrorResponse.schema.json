@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://plantflow.describeit.eu/api/schemas/ErrorResponse.schema.json",
+  "title": "ErrorResponse",
+  "description": "Flat transport error body used by the 400 / 404 / 405 / 413 responses and the explain endpoint's 500.",
+  "type": "object",
+  "required": ["error"],
+  "properties": {
+    "error": {
+      "type": "object",
+      "required": ["message"],
+      "properties": {
+        "message": {
+          "type": "string",
+          "description": "Human-readable transport error message."
+        }
+      }
+    }
+  }
+}

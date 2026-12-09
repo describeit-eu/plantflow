@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://plantflow.describeit.eu/api/schemas/SvgEnvelope.schema.json",
+  "title": "SvgEnvelope",
+  "description": "Success envelope of the render endpoints: the artifact as an SVG string.",
+  "type": "object",
+  "required": ["svg"],
+  "properties": {
+    "svg": {
+      "type": "string",
+      "description": "The rendered SVG document."
+    }
+  }
+}

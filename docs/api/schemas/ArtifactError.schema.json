@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://plantflow.describeit.eu/api/schemas/ArtifactError.schema.json",
+  "title": "ArtifactError",
+  "description": "Per-artifact failure: a 1-based source line, or null when no line applies (e.g. a parser failure or an unexpected error).",
+  "type": "object",
+  "required": ["line", "message"],
+  "properties": {
+    "line": {
+      "type": ["integer", "null"],
+      "description": "1-based line of the offending source line, or null."
+    },
+    "message": {
+      "type": "string",
+      "description": "Human-readable error message. Unexpected failures start with \"Rendering failed: ...\"; the PlantUML error image is never returned."
+    }
+  }
+}
