@@ -2,7 +2,7 @@
 
 ## Subprojects
 
-This repository is split into three Gradle subprojects; the root project only
+This repository is split into four Gradle subprojects; the root project only
 coordinates them and contains no source code.
 
 - `core/` — the workflow-engine library: Activity Diagram Parser, compiler,
@@ -11,11 +11,17 @@ coordinates them and contains no source code.
   source generator/renderer, vendored plantuml-petrinets resource), with its
   Spock specifications and test kit. No CLI-only dependencies (no picocli).
   Guidance: `core/AGENTS.md`.
-- `cli/` — the `plantflow` command-line application depending on `core`: the
-  picocli-based commands, the version resource, the CLI specifications, and the
-  `plantflow` distribution and launcher (`cli/build/install/plantflow/bin`).
-  `plantflow serve` (spec #81, ADR-0013): the Render Server that renders
-  PlantUML to SVG for the UI. Guidance: `cli/AGENTS.md`.
+- `cli/` — the `plantflow` command-line application depending on `core` and
+  `restapi`: the picocli-based commands, the version resource, the CLI
+  specifications, and the `plantflow` distribution and launcher
+  (`cli/build/install/plantflow/bin`). Its `serve` subcommand (spec #81,
+  ADR-0013) starts the Render Server from `restapi`. Guidance: `cli/AGENTS.md`.
+- `restapi/` — the Render Server library: the `eu.describeit.plantflow.restapi`
+  package (moved here from `cli`'s `eu.describeit.plantflow.cli.server`), a
+  long-running HTTP server on the JDK's built-in HTTP server that renders
+  PlantUML to SVG for the UI (spec #81, ADR-0013; per-artifact API spec #111),
+  with its Spock specifications and a test-fixtures kit consumed by `cli`.
+  Guidance: `restapi/AGENTS.md`.
 - `ui/` — the standalone PlantFlow-branded Nuxt UI: a TypeScript starter with a
   Gradle-managed Node.js runtime, installed from a committed npm lockfile, whose
   production server (`ui/.output`) is served independently of `cli`.
@@ -35,14 +41,15 @@ Logback 1.6.3, JUnit 6.1.3, Spock 2.4-groovy-5.0, Jackson 2.22.2, picocli
 4.7.7, PlantUML-MIT 1.2026.10). PlantUML is always the MIT-licensed
 `net.sourceforge.plantuml:plantuml-mit` artifact — never the GPL `plantuml`
 artifact. The dependency lives in `core` (the `eu.describeit.plantflow.render`
-package, ADR-0013 as amended); `cli` consumes it through `core`.
+package, ADR-0013 as amended); `cli` and `restapi` consume it through `core`.
 
-`core` and `cli` use the JDK 25 toolchain. Tests run on JUnit 5 (Jupiter +
-platform launcher) and Spock; byte-buddy and objenesis enable Spock class
-mocking of concrete types. `core` exposes shared test fixtures
+`core`, `cli`, and `restapi` use the JDK 25 toolchain. Tests run on JUnit 5
+(Jupiter + platform launcher) and Spock; byte-buddy and objenesis enable Spock
+class mocking of concrete types. `core` exposes shared test fixtures
 (`java-test-fixtures`: provider test doubles, ServiceLoader registration,
-external-provider compiler) that `cli` tests also consume via
-`testFixtures(project(":core"))`. `core` depends on `slf4j-api` only — its
+external-provider compiler) that `cli` and `restapi` tests also consume via
+`testFixtures(project(":core"))`; `restapi` exposes its Render Server spec
+support the same way, consumed by `cli` via `testFixtures(project(":restapi"))`. `core` depends on `slf4j-api` only — its
 classes log through `groovy.util.logging.Slf4j`, and the Logback backend is
 supplied by the `cli` app. `cli` declares `picocli` explicitly because
 `groovy-cli-picocli` exposes it as runtime-only while the CLI uses picocli
@@ -70,8 +77,8 @@ Apply canonical labels: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-
 
 ## Domain
 
-Multi-context, one context per subproject: `GLOSSARY-MAP.md` at root points to `core/GLOSSARY.md`, `cli/GLOSSARY.md`, and `ui/GLOSSARY.md`. System-wide ADRs live in `docs/adr/`, context ADRs in `<subproject>/docs/adr/` (engine ADRs 0001–0012 in `core/docs/adr/`); numbering is one global sequence. On consumption rules: `docs/agents/domain.md`.
+Multi-context, one context per subproject: `GLOSSARY-MAP.md` at root points to `core/GLOSSARY.md`, `cli/GLOSSARY.md`, `restapi/GLOSSARY.md`, and `ui/GLOSSARY.md`. System-wide ADRs live in `docs/adr/`, context ADRs in `<subproject>/docs/adr/` (engine ADRs 0001–0012 in `core/docs/adr/`); numbering is one global sequence. On consumption rules: `docs/agents/domain.md`.
 
 ## Quality
 
-Code quality enforcement with CodeNarc, JaCoCo, and Pitest, applied per subproject (`:core`, `:cli`). On usage: `docs/agents/quality.md`.
+Code quality enforcement with CodeNarc, JaCoCo, and Pitest, applied per subproject (`:core`, `:cli`, `:restapi`). On usage: `docs/agents/quality.md`.

@@ -38,7 +38,7 @@ val spockVersion = extra["spockVersion"] as String
 
 subprojects {
     val jvmProject = this
-    if (name == "core" || name == "cli") {
+    if (name == "core" || name == "cli" || name == "restapi") {
         plugins.withId("java") {
             jvmProject.extensions.configure<JavaPluginExtension> {
                 toolchain.languageVersion.set(JavaLanguageVersion.of(25))
@@ -70,6 +70,11 @@ subprojects {
             }
             jvmProject.tasks.named<CodeNarc>("codenarcTest") {
                 configFile = rootProject.file("config/codenarc/test-rules.groovy")
+            }
+            jvmProject.plugins.withId("java-test-fixtures") {
+                jvmProject.tasks.named<CodeNarc>("codenarcTestFixtures") {
+                    configFile = rootProject.file("config/codenarc/test-rules.groovy")
+                }
             }
         }
 

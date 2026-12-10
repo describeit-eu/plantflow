@@ -137,5 +137,5 @@ The Place representing the convergence point (`endswitch`) where the Case Branch
 _Avoid_: Switch join, endswitch node, case merge
 
 **Petri Net Renderer**:
-The `core` component (`eu.describeit.plantflow.render`) that renders a compiled Petri net (`PetriNetStructure`) as an SVG: `PetriNetSourceGenerator` generates the net's PlantUML source and `PetriNetRenderer` renders that text through the PlantUML renderer. Distinct from the **Render Server** in the CLI, which renders raw PlantUML source over HTTP.
+The `core` component (`eu.describeit.plantflow.render`) that renders a compiled Petri net (`PetriNetStructure`) as an SVG: `PetriNetSourceGenerator` generates the net's PlantUML source and `PetriNetRenderer` renders that text through the PlantUML renderer. Distinct from the **Render Server** in the restapi subproject, which renders raw PlantUML source over HTTP.
 _Avoid_: Net visualizer, graph renderer

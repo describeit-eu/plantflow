@@ -1,7 +1,7 @@
 package eu.describeit.plantflow.cli
 
 import eu.describeit.plantflow.cli.RunOptionsParser.UsageError
-import eu.describeit.plantflow.cli.server.RenderServer
+import eu.describeit.plantflow.restapi.RenderServer
 import groovy.cli.picocli.OptionAccessor
 import groovy.transform.CompileStatic
 

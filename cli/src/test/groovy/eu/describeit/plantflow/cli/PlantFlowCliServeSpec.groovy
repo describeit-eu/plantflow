@@ -1,8 +1,7 @@
 package eu.describeit.plantflow.cli
 
 import eu.describeit.plantflow.Marshaller
-import eu.describeit.plantflow.cli.server.RenderServer
-import eu.describeit.plantflow.cli.server.RenderServerSpecSupport
+import eu.describeit.plantflow.restapi.RenderServer
 import groovy.cli.picocli.OptionAccessor
 import spock.lang.Subject
 import spock.lang.Timeout
@@ -17,7 +16,7 @@ import java.util.concurrent.TimeUnit
  * its listening address and keeps serving until interrupted.
  */
 @Subject([PlantFlowCli, CliDefinition, ServeCommand])
-class PlantFlowCliServeSpec extends RenderServerSpecSupport {
+class PlantFlowCliServeSpec extends ServeSpecSupport {
 
     // --- discovery: --help lists serve and its options ------------------------------
 

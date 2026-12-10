@@ -1,4 +1,4 @@
-package eu.describeit.plantflow.cli.server
+package eu.describeit.plantflow.restapi
 
 import com.sun.net.httpserver.Headers
 import com.sun.net.httpserver.HttpExchange

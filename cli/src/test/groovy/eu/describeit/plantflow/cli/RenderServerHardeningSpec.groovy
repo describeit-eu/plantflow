@@ -1,9 +1,9 @@
-package eu.describeit.plantflow.cli.server
+package eu.describeit.plantflow.cli
 
 import eu.describeit.plantflow.ActivityDiagramParser
 import eu.describeit.plantflow.Marshaller
-import eu.describeit.plantflow.cli.PlantFlowCli
-import eu.describeit.plantflow.cli.ServeCommand
+import eu.describeit.plantflow.restapi.RenderHandler
+import eu.describeit.plantflow.restapi.RenderServer
 import eu.describeit.plantflow.render.PetriNetRenderer
 import eu.describeit.plantflow.render.PlantUmlExplainer
 import eu.describeit.plantflow.render.PlantUmlRenderer
@@ -40,7 +40,7 @@ import java.util.concurrent.TimeUnit
  * {@link RenderServerSpec} and {@link RenderHandlerSpec}).
  */
 @Subject([RenderServer, RenderHandler, PlantUmlRenderer, ServeCommand])
-class RenderServerHardeningSpec extends RenderServerSpecSupport {
+class RenderServerHardeningSpec extends ServeSpecSupport {
 
     private static final List<String> POST_PATHS = [RenderServer.DIAGRAM_RENDER_PATH, RenderServer.PETRINET_RENDER_PATH, RenderServer.DIAGRAM_EXPLAIN_PATH]
 

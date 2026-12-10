@@ -1,16 +1,13 @@
-package eu.describeit.plantflow.cli.server
+package eu.describeit.plantflow.restapi
 
 import eu.describeit.plantflow.ActivityDiagramParser
 import eu.describeit.plantflow.Marshaller
-import eu.describeit.plantflow.cli.CliDefinition
-import eu.describeit.plantflow.cli.ServeCommand
 import eu.describeit.plantflow.render.PetriNetRenderer
 import eu.describeit.plantflow.render.PlantUmlExplainer
 import eu.describeit.plantflow.render.PlantUmlRenderer
 import eu.describeit.plantflow.render.RenderEnvelope
 import eu.describeit.plantflow.render.RenderOutcome
-import eu.describeit.plantflow.cli.CliSpecSupport
-import groovy.cli.picocli.OptionAccessor
+import eu.describeit.plantflow.render.RenderSpecSupport
 
 import java.net.ConnectException
 import java.net.Socket
@@ -24,15 +21,11 @@ import java.time.Duration
  * endpoints of spec #111, ticket #113): starts an in-process {@link RenderServer}
  * on an ephemeral loopback port (stopped again in {@code cleanup}), drives it
  * over HTTP with bounded timeouts, and offers the response assertions of the
- * three per-artifact POST contracts plus the {@code serve} seams (the
- * listening-address line, {@code serve} arg parsing, forked {@code serve}
- * JVMs, running {@code serve} on an interrupted thread).
- * The {@code serve}-command specs use the same base for the HTTP seam.
+ * three per-artifact POST contracts. The {@code serve}-command seams (arg
+ * parsing, forked {@code serve} JVMs, the listening-address line) live in the
+ * cli subproject's {@code ServeSpecSupport}, which extends this base.
  */
-abstract class RenderServerSpecSupport extends CliSpecSupport {
-
-    /** The stdout prefix of the {@code serve} listening-address line. */
-    protected static final String LISTENING_PREFIX = 'Render Server listening on '
+abstract class RenderServerSpecSupport extends RenderSpecSupport {
 
     private static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(10)
     private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(30)
@@ -40,12 +33,7 @@ abstract class RenderServerSpecSupport extends CliSpecSupport {
     /** The server under test, started via {@link #startServer} and stopped in {@code cleanup}. */
     protected RenderServer server
 
-    /** Forked {@code serve} processes started via {@link #forkServe}, killed again in {@code cleanup}. */
-    private final List<Process> forkedProcesses = []
-
     def cleanup() {
-        forkedProcesses.each { Process process -> killProcess(process) }
-        forkedProcesses.clear()
         server?.stop()
     }
 
@@ -131,7 +119,7 @@ abstract class RenderServerSpecSupport extends CliSpecSupport {
 
     /**
      * Asserts a 200 render-endpoint response (spec #111, ticket #113): a bare SVG
-     * envelope {@code {"svg": "<svg …>"}} — no {@code error} key; returns the body.
+     * envelope {@code {\"svg\": \"<svg …>\"}} — no {@code error} key; returns the body.
      */
     protected static Map assertSvgSuccessResponse(HttpResponse<String> response) {
         assert response.statusCode() == 200
@@ -146,7 +134,7 @@ abstract class RenderServerSpecSupport extends CliSpecSupport {
 
     /**
      * Asserts a 422/500 render-endpoint response: the bare error envelope
-     * {@code {"error": {"line": ..., "message": ...}}} — no {@code svg} key; returns
+     * {@code {\"error\": {\"line\": ..., \"message\": ...}}} — no {@code svg} key; returns
      * the {@code error} map.
      */
     protected static Map assertArtifactErrorResponse(HttpResponse<String> response, int expectedStatus) {
@@ -186,108 +174,7 @@ abstract class RenderServerSpecSupport extends CliSpecSupport {
         return Marshaller.fromJson(response.body(), Map)
     }
 
-    // --- serve seams --------------------------------------------------------------------------
-
-    /** Parses {@code serve} plus {@code extraArgs} with the real {@link CliDefinition} (see {@link #parseArgs}). */
-    protected OptionAccessor parseServeArgs(String... extraArgs) {
-        return parseArgs((['serve'] + extraArgs.toList()) as String[])
-    }
-
-    /**
-     * Runs {@code body} with the current thread's interrupt flag set (cleared again
-     * afterwards), so blocking seams return immediately; returns the body's result.
-     */
-    protected static Object withInterruptFlag(Closure<?> body) {
-        Thread.currentThread().interrupt()
-        try {
-            return body.call()
-        } finally {
-            Thread.interrupted()
-        }
-    }
-
-    /**
-     * Runs {@code serve} (plus {@code extraArgs}) on the current, already interrupted
-     * thread, so {@link ServeCommand#run} returns right after starting the server;
-     * returns the exit code and clears the interrupt flag again.
-     */
-    protected int runServeOnInterruptedThread(String... extraArgs) {
-        OptionAccessor options = parseServeArgs(extraArgs)
-        return withInterruptFlag { ServeCommand.run(options, outStream(), errStream()) } as int
-    }
-
-    /**
-     * A forked {@code serve} JVM together with the listening address it printed.
-     * The process is killed again in {@code cleanup}.
-     */
-    protected static final class ForkedServe {
-        final Process process
-        final String address
-
-        ForkedServe(Process process, String address) {
-            this.process = process
-            this.address = address
-        }
-    }
-
-    /**
-     * Forks {@code serve --port 0} (plus {@code extraArgs}) in a new JVM, waits for
-     * its listening-address line and returns the process and the address; the
-     * process is killed again in {@code cleanup}.
-     */
-    protected ForkedServe forkServe(String... extraArgs) {
-        return forkServeWithEnv(Collections.emptyMap(), extraArgs)
-    }
-
-    /**
-     * Like {@link #forkServe}, with extra environment variables for the forked JVM
-     * (e.g. an operator-set {@code PLANTUML_SECURITY_PROFILE}).
-     */
-    protected ForkedServe forkServeWithEnv(Map<String, String> env, String... extraArgs) {
-        Process process = forkCli(env, (['serve', '--port', '0'] + extraArgs.toList()) as String[])
-        forkedProcesses << process
-        try {
-            return new ForkedServe(process, readListeningAddress(process))
-        } catch (Throwable failure) {
-            forkedProcesses.remove(process)
-            killProcess(process)
-            throw failure
-        }
-    }
-
-    /** The listening address carried by {@code line}, or null when the line is not the listening-address line. */
-    protected static String listeningAddressFrom(String line) {
-        return line != null && line.startsWith(LISTENING_PREFIX) ? line.substring(LISTENING_PREFIX.length()).trim() : null
-    }
-
-    /** Polls stdout until the {@code serve} listening-address line appears and returns the address. */
-    protected String waitForListeningAddress(long timeoutMillis) {
-        long deadline = System.currentTimeMillis() + timeoutMillis
-        while (System.currentTimeMillis() < deadline) {
-            String out
-            synchronized (outBuffer) {
-                out = outBuffer.toString('UTF-8')
-            }
-            String address = out.readLines().findResult { String line -> listeningAddressFrom(line) }
-            if (address != null) {
-                return address
-            }
-            Thread.sleep(50)
-        }
-        throw new AssertionError("no listening address printed within ${timeoutMillis} ms; stdout so far: ${stdout()}")
-    }
-
-    /** Reads the stdout lines of a forked {@code serve} process until the listening-address line appears. */
-    private static String readListeningAddress(Process process) {
-        BufferedReader reader = new BufferedReader(new InputStreamReader(process.inputStream, 'UTF-8'))
-        String line = reader.readLine()
-        while (line != null && listeningAddressFrom(line) == null) {
-            line = reader.readLine()
-        }
-        String address = listeningAddressFrom(line)
-        assert address != null: 'the forked serve process printed no listening address (exit or hang)'
-        return address
-    }
+    // --- lifecycle assertions -----------------------------------------------------------------
 
     /** Asserts that {@code host:port} no longer accepts connections (the listener is closed). */
     protected static void assertConnectionsRefused(String host, int port) {

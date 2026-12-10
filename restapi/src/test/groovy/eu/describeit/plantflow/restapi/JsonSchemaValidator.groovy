@@ -1,4 +1,4 @@
-package eu.describeit.plantflow.cli.server
+package eu.describeit.plantflow.restapi
 
 /**
  * A deliberately small JSON Schema validator for the contract conformance spec

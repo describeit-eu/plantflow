@@ -1,4 +1,4 @@
-package eu.describeit.plantflow.cli.server
+package eu.describeit.plantflow.restapi
 
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.fasterxml.jackson.dataformat.yaml.YAMLFactory

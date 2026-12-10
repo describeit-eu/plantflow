@@ -1,3 +1,3 @@
 rootProject.name = "plantflow"
 
-include("core", "cli", "ui")
+include("core", "cli", "restapi", "ui")

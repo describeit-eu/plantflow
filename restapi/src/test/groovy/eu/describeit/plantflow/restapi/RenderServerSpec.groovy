@@ -1,4 +1,4 @@
-package eu.describeit.plantflow.cli.server
+package eu.describeit.plantflow.restapi
 
 import eu.describeit.plantflow.Marshaller
 import eu.describeit.plantflow.render.PlantUmlExplainer

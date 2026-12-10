@@ -1,12 +1,14 @@
 # plantflow
 
-The repository is split into three Gradle subprojects: `core` holds the
+The repository is split into four Gradle subprojects: `core` holds the
 workflow-engine library and the `eu.describeit.plantflow.render` package
 (PlantUML rendering), `cli` the `plantflow` command-line tool that depends
-on it, and `ui` the standalone PlantFlow-branded web UI. `./gradlew build`
+on it, `restapi` the Render Server library (`eu.describeit.plantflow.restapi`)
+that `cli`'s `serve` subcommand starts, and `ui` the standalone
+PlantFlow-branded web UI. `./gradlew build`
 from the root builds all of them: the root `build` lifecycle task depends on
 `:ui:build`, so the UI production build (`npm ci` + `nuxt build` into
-`ui/.output`) runs alongside the `core` and `cli` builds.
+`ui/.output`) runs alongside the `core`, `cli` and `restapi` builds.
 
 `./gradlew clean` from the root also cleans the generated Nuxt outputs
 (`ui/.nuxt`, `ui/.output`) via `:ui:clean`, but deliberately keeps
@@ -288,7 +290,8 @@ e.g. for the web UI's Diagram Preview. Render only: no Activity Diagram
 validation is applied, so any diagram PlantUML accepts is rendered. The
 server prints its listening address and runs until interrupted (Ctrl+C
 triggers a graceful shutdown). The architectural decisions — server in
-`cli`, loopback-only default, forced `SANDBOX` security profile, never the
+`restapi` (started by the `cli` launcher), loopback-only default, forced
+`SANDBOX` security profile, never the
 GPL PlantUML artifact — are recorded in ADR-0013.
 
 **Defaults:** the server binds to `127.0.0.1:8080` — loopback only, so it is

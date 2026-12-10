@@ -1,4 +1,4 @@
-package eu.describeit.plantflow.cli.server
+package eu.describeit.plantflow.restapi
 
 import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpHandler
@@ -7,7 +7,7 @@ import groovy.transform.CompileStatic
 /**
  * The {@code GET /api/schemas/{name}.schema.json} handler of the Render Server
  * (spec #111, ticket #114): serves the committed JSON Schema 2020-12 documents
- * ({@code docs/api/schemas/*.schema.json}, copied onto the classpath by the cli
+ * ({@code docs/api/schemas/*.schema.json}, copied onto the classpath by the restapi
  * build) byte-identical with {@code application/schema+json}. An unknown or
  * malformed name answers 404 with the flat error body; non-GET answers 405.
  */

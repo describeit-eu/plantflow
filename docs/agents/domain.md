@@ -6,7 +6,7 @@ How the engineering skills should consume this repo's domain documentation when 
 
 This repo is **multi-context**: one context per Gradle subproject.
 
-- **`GLOSSARY-MAP.md`** at the repo root: it points at one `GLOSSARY.md` per context (`core/GLOSSARY.md`, `cli/GLOSSARY.md`, `ui/GLOSSARY.md`). Read each one relevant to the topic.
+- **`GLOSSARY-MAP.md`** at the repo root: it points at one `GLOSSARY.md` per context (`core/GLOSSARY.md`, `cli/GLOSSARY.md`, `restapi/GLOSSARY.md`, `ui/GLOSSARY.md`). Read each one relevant to the topic.
 - **`docs/adr/`** at the root holds system-wide ADRs (decisions spanning subprojects). Also read `<subproject>/docs/adr/` (e.g. `core/docs/adr/`) for context-scoped decisions that touch the area you're about to work in.
 - ADR numbering is **one global sequence** across all ADR folders (e.g. `ADR-0013` is unique repo-wide): scan every `docs/adr/` folder for the highest number before adding one.
 
@@ -24,6 +24,8 @@ This repo (multi-context, signalled by `GLOSSARY-MAP.md` at the root):
 │   ├── GLOSSARY.md
 │   └── docs/adr/                      ← engine decisions (0001–0012)
 ├── cli/
+│   └── GLOSSARY.md                    ← docs/adr/ created with its first ADR
+├── restapi/
 │   └── GLOSSARY.md                    ← docs/adr/ created with its first ADR
 └── ui/
     └── GLOSSARY.md                    ← docs/adr/ created with its first ADR

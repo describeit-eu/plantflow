@@ -9,8 +9,8 @@ Petri Net Preview, and Explanation Preview), pre-filled with a built-in
 sample Activity Diagram. Hovering a source line shows the Explanation Hover:
 a CodeMirror hover tooltip with the `explain` text of the `explanation` entry
 whose 1-based `lineNumber` matches the line (pure mapping in
-`app/lib/lineExplanations.ts`, CodeMirror glue in `app/lib/editorNavigation.ts`). The previews come from the `cli` Render Server
-(`plantflow serve`) through three same-origin Nitro proxies
+`app/lib/lineExplanations.ts`, CodeMirror glue in `app/lib/editorNavigation.ts`). The previews come from the `restapi` Render Server
+(started by the `cli` launcher's `plantflow serve`) through three same-origin Nitro proxies
 (`POST /api/diagram/render`, `POST /api/petrinet/render`,
 `POST /api/diagram/explain`, spec #111), fired in parallel per debounced edit,
 so the preview needs `plantflow serve` running while the UI production server

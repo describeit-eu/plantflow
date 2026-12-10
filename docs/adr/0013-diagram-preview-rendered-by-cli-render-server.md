@@ -18,7 +18,11 @@ Swagger UI (below); the former contracts survive only as amendment history.
 Amended once more in place: the render package moved from `cli` to `core`
 (`eu.describeit.plantflow.render`, together with the `plantuml-mit` dependency
 and the vendored plantuml-petrinets resource, ADR-0014); the Render Server and
-the `render` subcommand stay in `cli` and consume it from `core`.
+the `render` subcommand stay in `cli` and consume it from `core`. Amended once
+more in place: the Render Server moved from `cli` into the new `restapi`
+subproject (`eu.describeit.plantflow.restapi`, formerly
+`eu.describeit.plantflow.cli.server`); the `serve` subcommand and
+`./gradlew :cli:serve` stay in `cli` and start the server from `restapi`.
 
 ## Context
 
@@ -29,8 +33,9 @@ independently of the `cli` subproject.
 
 ## Decision
 
-- The Diagram Preview is rendered by the Render Server (`plantflow serve`) in
-  `cli`, using the MIT-licensed PlantUML Java library
+- The Diagram Preview is rendered by the Render Server (`plantflow serve`,
+  hosted by the `restapi` subproject and started by the `serve` subcommand in
+  `cli`), using the MIT-licensed PlantUML Java library
   (`net.sourceforge.plantuml:plantuml-mit`), never by the browser.
 - The Render Server binds to localhost by default, forces PlantUML's `SANDBOX`
   security profile, and only renders (no PlantFlow validation). Amended by
@@ -159,7 +164,8 @@ preview tabs are fed by the three responses.
 
 - The `/editor` preview works only while `plantflow serve` is running; the UI
   shows a "Render Server unavailable" notice otherwise.
-- `cli` gains an HTTP surface; `core` hosts the render package
+- `restapi` hosts the Render Server's HTTP surface, consumed by `cli`'s
+  `serve` subcommand; `core` hosts the render package
   (`eu.describeit.plantflow.render`) and the PlantUML-MIT dependency, shared by
   the Render Server and the `render` subcommand.
 - The GPL `net.sourceforge.plantuml:plantuml` artifact must not be used, to stay

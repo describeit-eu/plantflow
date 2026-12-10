@@ -1,8 +1,7 @@
-package eu.describeit.plantflow.cli.server
+package eu.describeit.plantflow.restapi
 
 import com.sun.net.httpserver.HttpServer
 import eu.describeit.plantflow.ActivityDiagramParser
-import eu.describeit.plantflow.cli.ServeCommand
 import eu.describeit.plantflow.render.PetriNetRenderer
 import eu.describeit.plantflow.render.PlantUmlExplainer
 import eu.describeit.plantflow.render.PlantUmlRenderer
@@ -20,7 +19,7 @@ import groovy.transform.CompileStatic
  * {@link #OPENAPI_SPEC_PATH}, {@link #SCHEMAS_PATH} and the Swagger UI at
  * {@link #SWAGGER_UI_PATH}. Binds {@code host:port} (port 0 means an
  * ephemeral port, used by the specs); the {@code serve} subcommand defaults
- * {@code host} to the loopback address {@link ServeCommand#DEFAULT_HOST}, so
+ * {@code host} to the loopback address {@code 127.0.0.1} (the {@code serve} subcommand's default), so
  * without {@code --host} the server listens on loopback only.
  */
 @CompileStatic

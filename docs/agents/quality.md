@@ -2,9 +2,9 @@
 
 Code quality enforcement based on Gradle plugins: static analysis, test coverage, and mutation testing.
 
-The repository is split into the `core` (library) and `cli` (application) subprojects; each tool runs
+The repository is split into the `core` (library), `restapi` (Render Server library), and `cli` (application) JVM subprojects; each tool runs
 per subproject, scoped to that subproject's own code and tests. All commands below are subproject-qualified
-(e.g. `:core:`, `:cli:`) and run from the repository root.
+(e.g. `:core:`, `:cli:`, `:restapi:`) and run from the repository root.
 
 ## CodeNarc (Static Analysis)
 
@@ -31,9 +31,9 @@ Configured centrally in the root `build.gradle.kts` for `:core` and `:cli`.
 ### Invocation
 
 ```bash
-./gradlew :core:codenarcMain :cli:codenarcMain
-./gradlew :core:codenarcTest :cli:codenarcTest
-./gradlew check  # Includes CodeNarc verification for both subprojects
+./gradlew :core:codenarcMain :cli:codenarcMain :restapi:codenarcMain
+./gradlew :core:codenarcTest :cli:codenarcTest :restapi:codenarcTest
+./gradlew check  # Includes CodeNarc verification for all JVM subprojects
 ```
 
 ## JaCoCo (Test Coverage)

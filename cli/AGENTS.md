@@ -1,6 +1,7 @@
 # AGENTS (cli)
 
-`cli` is the `plantflow` command-line application depending on `core`. It uses
+`cli` is the `plantflow` command-line application depending on `core` and
+`restapi`. It uses
 Groovy 5 (JDK 25) and Spock for BDD style testing, and owns the picocli-based
 command implementations (`eu.describeit.plantflow.cli`), the version resource,
 the CLI specifications, and the `plantflow` distribution and launcher
@@ -10,14 +11,16 @@ the generated launcher's `serve` subcommand; extra options pass through with
 `-PserveArgs="--host … --port …"`.
 
 `plantflow serve` (spec #81, ADR-0013 as amended in `../docs/adr/`, spec #111):
-a long-running `serve` subcommand, the Render Server, which renders PlantUML to
+a long-running `serve` subcommand that starts the Render Server from the
+`restapi` subproject (`eu.describeit.plantflow.restapi`, see
+`../restapi/AGENTS.md`), which renders PlantUML to
 SVG for the UI's previews. Its per-artifact endpoints (committed OpenAPI 3
 contract in `docs/api/`, served by the server itself at `/api/openapi.yaml` with
 the JSON schemas under `/api/schemas/` and a Swagger UI at `/api/docs/`) are
 `POST /api/diagram/render` (blind PlantUML render, SVG envelope),
 `POST /api/petrinet/render` (compiled Petri net as SVG envelope) and
 `POST /api/diagram/explain` (bare explanation array); the former bundled
-`POST /api/render` is removed and answers 404. It renders through the
+`POST /api/render` is removed and answers 404. The server renders through the
 `eu.describeit.plantflow.render` package in `core` (MIT-licensed
 `net.sourceforge.plantuml:plantuml-mit`, never the GPL `plantuml` artifact),
 binds localhost by default, enforces
@@ -51,9 +54,9 @@ but selects nothing in `--json` mode, and text mode is unchanged (single
 
 ## Domain
 
-Context glossary: `GLOSSARY.md` (Firing Trace, Petri Net Renderer, Render
-Server); engine terms
-come from `../core/GLOSSARY.md`. No cli-scoped ADRs yet; create `docs/adr/`
+Context glossary: `GLOSSARY.md` (Firing Trace, Petri Net Renderer,
+Explanation); the Render Server term lives in `../restapi/GLOSSARY.md`; engine
+terms come from `../core/GLOSSARY.md`. No cli-scoped ADRs yet; create `docs/adr/`
 here with the first one (global numbering). On consumption rules:
 `../docs/agents/domain.md`.
 

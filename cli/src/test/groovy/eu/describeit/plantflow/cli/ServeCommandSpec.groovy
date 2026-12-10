@@ -1,8 +1,7 @@
 package eu.describeit.plantflow.cli
 
 import eu.describeit.plantflow.Marshaller
-import eu.describeit.plantflow.cli.server.RenderServer
-import eu.describeit.plantflow.cli.server.RenderServerSpecSupport
+import eu.describeit.plantflow.restapi.RenderServer
 import groovy.cli.picocli.OptionAccessor
 import spock.lang.Subject
 import spock.lang.Unroll
@@ -19,7 +18,7 @@ import java.util.concurrent.atomic.AtomicInteger
  * by interrupting the test thread, so no real Ctrl+C is needed.
  */
 @Subject(ServeCommand)
-class ServeCommandSpec extends RenderServerSpecSupport {
+class ServeCommandSpec extends ServeSpecSupport {
 
     // --- parsePort ---------------------------------------------------------------------
 
