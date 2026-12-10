@@ -13,7 +13,7 @@ import spock.lang.Unroll
 /**
  * Unit spec for the {@code render <file.puml>} subcommand (ticket #91 for the plantuml
  * kind, ticket #93 for the petrinet kind, ticket #94 for the {@code --json} envelope
- * mirroring {@code /api/render}; spec #90): the injectable renderer seams (a
+ * mirroring the per-artifact endpoints; spec #90): the injectable renderer seams (a
  * throwing renderer is reported as a render error, never a crash), the read-time I/O
  * failure, the unreadable-file report, the invalid-diagram report of the petrinet kind
  * (exactly like validate/inspect), the unknown-kind usage error, and the default
@@ -141,7 +141,7 @@ class RenderCommandSpec extends CliSpecSupport {
     }
 
     @Unroll
-    def 'the plantuml kind emits the stubbed render outcome as the plantuml envelope of the dual /api/render document in --json mode (json: #json)'() {
+    def 'the plantuml kind emits the stubbed render outcome as the diagram envelope of the dual diagram/petrinet document in --json mode (json: #json)'() {
         given:
         PlantUmlRenderer plantUml = Stub(PlantUmlRenderer) {
             render(_) >> RenderOutcome.success('<svg>raw</svg>')

@@ -13,7 +13,7 @@ import net.sourceforge.plantuml.utils.LineLocation
  * "...", "lineNumber": <1-based>}}, with {@code lineNumber} = the location's
  * position + 1 and omitted when the entry has no location. PlantUML error
  * entries are {@code {"input": [], "explain": "<message>"}}; a null list maps
- * to {@code []}. The Render Server's {@code /api/render} handler and the
+ * to {@code []}. The Render Server's {@code /api/diagram/explain} endpoint and the
  * {@code render --json} command both obtain the {@code explanation} array from
  * this one seam.
  *

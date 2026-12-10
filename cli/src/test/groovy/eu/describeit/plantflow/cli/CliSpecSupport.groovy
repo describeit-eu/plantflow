@@ -176,7 +176,7 @@ abstract class CliSpecSupport extends Specification {
         assert stdout().isEmpty()
     }
 
-    // --- render helpers (ticket #94: the --json envelope mirroring /api/render) ----------
+    // --- render helpers (ticket #94: the --json envelope mirroring the per-artifact endpoints) ----------
 
     /** Parses stdout as a single JSON document, asserting it is pretty-printed (more than one line), not one compact line. */
     private Map parsedPrettyStdout() {
@@ -187,7 +187,7 @@ abstract class CliSpecSupport extends Specification {
     /**
      * Asserts a successful render in --json mode (ticket #94): exit 0, empty stderr, and
      * exactly one pretty-printed {@code {"svg": ...}} document on stdout — the
-     * {@code /api/render} success payload — whose SVG contains each given label.
+     * diagram render success payload — whose SVG contains each given label.
      */
     protected void assertJsonSvgSuccess(int exitCode, String... labels) {
         assert exitCode == PlantFlowCli.EXIT_SUCCESS
@@ -202,7 +202,7 @@ abstract class CliSpecSupport extends Specification {
     /**
      * Asserts a failed render in --json mode (ticket #94): exit 1, empty stderr, and
      * exactly one pretty-printed {@code {"error": {"line": ..., "message": ...}}}
-     * document on stdout — the {@code /api/render} 422 payload, with a null line when
+     * document on stdout — the diagram render 422 payload, with a null line when
      * PlantUML reports none — whose message contains {@code messageFragment}.
      */
     protected void assertJsonRenderFailure(int exitCode, Integer line, String messageFragment) {

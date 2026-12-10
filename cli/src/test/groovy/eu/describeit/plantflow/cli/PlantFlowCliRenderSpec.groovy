@@ -10,7 +10,7 @@ import spock.lang.Unroll
 /**
  * Behavioural spec for the {@code render <file.puml>} subcommand (ticket #91,
  * spec #90, tracer bullet for the plantuml kind; ticket #100 for the dual
- * {@code --json} envelope mirroring {@code /api/render}): drives the primary test seam
+ * {@code --json} envelope mirroring the per-artifact endpoints): drives the primary test seam
  * {@code PlantFlowCli.execute(args, out, err)} with .puml files in a temp
  * directory and asserts on exit code, stdout (the SVG document) and stderr
  * (render errors, usage). Rendering is blind — no Activity Diagram Parser

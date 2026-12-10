@@ -5,6 +5,7 @@ import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpHandler
 import eu.describeit.plantflow.Marshaller
 import eu.describeit.plantflow.cli.render.RenderEnvelope
+import eu.describeit.plantflow.cli.render.RenderOutcome
 import groovy.transform.CompileStatic
 
 /**
@@ -71,6 +72,17 @@ class RenderHandler implements HttpHandler {
 
     static Map<String, Object> errorPayload(String message) {
         return [(RenderEnvelope.KEY_ERROR): [(RenderEnvelope.KEY_MESSAGE): message]]
+    }
+
+    /**
+     * The shared 500 artifact-envelope response of the render steps: an error
+     * envelope with {@code line: null} and {@code "Rendering failed: ..."}
+     * (never the error image).
+     */
+    static Response stepFailure(Exception e) {
+        // plain concatenation keeps the message a JSON string (a GString would marshal as an object)
+        return new Response(STATUS_INTERNAL_ERROR,
+                RenderEnvelope.of(RenderOutcome.error(null, MSG_STEP_FAILED + (e.message ?: e.class.simpleName))))
     }
 
     @Override

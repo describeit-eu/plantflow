@@ -23,8 +23,6 @@ class PetriNetRenderStep implements RenderStep {
 
     private static final int STATUS_OK = 200
     private static final int STATUS_SYNTAX_ERROR = 422
-    private static final int STATUS_INTERNAL_ERROR = 500
-    private static final String MSG_RENDER_FAILED = 'Rendering failed: '
 
     private final PetriNetRenderer petriNetRenderer
     private final ActivityDiagramParser parser
@@ -54,21 +52,14 @@ class PetriNetRenderStep implements RenderStep {
         } catch (IllegalArgumentException e) {
             return new RenderHandler.Response(STATUS_SYNTAX_ERROR, RenderEnvelope.of(RenderOutcome.error(null, e.message)))
         } catch (Exception e) {
-            return failure(e)
+            return RenderHandler.stepFailure(e)
         }
         try {
             RenderOutcome outcome = petriNetRenderer.render(net)
             int status = outcome.error ? STATUS_SYNTAX_ERROR : STATUS_OK
             return new RenderHandler.Response(status, RenderEnvelope.of(outcome))
         } catch (Exception e) {
-            return failure(e)
+            return RenderHandler.stepFailure(e)
         }
-    }
-
-    /** The 500 artifact: an error envelope with {@code line: null} and {@code "Rendering failed: ..."}. */
-    private static RenderHandler.Response failure(Exception e) {
-        // plain concatenation keeps the message a JSON string (a GString would marshal as an object)
-        return new RenderHandler.Response(STATUS_INTERNAL_ERROR,
-                RenderEnvelope.of(RenderOutcome.error(null, MSG_RENDER_FAILED + (e.message ?: e.class.simpleName))))
     }
 }

@@ -19,8 +19,6 @@ class DiagramRenderStep implements RenderStep {
 
     private static final int STATUS_OK = 200
     private static final int STATUS_SYNTAX_ERROR = 422
-    private static final int STATUS_INTERNAL_ERROR = 500
-    private static final String MSG_RENDER_FAILED = 'Rendering failed: '
 
     private final PlantUmlRenderer renderer
 
@@ -44,9 +42,7 @@ class DiagramRenderStep implements RenderStep {
             int status = outcome.error ? STATUS_SYNTAX_ERROR : STATUS_OK
             return new RenderHandler.Response(status, RenderEnvelope.of(outcome))
         } catch (Exception e) {
-            // plain concatenation keeps the message a JSON string (a GString would marshal as an object)
-            return new RenderHandler.Response(STATUS_INTERNAL_ERROR,
-                    RenderEnvelope.of(RenderOutcome.error(null, MSG_RENDER_FAILED + (e.message ?: e.class.simpleName))))
+            return RenderHandler.stepFailure(e)
         }
     }
 }

@@ -79,26 +79,20 @@ class SwaggerUiHandler implements HttpHandler {
     }
 
     /** The content type by asset extension (Swagger UI's static assets). */
+    private static final Map<String, String> CONTENT_TYPES_BY_EXTENSION = [
+            '.css': 'text/css; charset=utf-8',
+            '.js': 'application/javascript; charset=utf-8',
+            '.html': CONTENT_HTML,
+            '.png': 'image/png',
+            '.svg': 'image/svg+xml',
+            '.map': 'application/json',
+            '.ico': 'image/x-icon',
+    ]
+
     private static String contentTypeOf(String asset) {
-        if (asset.endsWith('.css')) {
-            return 'text/css; charset=utf-8'
-        }
-        if (asset.endsWith('.js')) {
-            return 'application/javascript; charset=utf-8'
-        }
-        if (asset.endsWith('.html')) {
-            return CONTENT_HTML
-        }
-        if (asset.endsWith('.png')) {
-            return 'image/png'
-        }
-        if (asset.endsWith('.svg')) {
-            return 'image/svg+xml'
-        }
-        if (asset.endsWith('.map')) {
-            return 'application/json'
-        }
-        return asset.endsWith('.ico') ? 'image/x-icon' : CONTENT_DEFAULT
+        int dot = asset.lastIndexOf('.')
+        String extension = dot >= 0 ? asset.substring(dot) : ''
+        return CONTENT_TYPES_BY_EXTENSION.getOrDefault(extension, CONTENT_DEFAULT)
     }
 
     /**

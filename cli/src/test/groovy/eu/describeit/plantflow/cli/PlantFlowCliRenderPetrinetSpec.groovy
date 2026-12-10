@@ -9,7 +9,7 @@ import spock.lang.Unroll
 
 /**
  * Behavioural spec for {@code render --kind petrinet <file.puml>} (ticket #93, spec #90,
- * ADR-0014; ticket #100 for the dual {@code --json} envelope mirroring {@code /api/render}):
+ * ADR-0014; ticket #100 for the dual {@code --json} envelope mirroring the per-artifact endpoints):
  * drives the primary test seam {@code PlantFlowCli.execute(args, out, err)} with
  * the shared diagram fixtures in a temp directory. The petrinet kind parses and compiles
  * the file through the Activity Diagram Parser facade (invalid diagram or unreadable file
