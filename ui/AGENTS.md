@@ -9,11 +9,11 @@ Petri Net Preview, and Explanation Preview), pre-filled with a built-in
 sample Activity Diagram. Hovering a source line shows the Explanation Hover:
 a CodeMirror hover tooltip with the `explain` text of the `explanation` entry
 whose 1-based `lineNumber` matches the line (pure mapping in
-`app/lib/lineExplanations.ts`, CodeMirror glue in `app/lib/editorNavigation.ts`). The previews' SVGs come from the `cli` Render Server
-(`plantflow serve`) through the same-origin Nitro proxy `POST /api/render`,
-whose triple-property response carries the `plantuml` and `petrinet`
-envelopes plus the `explanation` array in one request, so
-the preview needs `plantflow serve` running while the UI production server
+`app/lib/lineExplanations.ts`, CodeMirror glue in `app/lib/editorNavigation.ts`). The previews come from the `cli` Render Server
+(`plantflow serve`) through three same-origin Nitro proxies
+(`POST /api/diagram/render`, `POST /api/petrinet/render`,
+`POST /api/diagram/explain`, spec #111), fired in parallel per debounced edit,
+so the preview needs `plantflow serve` running while the UI production server
 (`ui/.output/server/index.mjs`) is still built and served on its own. The
 Render Server address is `runtimeConfig.plantflowApiUrl` (default
 `http://localhost:8080`, override with `NUXT_PLANTFLOW_API_URL`).
@@ -68,21 +68,24 @@ first one (global numbering). On consumption rules: `../docs/agents/domain.md`.
   "Cannot read properties of undefined (reading 'to')" on every Preview
   Label click).
 - **Render proxy and preview**: the browser only talks to the UI's own origin.
-  `server/api/render.post.ts` forwards `POST /api/render` to
-  `runtimeConfig.plantflowApiUrl` and relays status + body unchanged (503 with
-  a distinguishable error when the Render Server is unreachable). The response
-  is the triple-property envelope (spec #97, spec #104): `app/lib/dualEnvelope.ts`
-  parses the `plantuml`/`petrinet` envelopes into typed per-artifact results
-  plus the optional `explanation` array (absent or malformed becomes `[]`, so
-  older servers keep working) and owns the active preview tab (default Diagram,
-  with Petri Net and Explanation alongside); each SVG tab's content is untrusted:
+  `server/api/diagram/render.post.ts`, `server/api/diagram/explain.post.ts` and
+  `server/api/petrinet/render.post.ts` (spec #111, ticket #117) forward the
+  matching `POST /api/...` route to `runtimeConfig.plantflowApiUrl` via the
+  shared `server/utils/renderProxy.ts` and relay status + body unchanged (503
+  with a distinguishable error when the Render Server is unreachable). The
+  editor fires all three in parallel per debounced edit; `app/lib/renderFanout.ts`
+  combines the three responses into the typed per-artifact results
+  (`app/lib/artifactEnvelope.ts` parses an SVG/error envelope,
+  `app/lib/explanation.ts` the explanation array), and `app/lib/previewTabs.ts`
+  owns the active preview tab (default Diagram, with Petri Net and Explanation
+  alongside); each SVG tab's content is untrusted:
   `app/lib/sanitizeSvg.ts` sanitises it with DOMPurify's SVG
   profile before inline insertion, and returns an empty string when DOMPurify
   is unsupported — unsanitised markup is never inserted. Edit → render
   debounce (300 ms) and sequence numbering live in the framework-free
   `app/lib/renderPipeline.ts`; a slow, stale render response is always dropped
-  in favour of a newer one, and one response drives all three tabs (switching
-  tabs needs no new request). The sample document is `app/lib/sampleDiagram.ts`.
+  in favour of a newer one, and the three per-edit responses drive the three
+  tabs (switching tabs needs no new request). The sample document is `app/lib/sampleDiagram.ts`.
 - **Source Navigation** (ticket #86, spec #81): `app/lib/sourceNavigator.ts` is
   the framework-free test seam — given sanitised SVG markup and the current
   document it extracts Preview Labels (one per non-empty SVG `<text>`
@@ -133,7 +136,8 @@ first one (global numbering). On consumption rules: `../docs/agents/domain.md`.
   http://localhost:3000, `PORT`/`HOST` override; stop with Ctrl+C),
   `./gradlew :ui:start` (standalone production server),
   `./gradlew :ui:smokeTest` (HTTP smoke test alone: boots the production
-  server on a test port and fetches `/`, `/editor` and `POST /api/render`).
+  server on a test port and fetches `/`, `/editor` and the three proxy routes
+  `POST /api/diagram/render`, `POST /api/diagram/explain`, `POST /api/petrinet/render`).
   `check` depends on `:ui:test` and `:ui:smokeTest`, so `./gradlew build` runs
   both. `clean` removes `.nuxt`/`.output` but keeps `node_modules` (restorable
   via `npm ci`).
@@ -151,5 +155,6 @@ by the Vitest unit tests of the pure `app/lib` modules (`:ui:test`, wired into
 `./gradlew :ui:build` (nuxt build), plus the HTTP smoke test `:ui:smokeTest`
 (wired into `check` as well): `smoke-test.mjs` starts the production server on
 a test port and fetches `/` (placeholder card + "Open editor" link), `/editor`
-(SSR page shell with the Diagram Preview), and `POST /api/render` (503 while
-no Render Server is running).
+(SSR page shell with the Diagram Preview), and the three proxy routes
+`POST /api/diagram/render`, `POST /api/diagram/explain`, `POST /api/petrinet/render`
+(503 while no Render Server is running).

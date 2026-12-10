@@ -11,7 +11,10 @@ tab (`ui`, ticket #87) are landed. Amended in place by spec #97 (tickets
 `render --json` mirrors it, and `/editor` shows the Diagram Preview and the
 Petri Net Preview as two tabs. Amended again in place by spec #104 (tickets
 #105–#109): both contracts gain the `explanation` third property (below) and
-`/editor` gains the Explanation tab.
+`/editor` gains the Explanation tab. Amended once more in place by spec #111
+(tickets #112–#118): the bundled `POST /api/render` is replaced by three
+per-artifact POST endpoints plus GET routes serving the OpenAPI contract and a
+Swagger UI (below); the former contracts survive only as amendment history.
 
 ## Context
 
@@ -103,6 +106,42 @@ envelopes plus a third top-level property, always last:
   optional, so older servers without it keep working (empty tab state, no
   tooltips).
 
+### Amendment (spec #111, tickets #112–#118): the per-artifact Render Server API
+
+The bundled `POST /api/render` endpoint is **removed** (it now answers 404) and
+replaced by one resource-oriented POST endpoint per artifact, all sharing the
+request schema `{"source": "<PlantUML>"}` with the unchanged 1 MiB body cap
+and the same flat `{"error": {"message": ...}}` transport errors (400
+malformed JSON / missing non-string `source`, 405 non-POST, 413 over the cap):
+
+- `POST /api/diagram/render` — the blind PlantUML render (the Diagram Preview
+  artifact): `200 {"svg": "<svg …>"}`, `422 {"error": {"line": …, "message":
+  …}}` on a PlantUML error, `500` with the same envelope shape and a
+  `"Rendering failed: ..."` message on an unexpected failure (never the error
+  image).
+- `POST /api/petrinet/render` — parse + compile + Petri Net Renderer render
+  (the Petri Net Preview artifact): same statuses; a parse/compile failure is
+  a `422` with `line: null` and the parser's message.
+- `POST /api/diagram/explain` — PlantUML's line-by-line explanation array as a
+  bare JSON array: always `200` on a valid request (`[]` when the explain step
+  itself throws; PlantUML error entries stay in the array as data), `500` with
+  the flat error body on an unexpected failure outside the explain call.
+
+The server also serves its own contract over GET: `/api/openapi.yaml`
+(byte-identical to the committed `docs/api/openapi.yaml`), `/api/schemas/{name}.schema.json`
+(the committed JSON Schema 2020-12 files, 404 on an unknown name), and
+`/api/docs/` (a Swagger UI loading the same-origin `/api/openapi.yaml`); each
+GET route answers 405 on a non-GET method.
+
+`plantflow render --json` is re-keyed to the same resource names:
+`{"diagram": E, "petrinet": E, "explanation": [...]}` (the `plantuml` key is
+gone); exit codes and text mode are unchanged. The `/editor` page fires the
+three endpoints in parallel per debounced edit under the existing sequence
+guard through three same-origin Nitro proxies (`/api/diagram/render`,
+`/api/diagram/explain`, `/api/petrinet/render`, each answering 503 with a
+distinguishable body when the Render Server is unreachable), and the three
+preview tabs are fed by the three responses.
+
 ## Considered Options
 
 - **In-browser `@plantuml/core`**: no server and the UI stays standalone;
@@ -131,3 +170,9 @@ envelopes plus a third top-level property, always last:
   exactly like the dual renders above — parallelizing the now three sequential
   steps (render, compile+render, explain) is out of scope; the explanation
   never affects the status code or exit code.
+- Amended by spec #111: the per-artifact split removes the bundled endpoint's
+  all-in-one request, so the UI pays three parallel requests per debounced
+  edit instead of one sequential triple render; each endpoint still renders
+  under the enforced `SANDBOX` profile, and the served OpenAPI contract
+  (`/api/openapi.yaml`, `/api/schemas/*`, `/api/docs/`) is the machine-readable
+  source of truth asserted by the contract conformance spec (ticket #115).

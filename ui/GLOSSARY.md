@@ -5,19 +5,19 @@ The PlantFlow web UI, where users edit an Activity Diagram's PlantUML source nex
 ## Language
 
 **Diagram Preview**:
-The `plantuml` tab (default) of the `/editor` preview pane: the blind PlantUML render of the Activity Diagram currently being edited, fed by the `plantuml` envelope of the triple-property `POST /api/render` response (spec #97, spec #104).
+The `diagram` tab (default) of the `/editor` preview pane: the blind PlantUML render of the Activity Diagram currently being edited, fed by the `POST /api/diagram/render` response through the same-origin proxy (spec #111).
 _Avoid_: Diagram image, render, viewer
 
 **Explanation Hover**:
-The tooltip shown when hovering a line of the source editor in `/editor`: the `explain` text of the `explanation` array entry whose 1-based `lineNumber` matches the hovered line (several entries on one line are joined newline-separated); lines without an entry show no tooltip. Fed by the same single debounced `POST /api/render` response as the Explanation Preview.
+The tooltip shown when hovering a line of the source editor in `/editor`: the `explain` text of the `explanation` array entry whose 1-based `lineNumber` matches the hovered line (several entries on one line are joined newline-separated); lines without an entry show no tooltip. Fed by the `POST /api/diagram/explain` response of the same debounced edit as the Explanation Preview.
 _Avoid_: Tooltip, hover popup, line annotation
 
 **Explanation Preview**:
-The `explanation` tab ("Explanation") of the `/editor` preview pane: PlantUML's line-by-line explanation of the Activity Diagram currently being edited, fed by the `explanation` array of the triple-property `POST /api/render` response (spec #104) — each entry's input line(s), explanation text and 1-based line number when present, error entries shown as error text. The key is optional: against an older Render Server that does not send it, the tab renders an empty state and the other tabs keep working. Distinct from the Diagram Preview and Petri Net Preview, which show rendered SVGs.
+The `explanation` tab ("Explanation") of the `/editor` preview pane: PlantUML's line-by-line explanation of the Activity Diagram currently being edited, fed by the bare JSON array of the `POST /api/diagram/explain` response (spec #104, spec #111) — each entry's input line(s), explanation text and 1-based line number when present, error entries shown as error text. Distinct from the Diagram Preview and Petri Net Preview, which show rendered SVGs.
 _Avoid_: Parse output, diagram notes, tooltip
 
 **Petri Net Preview**:
-The `petrinet` tab of the `/editor` preview pane: the compiled Petri net of the Activity Diagram currently being edited, fed by the `petrinet` envelope of the triple-property `POST /api/render` response (spec #97, spec #104). Distinct from the Diagram Preview, which shows the raw source's render.
+The `petrinet` tab of the `/editor` preview pane: the compiled Petri net of the Activity Diagram currently being edited, fed by the `POST /api/petrinet/render` response through the same-origin proxy (spec #111). Distinct from the Diagram Preview, which shows the raw source's render.
 _Avoid_: Net preview, graph view, compiled diagram
 
 **Preview Label**:
