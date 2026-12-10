@@ -8,17 +8,15 @@ import { createSourceNavigator, type LabeledTextElement, type SelectionRange } f
 import { routePreviewClick } from '../lib/previewClick'
 import {
   createPreviewTabState,
-  normalizeError,
-  parseDualEnvelope,
   PREVIEW_TABS,
-  type ArtifactError,
-  type DualRenderResponse,
-  type ExplanationEntry,
   type PreviewTabId,
-} from '../lib/dualEnvelope'
+} from '../lib/previewTabs'
+import { fetchArtifacts, type RenderArtifacts } from '../lib/renderFanout'
+import type { ArtifactError } from '../lib/artifactEnvelope'
+import type { ExplanationEntry } from '../lib/explanation'
 
 const source = ref<string>(SAMPLE_DIAGRAM)
-const artifacts = ref<DualRenderResponse | null>(null)
+const artifacts = ref<RenderArtifacts | null>(null)
 const transportError = ref<ArtifactError | null>(null)
 const unavailable = ref<boolean>(false)
 
@@ -65,46 +63,15 @@ function selectTab(tab: PreviewTabId): void {
   activeTab.value = tabState.active
 }
 
-async function parseJsonBody<T>(response: Response): Promise<T | null> {
-  return (await response.json().catch(() => null)) as T | null
-}
-
-function renderError(error: unknown, fallbackMessage: string): ArtifactError {
-  return normalizeError(error, fallbackMessage)
-}
-
 async function sendRender(doc: string, seq: number): Promise<void> {
-  let response: Response
-  try {
-    response = await fetch('/api/render', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ source: doc }),
-    })
-  } catch {
-    if (sequences.accept(seq)) unavailable.value = true
-    return
-  }
+  const result = await fetchArtifacts(doc, fetch)
   if (!sequences.accept(seq)) return
-
-  if (response.status === 503) {
-    unavailable.value = true
-    return
+  unavailable.value = result.unavailable
+  transportError.value = result.transportError
+  if (result.artifacts !== null) {
+    artifacts.value = result.artifacts
+    void refreshPreviewLabels()
   }
-  const data = await parseJsonBody<unknown>(response)
-  if (response.status === 200 || response.status === 422 || response.status === 500) {
-    const dual = parseDualEnvelope(data)
-    if (dual !== null) {
-      artifacts.value = dual
-      transportError.value = null
-      unavailable.value = false
-      void refreshPreviewLabels()
-      return
-    }
-  }
-  const error = (data as { error?: unknown } | null)?.error
-  transportError.value = renderError(error, `Render failed (HTTP ${response.status})`)
-  unavailable.value = false
 }
 
 onMounted(() => {

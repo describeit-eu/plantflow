@@ -4,8 +4,9 @@
 // It boots the production server on a test port and checks:
 //   - GET /         -> 200, placeholder card with the "Open editor" link
 //   - GET /editor   -> 200, SSR page shell with the Diagram and Petri Net preview tabs
-//   - POST /api/render -> 503 with a distinguishable body while no Render
-//     Server (`plantflow serve`) is running
+//   - POST /api/diagram/render, /api/diagram/explain, /api/petrinet/render
+//     -> 503 with a distinguishable body while no Render Server
+//     (`plantflow serve`) is running
 import { spawn } from 'node:child_process'
 import { setTimeout as delay } from 'node:timers/promises'
 
@@ -54,28 +55,32 @@ async function checkPage(path, markers) {
   console.log(`ok: GET ${path} -> 200 (contains ${markers.map((m) => `"${m}"`).join(', ')})`)
 }
 
-// With no Render Server running, the same-origin proxy must answer 503 with a
+// With no Render Server running, each same-origin proxy must answer 503 with a
 // distinguishable error body (the page shows the "Render Server unavailable").
-async function checkRenderUnavailable() {
-  const res = await fetch(`${base}/api/render`, {
+const PROXY_PATHS = ['/api/diagram/render', '/api/diagram/explain', '/api/petrinet/render']
+
+async function checkProxyUnavailable(path) {
+  const res = await fetch(`${base}${path}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ source: '@startuml\nstart\nend\n@enduml' }),
   })
   const body = await res.text()
   if (res.status !== 503) {
-    fail(`POST /api/render -> HTTP ${res.status}, expected 503 while the Render Server is down (body: ${body})`)
+    fail(`POST ${path} -> HTTP ${res.status}, expected 503 while the Render Server is down (body: ${body})`)
   }
   if (!/unavailable/i.test(body)) {
-    fail(`POST /api/render -> 503 but the body is not distinguishable: ${body}`)
+    fail(`POST ${path} -> 503 but the body is not distinguishable: ${body}`)
   }
-  console.log('ok: POST /api/render -> 503 (Render Server unavailable)')
+  console.log(`ok: POST ${path} -> 503 (Render Server unavailable)`)
 }
 
 await waitForServer()
 await checkPage('/', ['PlantFlow', 'Open editor'])
 await checkPage('/editor', ['Diagram', 'Petri Net'])
-await checkRenderUnavailable()
+for (const path of PROXY_PATHS) {
+  await checkProxyUnavailable(path)
+}
 
 server.kill('SIGTERM')
 console.log('SMOKE TEST PASSED')
