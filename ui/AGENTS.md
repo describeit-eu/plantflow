@@ -6,10 +6,12 @@ placeholder card with an "Open editor" link; `/editor` (spec #81, spec #97, spec
 `../docs/adr/`) is a split view with a client-only CodeMirror 6 source editor
 on the left and a three-tab preview pane on the right (Diagram Preview, default,
 Petri Net Preview, and Explanation Preview), pre-filled with a built-in
-sample Activity Diagram. Hovering a source line shows the Explanation Hover:
-a CodeMirror hover tooltip with the `explain` text of the `explanation` entry
-whose 1-based `lineNumber` matches the line (pure mapping in
-`app/lib/lineExplanations.ts`, CodeMirror glue in `app/lib/editorNavigation.ts`). The previews come from the `restapi` Render Server
+sample Activity Diagram. Every explained source line shows Explanation Ghost
+Text: a muted, non-editable end-of-line widget (`// ` prefix plus the
+`explain` texts joined with ` · `, capped at 60 characters with a `…`
+ellipsis) whose hover reveals the full untruncated text via a native `title`
+tooltip — the Explanation Hover (pure formatting in `app/lib/ghostText.ts`,
+CodeMirror glue in `app/lib/editorNavigation.ts`, ADR-0015). The previews come from the `restapi` Render Server
 (started by the `cli` launcher's `plantflow serve`) through three same-origin Nitro proxies
 (`POST /api/diagram/render`, `POST /api/petrinet/render`,
 `POST /api/diagram/explain`, spec #111), fired in parallel per debounced edit,
@@ -31,10 +33,12 @@ cases.
 
 ## Domain
 
-Context glossary: `GLOSSARY.md` (Diagram Preview, Preview Label, Hyperlink,
+Context glossary: `GLOSSARY.md` (Diagram Preview, Explanation Ghost Text,
+Explanation Hover, Explanation Preview, Preview Label, Hyperlink,
 Source Navigation); engine and CLI terms come from `../core/GLOSSARY.md` and
-`../cli/GLOSSARY.md`. No ui-scoped ADRs yet; create `docs/adr/` here with the
-first one (global numbering). On consumption rules: `../docs/agents/domain.md`.
+`../cli/GLOSSARY.md`. ui-scoped ADRs live in `docs/adr/` (ADR-0015,
+Explanation Ghost Text, is the first; global numbering). On consumption
+rules: `../docs/agents/domain.md`.
 
 ## Conventions
 
