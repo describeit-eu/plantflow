@@ -14,71 +14,94 @@ import spock.lang.Subject
 import java.net.http.HttpResponse
 
 /**
- * Spec for the {@code POST /api/render} handler's failure mapping (ticket #83,
- * dual-envelope ticket #99, spec #97, ADR-0013): when a render step throws, the
- * handler answers a JSON {@code 500} dual envelope (never a dropped connection),
- * the throwing step carrying
- * {@code {"error": {"line": null, "message": "Rendering failed: ..."}}} while
- * the other artifact keeps its real outcome. The renderer, Petri Net Renderer
- * and parser are injected through the {@link RenderHandler} seam and the server
- * runs in-process on an ephemeral port; the stubbed cases drive the full
- * 200/422/500 matrix without real PlantUML.
+ * Spec for the per-endpoint failure mapping of the Render Server (spec #111,
+ * ticket #113, ADR-0013): each POST endpoint's {@link RenderStep} maps its own
+ * outcome to the bare artifact envelope — 200 SVG, 422 error envelope, 500
+ * {@code "Rendering failed: ..."} envelope (never a dropped connection) — and
+ * the explain endpoint always answers 200 with an array ({@code []} when the
+ * explain step throws). The renderer, Petri Net Renderer, parser and explainer
+ * are injected through the seams and the server runs in-process on an ephemeral
+ * port; the stubbed cases drive the full 200/422/500 matrix without real PlantUML.
  */
-@Subject(RenderHandler)
+@Subject([RenderHandler, DiagramRenderStep, PetriNetRenderStep, DiagramExplainStep])
 class RenderHandlerSpec extends RenderServerSpecSupport {
 
-    def 'a renderer exception returns 500 with dual envelopes: the plantuml step carries the error, the petrinet SVG survives'() {
-        given: 'a renderer that always fails; the petrinet steps stubbed to succeed'
+    // --- POST /api/diagram/render -----------------------------------------------------------
+
+    def 'diagram/render: a renderer exception returns 500 with the line-null "Rendering failed" error envelope'() {
+        given: 'a renderer that always fails'
         PlantUmlRenderer renderer = Stub(PlantUmlRenderer)
         renderer.render(_) >> { throw new RuntimeException('boom') }
-        startServer(renderer, stubbedPetriNetRenderer(),
-                stubbedParser())
+        startServer(renderer, stubbedPetriNetRenderer(), stubbedParser(), stubbedExplainer())
 
         when:
-        HttpResponse<String> response = postJson([source: SEQUENTIAL_PUML])
+        HttpResponse<String> response = postJson(RenderServer.DIAGRAM_RENDER_PATH, [source: SEQUENTIAL_PUML])
 
         then:
-        Map body = assertDualEnvelopeResponse(response, 500)
-        Map plantumlError = assertEnvelopeError(body, RenderEnvelope.KEY_PLANTUML)
-        plantumlError.message == 'Rendering failed: boom'
-        plantumlError.line == null
-        assertEnvelopeSvg(body, RenderEnvelope.KEY_PETRINET) == '<svg>net</svg>'
+        Map error = assertArtifactErrorResponse(response, 500)
+        error[RenderEnvelope.KEY_LINE] == null
+        error[RenderEnvelope.KEY_MESSAGE] == 'Rendering failed: boom'
     }
 
-    def 'a renderer exception without a message returns 500 naming the exception class'() {
+    def 'diagram/render: a renderer exception without a message returns 500 naming the exception class'() {
         given: 'a renderer that fails with a message-less exception'
         PlantUmlRenderer renderer = Stub(PlantUmlRenderer)
         renderer.render(_) >> { throw new RuntimeException((String) null) }
-        startServer(renderer, stubbedPetriNetRenderer(),
-                stubbedParser())
+        startServer(renderer, stubbedPetriNetRenderer(), stubbedParser(), stubbedExplainer())
 
         when:
-        HttpResponse<String> response = postJson([source: SEQUENTIAL_PUML])
+        HttpResponse<String> response = postJson(RenderServer.DIAGRAM_RENDER_PATH, [source: SEQUENTIAL_PUML])
 
         then:
-        Map body = assertDualEnvelopeResponse(response, 500)
-        assertEnvelopeError(body, RenderEnvelope.KEY_PLANTUML).message == 'Rendering failed: RuntimeException'
+        assertArtifactErrorResponse(response, 500)[RenderEnvelope.KEY_MESSAGE] == 'Rendering failed: RuntimeException'
     }
 
-    def 'a parser failure returns 422 with the plantuml SVG and a petrinet error with line null and the parser message'() {
+    def 'diagram/render: a PlantUML render-outcome error returns 422 with the error envelope'() {
+        given: 'a renderer reporting a PlantUML syntax error'
+        startServer(Stub(PlantUmlRenderer) { render(_) >> RenderOutcome.error(3, 'Syntax Error?') },
+                stubbedPetriNetRenderer(), stubbedParser(), stubbedExplainer())
+
+        when:
+        HttpResponse<String> response = postJson(RenderServer.DIAGRAM_RENDER_PATH, [source: SYNTAX_ERROR_PUML])
+
+        then:
+        Map error = assertArtifactErrorResponse(response, 422)
+        error[RenderEnvelope.KEY_LINE] == 3
+        error[RenderEnvelope.KEY_MESSAGE] == 'Syntax Error?'
+    }
+
+    def 'diagram/render: a successful render returns 200 with the bare SVG envelope'() {
+        given:
+        startServer(Stub(PlantUmlRenderer) { render(_) >> RenderOutcome.success('<svg>raw</svg>') },
+                stubbedPetriNetRenderer(), stubbedParser(), stubbedExplainer())
+
+        when:
+        HttpResponse<String> response = postJson(RenderServer.DIAGRAM_RENDER_PATH, [source: SEQUENTIAL_PUML])
+
+        then:
+        Map body = assertSvgSuccessResponse(response)
+        body[RenderEnvelope.KEY_SVG] == '<svg>raw</svg>'
+    }
+
+    // --- POST /api/petrinet/render -----------------------------------------------------------
+
+    def 'petrinet/render: a parser failure returns 422 with line null and the parser message'() {
         given: 'a parser that rejects the source like an invalid Activity Diagram'
         ActivityDiagramParser parser = Stub(ActivityDiagramParser)
         parser.parse(_) >> { throw new IllegalArgumentException('must contain an end') }
         startServer(Stub(PlantUmlRenderer) { render(_) >> RenderOutcome.success('<svg>raw</svg>') },
-                Stub(PetriNetRenderer), parser)
+                Stub(PetriNetRenderer), parser, stubbedExplainer())
 
         when:
-        HttpResponse<String> response = postJson([source: INVALID_PUML])
+        HttpResponse<String> response = postJson(RenderServer.PETRINET_RENDER_PATH, [source: INVALID_PUML])
 
         then:
-        Map body = assertDualEnvelopeResponse(response, 422)
-        assertEnvelopeSvg(body, RenderEnvelope.KEY_PLANTUML) == '<svg>raw</svg>'
-        Map petrinetError = assertEnvelopeError(body, RenderEnvelope.KEY_PETRINET)
-        petrinetError.line == null
-        petrinetError.message == 'must contain an end'
+        Map error = assertArtifactErrorResponse(response, 422)
+        error[RenderEnvelope.KEY_LINE] == null
+        error[RenderEnvelope.KEY_MESSAGE] == 'must contain an end'
     }
 
-    def 'a parser that throws an unexpected non-IllegalArgumentException returns 500 with dual envelopes: the petrinet step carries the error'() {
+    def 'petrinet/render: a parser that throws an unexpected non-IllegalArgumentException returns 500 with the "Rendering failed" envelope'() {
         given: 'a parser throwing a RuntimeException (not the IllegalArgumentException of a parse failure)'
         ActivityDiagramParser parser = Stub(ActivityDiagramParser)
         parser.parse(_) >> { throw new RuntimeException('parser boom') }
@@ -86,154 +109,91 @@ class RenderHandlerSpec extends RenderServerSpecSupport {
                 Stub(PetriNetRenderer), parser, stubbedExplainer())
 
         when:
-        HttpResponse<String> response = postJson([source: SEQUENTIAL_PUML])
+        HttpResponse<String> response = postJson(RenderServer.PETRINET_RENDER_PATH, [source: SEQUENTIAL_PUML])
 
         then:
-        Map body = assertDualEnvelopeResponse(response, 500)
-        assertEnvelopeSvg(body, RenderEnvelope.KEY_PLANTUML) == '<svg>raw</svg>'
-        Map petrinetError = assertEnvelopeError(body, RenderEnvelope.KEY_PETRINET)
-        petrinetError.line == null
-        petrinetError.message == 'Rendering failed: parser boom'
-        assertExplanationArray(body).size() == 1
+        Map error = assertArtifactErrorResponse(response, 500)
+        error[RenderEnvelope.KEY_LINE] == null
+        error[RenderEnvelope.KEY_MESSAGE] == 'Rendering failed: parser boom'
     }
 
-    def 'a petriNetRenderer exception returns 500 with dual envelopes: the petrinet step carries the error'() {
+    def 'petrinet/render: a Petri Net Renderer exception returns 500 with the "Rendering failed" envelope'() {
         given: 'a Petri Net Renderer that always throws'
         PetriNetRenderer petriNet = Stub(PetriNetRenderer)
         petriNet.render(_) >> { throw new IllegalStateException('net boom') }
         startServer(Stub(PlantUmlRenderer) { render(_) >> RenderOutcome.success('<svg>raw</svg>') }, petriNet,
-                stubbedParser())
+                stubbedParser(), stubbedExplainer())
 
         when:
-        HttpResponse<String> response = postJson([source: SEQUENTIAL_PUML])
+        HttpResponse<String> response = postJson(RenderServer.PETRINET_RENDER_PATH, [source: SEQUENTIAL_PUML])
 
         then:
-        Map body = assertDualEnvelopeResponse(response, 500)
-        assertEnvelopeSvg(body, RenderEnvelope.KEY_PLANTUML) == '<svg>raw</svg>'
-        Map petrinetError = assertEnvelopeError(body, RenderEnvelope.KEY_PETRINET)
-        petrinetError.line == null
-        petrinetError.message == 'Rendering failed: net boom'
+        Map error = assertArtifactErrorResponse(response, 500)
+        error[RenderEnvelope.KEY_LINE] == null
+        error[RenderEnvelope.KEY_MESSAGE] == 'Rendering failed: net boom'
     }
 
-    def 'a plantuml render-outcome error returns 422 with both envelopes carrying their real outcome'() {
-        given: 'a renderer reporting a PlantUML syntax error; the petrinet steps stubbed to succeed'
-        startServer(Stub(PlantUmlRenderer) { render(_) >> RenderOutcome.error(3, 'Syntax Error?') },
-                stubbedPetriNetRenderer(),
-                stubbedParser())
-
-        when:
-        HttpResponse<String> response = postJson([source: SYNTAX_ERROR_PUML])
-
-        then:
-        Map body = assertDualEnvelopeResponse(response, 422)
-        Map plantumlError = assertEnvelopeError(body, RenderEnvelope.KEY_PLANTUML)
-        plantumlError.line == 3
-        plantumlError.message == 'Syntax Error?'
-        assertEnvelopeSvg(body, RenderEnvelope.KEY_PETRINET) == '<svg>net</svg>'
-    }
-
-    def 'a plantuml render error plus a parser failure returns 422 with both envelopes as errors'() {
-        given:
-        startServer(Stub(PlantUmlRenderer) { render(_) >> RenderOutcome.error(3, 'Syntax Error?') },
-                Stub(PetriNetRenderer),
-                Stub(ActivityDiagramParser) { parse(_) >> { throw new IllegalArgumentException('must contain an end') } })
-
-        when:
-        HttpResponse<String> response = postJson([source: SYNTAX_ERROR_PUML])
-
-        then:
-        Map body = assertDualEnvelopeResponse(response, 422)
-        Map plantumlError = assertEnvelopeError(body, RenderEnvelope.KEY_PLANTUML)
-        plantumlError.line == 3
-        plantumlError.message == 'Syntax Error?'
-        Map petrinetError = assertEnvelopeError(body, RenderEnvelope.KEY_PETRINET)
-        petrinetError.line == null
-        petrinetError.message == 'must contain an end'
-    }
-
-    def 'both artifacts succeeding returns 200 with both SVG envelopes'() {
+    def 'petrinet/render: a render-outcome error from the Petri Net Renderer returns 422 with the error envelope'() {
         given:
         startServer(Stub(PlantUmlRenderer) { render(_) >> RenderOutcome.success('<svg>raw</svg>') },
-                stubbedPetriNetRenderer(),
-                stubbedParser())
+                Stub(PetriNetRenderer) { render(_) >> RenderOutcome.error(7, 'net syntax error') },
+                stubbedParser(), stubbedExplainer())
 
         when:
-        HttpResponse<String> response = postJson([source: SEQUENTIAL_PUML])
+        HttpResponse<String> response = postJson(RenderServer.PETRINET_RENDER_PATH, [source: SEQUENTIAL_PUML])
 
         then:
-        Map body = assertDualSuccessResponse(response)
-        assertEnvelopeSvg(body, RenderEnvelope.KEY_PLANTUML) == '<svg>raw</svg>'
-        assertEnvelopeSvg(body, RenderEnvelope.KEY_PETRINET) == '<svg>net</svg>'
+        Map error = assertArtifactErrorResponse(response, 422)
+        error[RenderEnvelope.KEY_LINE] == 7
+        error[RenderEnvelope.KEY_MESSAGE] == 'net syntax error'
     }
 
-    // --- ticket #106 / spec #104: the explanation third property on every dual-envelope response ---
+    def 'petrinet/render: a successful parse + render returns 200 with the bare SVG envelope'() {
+        given:
+        startServer(Stub(PlantUmlRenderer) { render(_) >> RenderOutcome.success('<svg>raw</svg>') },
+                stubbedPetriNetRenderer(), stubbedParser(), stubbedExplainer())
 
-    def 'a 200 response carries the explanation array as the last top-level key, computed from the raw posted source'() {
-        given: 'stubbed steps that succeed and a mock explainer'
+        when:
+        HttpResponse<String> response = postJson(RenderServer.PETRINET_RENDER_PATH, [source: SEQUENTIAL_PUML])
+
+        then:
+        Map body = assertSvgSuccessResponse(response)
+        body[RenderEnvelope.KEY_SVG] == '<svg>net</svg>'
+    }
+
+    // --- POST /api/diagram/explain -----------------------------------------------------------
+
+    def 'diagram/explain: returns 200 with the bare explanation array computed from the raw posted source'() {
+        given: 'a mock explainer recording the call'
         PlantUmlExplainer explainer = Mock(PlantUmlExplainer)
         startServer(Stub(PlantUmlRenderer) { render(_) >> RenderOutcome.success('<svg>raw</svg>') },
                 stubbedPetriNetRenderer(), stubbedParser(), explainer)
 
         when:
-        HttpResponse<String> response = postJson([source: SEQUENTIAL_PUML])
+        HttpResponse<String> response = postJson(RenderServer.DIAGRAM_EXPLAIN_PATH, [source: SEQUENTIAL_PUML])
 
         then: 'the explainer was called exactly once, with the raw posted source'
         1 * explainer.explain(SEQUENTIAL_PUML) >> [[(PlantUmlExplainer.KEY_INPUT): ['@startuml'], (PlantUmlExplainer.KEY_EXPLAIN): 'starts the diagram', (PlantUmlExplainer.KEY_LINE_NUMBER): 1]]
 
-        and: 'the explanation is the third key, after plantuml and petrinet'
-        Map body = assertDualSuccessResponse(response)
-        body.keySet().toList() == [RenderEnvelope.KEY_PLANTUML, RenderEnvelope.KEY_PETRINET, RenderEnvelope.KEY_EXPLANATION]
-        assertExplanationArray(body) == [[(PlantUmlExplainer.KEY_INPUT): ['@startuml'], (PlantUmlExplainer.KEY_EXPLAIN): 'starts the diagram', (PlantUmlExplainer.KEY_LINE_NUMBER): 1]]
+        and:
+        assertExplanationResponse(response) == [[(PlantUmlExplainer.KEY_INPUT): ['@startuml'], (PlantUmlExplainer.KEY_EXPLAIN): 'starts the diagram', (PlantUmlExplainer.KEY_LINE_NUMBER): 1]]
     }
 
-    def 'a 422 response still carries the explanation array — a parser failure does not blank it (the parses are independent)'() {
-        given: 'a parser that rejects the source, plus a stubbed explainer'
-        ActivityDiagramParser parser = Stub(ActivityDiagramParser)
-        parser.parse(_) >> { throw new IllegalArgumentException('must contain an end') }
-        startServer(Stub(PlantUmlRenderer) { render(_) >> RenderOutcome.success('<svg>raw</svg>') },
-                Stub(PetriNetRenderer), parser, stubbedExplainer())
-
-        when:
-        HttpResponse<String> response = postJson([source: INVALID_PUML])
-
-        then:
-        Map body = assertDualEnvelopeResponse(response, 422)
-        assertEnvelopeError(body, RenderEnvelope.KEY_PETRINET).message == 'must contain an end'
-        assertExplanationArray(body).size() == 1
-    }
-
-    def 'a 500 response still carries the explanation array — the status comes from the envelopes only'() {
-        given: 'a renderer that throws, plus a stubbed explainer'
-        PlantUmlRenderer renderer = Stub(PlantUmlRenderer)
-        renderer.render(_) >> { throw new RuntimeException('boom') }
-        startServer(renderer, stubbedPetriNetRenderer(), stubbedParser(), stubbedExplainer())
-
-        when:
-        HttpResponse<String> response = postJson([source: SEQUENTIAL_PUML])
-
-        then:
-        Map body = assertDualEnvelopeResponse(response, 500)
-        assertEnvelopeError(body, RenderEnvelope.KEY_PLANTUML).message == 'Rendering failed: boom'
-        assertExplanationArray(body).size() == 1
-    }
-
-    def 'an explain step that throws maps to explanation [] with the status still decided by the two envelopes'() {
-        given: 'both artifact steps succeed, but the injected explainer throws'
+    def 'diagram/explain: an explain step that throws maps to 200 with []'() {
+        given: 'an injected explainer that throws'
         PlantUmlExplainer explainer = Stub(PlantUmlExplainer)
         explainer.explain(_) >> { throw new RuntimeException('explain boom') }
         startServer(Stub(PlantUmlRenderer) { render(_) >> RenderOutcome.success('<svg>raw</svg>') },
                 stubbedPetriNetRenderer(), stubbedParser(), explainer)
 
         when:
-        HttpResponse<String> response = postJson([source: SEQUENTIAL_PUML])
+        HttpResponse<String> response = postJson(RenderServer.DIAGRAM_EXPLAIN_PATH, [source: SEQUENTIAL_PUML])
 
-        then: 'still a 200 — the explanation never influences the status — with explanation == []'
-        Map body = assertDualSuccessResponse(response)
-        assertEnvelopeSvg(body, RenderEnvelope.KEY_PLANTUML) == '<svg>raw</svg>'
-        assertExplanationArray(body) == []
+        then:
+        assertExplanationResponse(response) == []
     }
 
-    def 'PlantUML error entries stay in the explanation array with no lineNumber key (presence of the key means has a location)'() {
+    def 'diagram/explain: PlantUML error entries stay in the array with no lineNumber key (presence of the key means has a location)'() {
         given: 'an explainer returning one error entry without a location'
         PlantUmlExplainer explainer = Stub(PlantUmlExplainer) {
             explain(_) >> [[(PlantUmlExplainer.KEY_INPUT): [], (PlantUmlExplainer.KEY_EXPLAIN): 'The input must start with a @start... directive']]
@@ -242,11 +202,10 @@ class RenderHandlerSpec extends RenderServerSpecSupport {
                 stubbedPetriNetRenderer(), stubbedParser(), explainer)
 
         when:
-        HttpResponse<String> response = postJson([source: SEQUENTIAL_PUML])
+        HttpResponse<String> response = postJson(RenderServer.DIAGRAM_EXPLAIN_PATH, [source: SEQUENTIAL_PUML])
 
         then:
-        Map body = assertDualSuccessResponse(response)
-        List explanation = assertExplanationArray(body)
+        List explanation = assertExplanationResponse(response)
         explanation.size() == 1
         Map entry = explanation[0] as Map
         entry[PlantUmlExplainer.KEY_INPUT] == []
@@ -254,23 +213,25 @@ class RenderHandlerSpec extends RenderServerSpecSupport {
         !entry.containsKey(PlantUmlExplainer.KEY_LINE_NUMBER)
     }
 
-    def 'a 405 response stays flat without an explanation key'() {
+    // --- shared transport guards stay flat ----------------------------------------------------
+
+    def 'a 405 response stays flat with no svg or error-envelope keys on every endpoint'() {
         given:
         startServer(Stub(PlantUmlRenderer), stubbedPetriNetRenderer(), stubbedParser(), Stub(PlantUmlExplainer))
 
-        when:
-        HttpResponse<String> response = send('GET', '')
+        expect:
+        Map body = assertErrorResponse(send(path, 'GET', ''), 405)
+        !body.containsKey(RenderEnvelope.KEY_SVG)
 
-        then:
-        Map body = assertErrorResponse(response, 405)
-        !body.containsKey(RenderEnvelope.KEY_EXPLANATION)
+        where:
+        path << [RenderServer.DIAGRAM_RENDER_PATH, RenderServer.PETRINET_RENDER_PATH, RenderServer.DIAGRAM_EXPLAIN_PATH]
     }
 
-    // --- handle(): the exchange is always closed -------------------------------------------
+    // --- handle(): the exchange is always closed ---------------------------------------------
 
     def 'handle closes the exchange after answering a 405'() {
         given:
-        RenderHandler handler = new RenderHandler(Stub(PlantUmlRenderer), Stub(PetriNetRenderer), Stub(ActivityDiagramParser))
+        RenderHandler handler = new RenderHandler(RenderServer.DIAGRAM_RENDER_PATH, Stub(RenderStep))
         HttpExchange exchange = mockExchange('GET')
 
         when:
@@ -283,23 +244,19 @@ class RenderHandlerSpec extends RenderServerSpecSupport {
 
     def 'handle closes the exchange after answering a 200 render'() {
         given:
-        PlantUmlRenderer renderer = Stub(PlantUmlRenderer) {
-            render(_) >> RenderOutcome.success('<svg/>')
-        }
-        RenderHandler handler = new RenderHandler(renderer, Stub(PetriNetRenderer) {
-            render(_) >> RenderOutcome.success('<svg>net</svg>')
-        }, stubbedParser())
+        RenderHandler handler = new RenderHandler(RenderServer.DIAGRAM_RENDER_PATH,
+                new DiagramRenderStep(Stub(PlantUmlRenderer) { render(_) >> RenderOutcome.success('<svg/>') }))
         HttpExchange exchange = mockExchange('POST', Marshaller.toJson([source: SEQUENTIAL_PUML]))
 
         when:
         handler.handle(exchange)
 
-        then: 'the 200 was sent with the dual envelope body and the exchange was closed in the finally block'
+        then: 'the 200 was sent with the SVG envelope body and the exchange was closed in the finally block'
         1 * exchange.sendResponseHeaders(200, _)
         1 * exchange.close()
     }
 
-    // --- helpers -----------------------------------------------------------------------
+    // --- helpers ------------------------------------------------------------------------------
 
     /** A mock exchange for {@code method}, with {@code body} as the UTF-8 request body when given. */
     private HttpExchange mockExchange(String method, String body = null) {

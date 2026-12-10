@@ -1,6 +1,7 @@
 package eu.describeit.plantflow.cli
 
 import eu.describeit.plantflow.Marshaller
+import eu.describeit.plantflow.cli.server.RenderServer
 import eu.describeit.plantflow.cli.server.RenderServerSpecSupport
 import groovy.cli.picocli.OptionAccessor
 import spock.lang.Subject
@@ -149,18 +150,19 @@ class PlantFlowCliServeSpec extends RenderServerSpecSupport {
     // --- end-to-end in a forked JVM: serve starts, prints the address, serves until killed
 
     @Timeout(value = 120, unit = TimeUnit.SECONDS)
-    def 'serve in a forked JVM prints its listening address, serves POST /api/render and runs until killed'() {
+    def 'serve in a forked JVM prints its listening address, serves the per-artifact endpoints and runs until killed'() {
         given: 'a forked plantflow serve on an ephemeral port'
         ForkedServe serve = forkServe()
 
         when: 'the server answers render requests'
-        HttpResponse<String> rendered = sendTo(serve.address, 'POST', Marshaller.toJson([source: SEQUENTIAL_PUML]))
+        HttpResponse<String> rendered = sendTo(serve.address, RenderServer.DIAGRAM_RENDER_PATH, 'POST', Marshaller.toJson([source: SEQUENTIAL_PUML]))
 
-        then: 'the address was printed and the render contract answers'
+        then: 'the address was printed and the per-artifact contract answers'
         serve.address ==~ /http:\/\/127\.0\.0\.1:\d+/
-        assertDualSuccessResponse(rendered)
-        assertErrorResponse(sendTo(serve.address, 'POST', '{not json'), 400)
-        assertErrorResponse(sendTo(serve.address, 'GET', ''), 405)
+        assertSvgSuccessResponse(rendered)
+        assertErrorResponse(sendTo(serve.address, RenderServer.DIAGRAM_RENDER_PATH, 'POST', '{not json'), 400)
+        assertErrorResponse(sendTo(serve.address, RenderServer.DIAGRAM_RENDER_PATH, 'GET', ''), 405)
+        sendTo(serve.address, '/api/render', 'POST', Marshaller.toJson([source: SEQUENTIAL_PUML])).statusCode() == 404
 
         and: 'the process is still running (serves until interrupted)'
         serve.process.isAlive()

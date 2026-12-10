@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { buildLineExplanations } from '../app/lib/lineExplanations'
-import type { ExplanationEntry } from '../app/lib/dualEnvelope'
+import type { ExplanationEntry } from '../app/lib/explanation'
 
 describe('buildLineExplanations', () => {
   it('maps each located entry to its 1-based line number', () => {

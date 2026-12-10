@@ -1,4 +1,4 @@
-import type { ExplanationEntry } from './dualEnvelope'
+import type { ExplanationEntry } from './explanation'
 
 export function buildLineExplanations(explanation: ExplanationEntry[]): Map<number, string> {
   const byLine = new Map<number, string>()

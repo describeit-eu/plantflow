@@ -111,7 +111,7 @@ tasks {
 
   val smokeTest = project.tasks.register<NodeTask>("smokeTest") {
     group = "verification"
-    description = "HTTP smoke test: starts the production server and fetches /, /editor and POST /api/render."
+    description = "HTTP smoke test: starts the production server and fetches /, /editor and POST /api/diagram/render, /api/diagram/explain, /api/petrinet/render."
     script.set(file("smoke-test.mjs"))
     dependsOn(npmBuild)
     inputs.file("smoke-test.mjs")

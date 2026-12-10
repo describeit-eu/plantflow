@@ -1,0 +1,270 @@
+openapi: 3.0.4
+info:
+  title: PlantFlow Render API
+  version: 1.0.0
+  description: |
+    Machine-readable contract of the PlantFlow Render Server (`plantflow serve`).
+
+    The server exposes three resource-oriented POST endpoints — one per
+    artifact — plus GET routes that serve this very contract and a Swagger UI.
+    The former bundled endpoint `/api/render` is hard-removed: it is absent
+    from this document and answers 404 on the server.
+
+    All POST endpoints share one request schema (`RenderRequest`), a 1 MiB
+    raw-body cap (413), and the same transport errors: malformed JSON or a
+    missing/non-string `source` is 400, a non-POST method is 405, and an
+    oversized body is 413 — all with the flat `ErrorResponse` body.
+
+    Per-endpoint status semantics: 200 on success, 422 on an artifact error
+    (`ErrorEnvelope`), 500 on an unexpected failure. The render endpoints
+    never return PlantUML's error image; a 500 carries
+    `"Rendering failed: ..."`. The explain endpoint answers 200 on every valid
+    request (`[]` when the explain step itself throws) and 500 with the flat
+    `ErrorResponse` on an unexpected failure.
+
+    Every request is rendered under PlantUML's enforced `SANDBOX` security
+    profile, so `!include` / `!includeurl` directives in a posted source are
+    never followed.
+
+    Note on dialects: this document is OpenAPI 3.0.4 while the referenced
+    schema files under `schemas/` are JSON Schema 2020-12. The mismatch is
+    deliberate — OpenAPI 3.0.x does not formally adopt a JSON Schema dialect
+    newer than its own Wright draft, and the schemas are published as
+    standalone 2020-12 documents for reuse outside OpenAPI tooling.
+servers:
+  - url: http://localhost:8080
+    description: Loopback-only Render Server (default bind)
+paths:
+  /api/diagram/render:
+    post:
+      summary: Render the blind PlantUML diagram of the source
+      description: |
+        Renders the raw posted source with PlantUML (Diagram Preview artifact)
+        without parsing or compiling it.
+      operationId: renderDiagram
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: './schemas/RenderRequest.schema.json'
+      responses:
+        '200':
+          description: The blind PlantUML render succeeded.
+          content:
+            application/json:
+              schema:
+                $ref: './schemas/SvgEnvelope.schema.json'
+        '400':
+          description: Malformed JSON body, or `source` missing or not a string.
+          content:
+            application/json:
+              schema:
+                $ref: './schemas/ErrorResponse.schema.json'
+        '405':
+          description: Method not allowed (only POST is registered).
+          content:
+            application/json:
+              schema:
+                $ref: './schemas/ErrorResponse.schema.json'
+        '413':
+          description: Request body exceeds the 1 MiB raw-body cap.
+          content:
+            application/json:
+              schema:
+                $ref: './schemas/ErrorResponse.schema.json'
+        '422':
+          description: PlantUML reported an error for this source.
+          content:
+            application/json:
+              schema:
+                $ref: './schemas/ErrorEnvelope.schema.json'
+        '500':
+          description: Unexpected failure; `message` starts with `Rendering failed:`. Never the error image.
+          content:
+            application/json:
+              schema:
+                $ref: './schemas/ErrorEnvelope.schema.json'
+  /api/petrinet/render:
+    post:
+      summary: Render the compiled Petri net of the source
+      description: |
+        Parses the posted source as an Activity Diagram, compiles it into a
+        Petri net, and renders that net (Petri Net Preview artifact). A parse
+        or compile failure is a 422 with `line: null` and the parser's message.
+      operationId: renderPetrinet
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: './schemas/RenderRequest.schema.json'
+      responses:
+        '200':
+          description: The Petri net render succeeded.
+          content:
+            application/json:
+              schema:
+                $ref: './schemas/SvgEnvelope.schema.json'
+        '400':
+          description: Malformed JSON body, or `source` missing or not a string.
+          content:
+            application/json:
+              schema:
+                $ref: './schemas/ErrorResponse.schema.json'
+        '405':
+          description: Method not allowed (only POST is registered).
+          content:
+            application/json:
+              schema:
+                $ref: './schemas/ErrorResponse.schema.json'
+        '413':
+          description: Request body exceeds the 1 MiB raw-body cap.
+          content:
+            application/json:
+              schema:
+                $ref: './schemas/ErrorResponse.schema.json'
+        '422':
+          description: 'The Activity Diagram Parser rejected the source (`line: null`).'
+          content:
+            application/json:
+              schema:
+                $ref: './schemas/ErrorEnvelope.schema.json'
+        '500':
+          description: Unexpected failure; `message` starts with `Rendering failed:`. Never the error image.
+          content:
+            application/json:
+              schema:
+                $ref: './schemas/ErrorEnvelope.schema.json'
+  /api/diagram/explain:
+    post:
+      summary: Explain the source line by line
+      description: |
+        Returns PlantUML's own line-by-line explanation of the raw posted
+        source as a bare array. Always 200 on a valid request — `[]` when the
+        explain step itself throws; PlantUML error entries stay in the array
+        as data.
+      operationId: explainDiagram
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: './schemas/RenderRequest.schema.json'
+      responses:
+        '200':
+          description: The explanation array (`[]` allowed).
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: './schemas/ExplanationEntry.schema.json'
+        '400':
+          description: Malformed JSON body, or `source` missing or not a string.
+          content:
+            application/json:
+              schema:
+                $ref: './schemas/ErrorResponse.schema.json'
+        '405':
+          description: Method not allowed (only POST is registered).
+          content:
+            application/json:
+              schema:
+                $ref: './schemas/ErrorResponse.schema.json'
+        '413':
+          description: Request body exceeds the 1 MiB raw-body cap.
+          content:
+            application/json:
+              schema:
+                $ref: './schemas/ErrorResponse.schema.json'
+        '500':
+          description: Unexpected failure with the flat error body.
+          content:
+            application/json:
+              schema:
+                $ref: './schemas/ErrorResponse.schema.json'
+  /api/openapi.yaml:
+    get:
+      summary: This OpenAPI document
+      description: Served byte-identical to the committed `docs/api/openapi.yaml`.
+      operationId: getOpenApiSpec
+      responses:
+        '200':
+          description: The OpenAPI 3.0.4 document.
+          content:
+            application/yaml:
+              schema:
+                type: string
+        '405':
+          description: Method not allowed (only GET is registered).
+          content:
+            application/json:
+              schema:
+                $ref: './schemas/ErrorResponse.schema.json'
+  /api/schemas/{name}.schema.json:
+    get:
+      summary: A JSON Schema document by name
+      description: |
+        Serves the committed `docs/api/schemas/{name}.schema.json` byte-identical.
+        Unknown names answer 404.
+      operationId: getSchema
+      parameters:
+        - name: name
+          in: path
+          required: true
+          description: Schema file base name, e.g. `RenderRequest`.
+          schema:
+            type: string
+            pattern: '^[A-Za-z]+$'
+      responses:
+        '200':
+          description: The JSON Schema 2020-12 document.
+          content:
+            application/schema+json:
+              schema:
+                type: object
+        '404':
+          description: No committed schema with that name.
+          content:
+            application/json:
+              schema:
+                $ref: './schemas/ErrorResponse.schema.json'
+        '405':
+          description: Method not allowed (only GET is registered).
+          content:
+            application/json:
+              schema:
+                $ref: './schemas/ErrorResponse.schema.json'
+  /api/docs/:
+    get:
+      summary: Swagger UI
+      description: Swagger UI loading the same-origin `/api/openapi.yaml`.
+      operationId: getSwaggerUi
+      responses:
+        '200':
+          description: The Swagger UI HTML page (static assets served alongside).
+          content:
+            text/html:
+              schema:
+                type: string
+        '405':
+          description: Method not allowed (only GET is registered).
+          content:
+            application/json:
+              schema:
+                $ref: './schemas/ErrorResponse.schema.json'
+components:
+  schemas:
+    RenderRequest:
+      $ref: './schemas/RenderRequest.schema.json'
+    SvgEnvelope:
+      $ref: './schemas/SvgEnvelope.schema.json'
+    ErrorEnvelope:
+      $ref: './schemas/ErrorEnvelope.schema.json'
+    ArtifactError:
+      $ref: './schemas/ArtifactError.schema.json'
+    ExplanationEntry:
+      $ref: './schemas/ExplanationEntry.schema.json'
+    ErrorResponse:
+      $ref: './schemas/ErrorResponse.schema.json'

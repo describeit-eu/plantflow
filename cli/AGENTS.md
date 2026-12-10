@@ -9,11 +9,15 @@ the CLI specifications, and the `plantflow` distribution and launcher
 the generated launcher's `serve` subcommand; extra options pass through with
 `-PserveArgs="--host … --port …"`.
 
-`plantflow serve` (spec #81, ADR-0013 in `../docs/adr/`): a long-running
-`serve` subcommand, the Render Server, which renders PlantUML to SVG for the
-UI's Diagram Preview. Its `POST /api/render` returns the triple-property
-contract (spec #97 dual envelopes plus the spec #104 `explanation` array).
-It uses the MIT-licensed
+`plantflow serve` (spec #81, ADR-0013 as amended in `../docs/adr/`, spec #111):
+a long-running `serve` subcommand, the Render Server, which renders PlantUML to
+SVG for the UI's previews. Its per-artifact endpoints (committed OpenAPI 3
+contract in `docs/api/`, served by the server itself at `/api/openapi.yaml` with
+the JSON schemas under `/api/schemas/` and a Swagger UI at `/api/docs/`) are
+`POST /api/diagram/render` (blind PlantUML render, SVG envelope),
+`POST /api/petrinet/render` (compiled Petri net as SVG envelope) and
+`POST /api/diagram/explain` (bare explanation array); the former bundled
+`POST /api/render` is removed and answers 404. It uses the MIT-licensed
 `net.sourceforge.plantuml:plantuml-mit` in `cli` only (never the GPL
 `plantuml` artifact, never in `core`), binds localhost by default, enforces
 the 1 MiB request limit, and forces PlantUML's `SANDBOX` security profile.
@@ -34,7 +38,7 @@ mode (in `--json` mode the error envelope goes to stdout, see below), an
 unknown `--kind` exits 2 with usage. With the global `--json` (spec #97,
 tickets #99/#100, spec #104 tickets #105/#107), `render`
 prints one pretty-printed triple-property document on stdout mirroring the Render Server's
-`/api/render` contract: `{"plantuml": E, "petrinet": E, "explanation": [...]}` with each `E` a
+per-artifact endpoints: `{"diagram": E, "petrinet": E, "explanation": [...]}` with each `E` a
 `{"svg": "<svg …>"}` or `{"error": {"line": <1-based or null>, "message": ...}}`
 envelope and `explanation` PlantUML's line-by-line explanation array of the file's source
 (`{"input": [...], "explain": "...", "lineNumber": <1-based, omitted when no location>}`,

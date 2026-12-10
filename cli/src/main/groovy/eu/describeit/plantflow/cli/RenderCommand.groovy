@@ -27,8 +27,8 @@ import groovy.transform.CompileStatic
  * A render-outcome error exits 1 with the 1-based line and message on stderr.
  *
  * <p>{@code --json} prints one pretty-printed triple-property document on stdout mirroring
- * the Render Server's {@code /api/render} contract (ticket #100, spec #97; triple property
- * ticket #107, spec #104, ADR-0013): {@code {"plantuml": E, "petrinet": E, "explanation": [...]}}
+ * the Render Server's per-artifact endpoints (ticket #100, spec #97; triple property
+ * ticket #107, spec #104, ADR-0013; re-keyed ticket #116, spec #111): {@code {"diagram": E, "petrinet": E, "explanation": [...]}}
  * where each {@code E} is {@code {"svg": "<svg …>"}} or
  * {@code {"error": {"line": <1-based or null>, "message": ...}}} and {@code explanation} is
  * PlantUML's line-by-line explanation array of the file's source (see
@@ -102,7 +102,7 @@ class RenderCommand {
 
     /**
      * Reports a render failure and returns the failure exit code; no SVG is printed.
-     * In {@code --json} mode the failure is the {@code /api/render} 422 payload
+     * In {@code --json} mode the failure is the per-artifact endpoint's 422 payload
      * {@code {"error": {"line": ..., "message": ...}}} on stdout (ticket #94),
      * otherwise the text line on stderr.
      */
@@ -128,8 +128,8 @@ class RenderCommand {
      * renders BOTH kinds from the file's source — the blind PlantUML render and the parse +
      * compile + Petri Net Renderer render — each independently with its own error capture
      * (no fail-fast), then explains the raw source, and prints one pretty-printed
-     * triple-property document {@code {"plantuml": E, "petrinet": E, "explanation": [...]}}
-     * on stdout, mirroring {@code /api/render}. Exit 0 iff both outcomes are SVGs, otherwise
+     * triple-property document {@code {"diagram": E, "petrinet": E, "explanation": [...]}}
+     * on stdout, mirroring the per-artifact endpoints. Exit 0 iff both outcomes are SVGs, otherwise
      * 1 — the explanation never affects the exit code. A parse failure is a petrinet envelope
      * error with {@code line: null} and the parser's message; a file that cannot be read at
      * all keeps the existing shared error report (a file error is not a render error).
@@ -152,7 +152,7 @@ class RenderCommand {
         RenderOutcome petrinetOutcome = renderPetrinetOutcome(source)
         List<Map<String, Object>> explanation = explainSource(source)
         Map<String, Object> payload = [
-                (RenderEnvelope.KEY_PLANTUML): RenderEnvelope.of(plantumlOutcome),
+                (RenderEnvelope.KEY_DIAGRAM): RenderEnvelope.of(plantumlOutcome),
                 (RenderEnvelope.KEY_PETRINET): RenderEnvelope.of(petrinetOutcome),
                 (RenderEnvelope.KEY_EXPLANATION): explanation,
         ]
@@ -272,7 +272,7 @@ class RenderCommand {
     /**
      * The shared tail of both kinds: emits one render outcome — the SVG to
      * {@code out} (exit 0), or the render error on {@code err} (exit 1).
-     * In {@code --json} mode the outcome is the {@code /api/render} envelope on
+     * In {@code --json} mode the outcome is the {@code diagram} artifact envelope on
      * stdout instead: {@code {"svg": ...}} or {@code {"error": {"line": ..., "message": ...}}}
      * (ticket #94).
      *

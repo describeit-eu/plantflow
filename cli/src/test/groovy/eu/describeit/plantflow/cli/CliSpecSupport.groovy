@@ -176,7 +176,7 @@ abstract class CliSpecSupport extends Specification {
         assert stdout().isEmpty()
     }
 
-    // --- render helpers (ticket #94: the --json envelope mirroring /api/render) ----------
+    // --- render helpers (ticket #94: the --json envelope mirroring the per-artifact endpoints) ----------
 
     /** Parses stdout as a single JSON document, asserting it is pretty-printed (more than one line), not one compact line. */
     private Map parsedPrettyStdout() {
@@ -187,7 +187,7 @@ abstract class CliSpecSupport extends Specification {
     /**
      * Asserts a successful render in --json mode (ticket #94): exit 0, empty stderr, and
      * exactly one pretty-printed {@code {"svg": ...}} document on stdout — the
-     * {@code /api/render} success payload — whose SVG contains each given label.
+     * diagram render success payload — whose SVG contains each given label.
      */
     protected void assertJsonSvgSuccess(int exitCode, String... labels) {
         assert exitCode == PlantFlowCli.EXIT_SUCCESS
@@ -202,7 +202,7 @@ abstract class CliSpecSupport extends Specification {
     /**
      * Asserts a failed render in --json mode (ticket #94): exit 1, empty stderr, and
      * exactly one pretty-printed {@code {"error": {"line": ..., "message": ...}}}
-     * document on stdout — the {@code /api/render} 422 payload, with a null line when
+     * document on stdout — the diagram render 422 payload, with a null line when
      * PlantUML reports none — whose message contains {@code messageFragment}.
      */
     protected void assertJsonRenderFailure(int exitCode, Integer line, String messageFragment) {
@@ -216,8 +216,8 @@ abstract class CliSpecSupport extends Specification {
         assert (error.message as String).contains(messageFragment)
     }
 
-    // --- render helpers (ticket #100: the dual {"plantuml": ..., "petrinet": ...} --json envelope mirroring /api/render;
-    // --- ticket #107 / spec #104: the triple-property {"plantuml": ..., "petrinet": ..., "explanation": [...]} document) ----
+    // --- render helpers (ticket #100: the dual {"diagram": ..., "petrinet": ...} --json envelope mirroring the per-artifact endpoints;
+    // --- ticket #107 / spec #104: the triple-property {"diagram": ..., "petrinet": ..., "explanation": [...]} document, re-keyed by ticket #116) ----
 
     /**
      * Asserts the triple-property {@code --json} success (ticket #100; ticket #107, spec #104):
@@ -229,10 +229,10 @@ abstract class CliSpecSupport extends Specification {
         assert exitCode == PlantFlowCli.EXIT_SUCCESS
         assert stderr().isEmpty()
         Map doc = parsedPrettyStdout()
-        assert doc.keySet() == [RenderEnvelope.KEY_PLANTUML, RenderEnvelope.KEY_PETRINET, RenderEnvelope.KEY_EXPLANATION] as Set
-        assert (doc[RenderEnvelope.KEY_PLANTUML] as Map).keySet() == [RenderEnvelope.KEY_SVG] as Set
+        assert doc.keySet() == [RenderEnvelope.KEY_DIAGRAM, RenderEnvelope.KEY_PETRINET, RenderEnvelope.KEY_EXPLANATION] as Set
+        assert (doc[RenderEnvelope.KEY_DIAGRAM] as Map).keySet() == [RenderEnvelope.KEY_SVG] as Set
         assert (doc[RenderEnvelope.KEY_PETRINET] as Map).keySet() == [RenderEnvelope.KEY_SVG] as Set
-        assert dualSvg(doc, RenderEnvelope.KEY_PLANTUML).trim().startsWith('<svg')
+        assert dualSvg(doc, RenderEnvelope.KEY_DIAGRAM).trim().startsWith('<svg')
         assert dualSvg(doc, RenderEnvelope.KEY_PETRINET).trim().startsWith('<svg')
         assert dualExplanation(doc) != null
         return doc
@@ -243,7 +243,7 @@ abstract class CliSpecSupport extends Specification {
         assert exitCode == PlantFlowCli.EXIT_FAILURE
         assert stderr().isEmpty()
         Map doc = parsedPrettyStdout()
-        assert doc.keySet() == [RenderEnvelope.KEY_PLANTUML, RenderEnvelope.KEY_PETRINET, RenderEnvelope.KEY_EXPLANATION] as Set
+        assert doc.keySet() == [RenderEnvelope.KEY_DIAGRAM, RenderEnvelope.KEY_PETRINET, RenderEnvelope.KEY_EXPLANATION] as Set
         assert dualExplanation(doc) != null
         return doc
     }
@@ -272,7 +272,7 @@ abstract class CliSpecSupport extends Specification {
 
     /**
      * Asserts a successful render in the given mode (spec #90, ticket #94, dual ticket #100):
-     * with {@code json} the pretty-printed dual {@code {"plantuml": ..., "petrinet": ...}}
+     * with {@code json} the pretty-printed dual {@code {"diagram": ..., "petrinet": ...}}
      * envelope on stdout, without it the raw SVG — both exit 0 with an empty stderr; each
      * given label appears in at least one of the two SVGs in --json mode, in the SVG in text mode.
      */
@@ -280,7 +280,7 @@ abstract class CliSpecSupport extends Specification {
         assertDual(json,
             { Map doc = assertJsonDualSuccess(exitCode)
               labels.each { String label ->
-                  assert dualSvg(doc, RenderEnvelope.KEY_PLANTUML).contains(label) || dualSvg(doc, RenderEnvelope.KEY_PETRINET).contains(label)
+                  assert dualSvg(doc, RenderEnvelope.KEY_DIAGRAM).contains(label) || dualSvg(doc, RenderEnvelope.KEY_PETRINET).contains(label)
               } },
             { assertSvgSuccess(exitCode, *labels) })
     }
@@ -309,7 +309,7 @@ abstract class CliSpecSupport extends Specification {
     protected void assertRenderFailure(boolean json, int exitCode, Integer line, String messageFragment, String... stderrFragments) {
         assertDual(json,
             { Map doc = assertJsonDualDocument(exitCode)
-              Map error = dualError(doc, RenderEnvelope.KEY_PLANTUML)
+              Map error = dualError(doc, RenderEnvelope.KEY_DIAGRAM)
               assert error.line == line
               assert (error.message as String).contains(messageFragment) },
             { assertRenderFailure(exitCode, *stderrFragments) })

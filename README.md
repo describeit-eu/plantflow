@@ -39,7 +39,8 @@ source editor (mounted client-only) on the left and a live **Diagram Preview**
 on the right. The editor opens with a built-in sample Activity Diagram; every
 edit re-renders the preview 300 ms after the last keystroke, and out-of-order
 responses are dropped. The preview's SVG is fetched from the UI's own origin
-(the Nitro route `POST /api/render` proxies to the Render Server — no CORS) and
+(the Nitro routes `POST /api/diagram/render`, `POST /api/petrinet/render` and
+`POST /api/diagram/explain` proxy to the Render Server — no CORS) and
 sanitised with DOMPurify's SVG profile before it is inserted inline. On a
 syntax error (`422`) the last good preview stays and the message and line are
 shown below it. Clicking a **Preview Label** in the preview performs **Source
@@ -89,7 +90,7 @@ curl http://localhost:3000          # placeholder page with the "Open editor" li
 curl http://localhost:3000/editor   # /editor page (SSR shell; the editor mounts client-side)
 ```
 
-`:ui:build` also runs the HTTP smoke test (`:ui:smokeTest`), which boots the production server on a test port and fetches `/`, `/editor` and `POST /api/render` (503 while no Render Server is running). The pure framework-free modules in `ui/app/lib` (the render pipeline and the Source Navigator behind the clickable Preview Labels) are covered by Vitest specs in `ui/test/` — real PlantUML 1.2026.10 SVG fixtures included — run by `:ui:test` (`npm test` = `vitest run`, jsdom environment), which `:ui:check` (and therefore `./gradlew build`) runs and fails on.
+`:ui:build` also runs the HTTP smoke test (`:ui:smokeTest`), which boots the production server on a test port and fetches `/`, `/editor` and the three proxy routes `POST /api/diagram/render`, `POST /api/diagram/explain`, `POST /api/petrinet/render` (503 while no Render Server is running). The pure framework-free modules in `ui/app/lib` (the render pipeline and the Source Navigator behind the clickable Preview Labels) are covered by Vitest specs in `ui/test/` — real PlantUML 1.2026.10 SVG fixtures included — run by `:ui:test` (`npm test` = `vitest run`, jsdom environment), which `:ui:check` (and therefore `./gradlew build`) runs and fails on.
 
 For development, `./gradlew :ui:dev` starts the Nuxt development server using
 the Gradle-managed Node.js runtime and the locked npm dependencies
@@ -322,27 +323,32 @@ shorter `plantflow serve` command.
 | `--host <host>` | Host the Render Server binds to. Default: `127.0.0.1` (loopback only). |
 | `--port <N>` | Port the Render Server binds to. Default: `8080`; `0` picks an ephemeral port. |
 
-#### `POST /api/render`
+#### The per-artifact render endpoints
 
-The render endpoint. Request body: JSON `{"source": "<PlantUML text>"}`
-(UTF-8). A request body larger than 1 MiB (1,048,576 bytes) is rejected with
-`413` without being rendered.
+The Render Server exposes one POST endpoint per artifact (OpenAPI 3 contract
+committed at `docs/api/openapi.yaml` and served by the server itself at
+`/api/openapi.yaml`, with JSON schemas under `/api/schemas/{name}.schema.json`
+and a Swagger UI at `/api/docs/`). Each takes the same request body: JSON
+`{"source": "<PlantUML text>"}` (UTF-8). A request body larger than 1 MiB
+(1,048,576 bytes) is rejected with `413` without being rendered; malformed
+JSON or a missing/non-string `source` is `400`; any method other than `POST`
+is `405` — all with the flat `{"error": {"message": "…"}}` body.
 
-| Status | Body | Meaning |
-| ------ | ---- | ------- |
-| `200` | `{"svg": "<svg …>"}` | The rendered PlantUML SVG document. |
-| `422` | `{"error": {"line": <1-based line or null>, "message": "<PlantUML error text>"}}` | PlantUML syntax error (also a refused `!include`/`!includeurl` under `SANDBOX`). PlantUML's error image is never returned. |
-| `413` | `{"error": {"message": "…"}}` | Request body over 1 MiB (1,048,576 bytes) — rejected without rendering. |
-| `400` | `{"error": {"message": "…"}}` | Malformed JSON, or a missing/non-string `source`. |
-| `405` | `{"error": {"message": "…"}}` | Any method other than `POST`. |
+| Endpoint | `200` | `422` / `500` |
+| -------- | ----- | ------------- |
+| `POST /api/diagram/render` | `{"svg": "<svg …>"}` — the blind PlantUML render | `{"error": {"line": <1-based line or null>, "message": "…"}}` — PlantUML error (`422`) or unexpected failure with `"Rendering failed: …"` (`500`); the error image is never returned |
+| `POST /api/petrinet/render` | `{"svg": "<svg …>"}` — the compiled Petri net | same envelope; a parse/compile failure is `422` with `line: null` |
+| `POST /api/diagram/explain` | the bare explanation array `[{...}]` (`[]` allowed) | `500` with the flat `{"error": {"message": "…"}}` body |
+
+The former bundled `POST /api/render` is removed and answers `404`.
 
 ```bash
-curl -s -X POST http://127.0.0.1:8080/api/render \
+curl -s -X POST http://127.0.0.1:8080/api/diagram/render \
   -H 'Content-Type: application/json' \
   -d '{"source": "@startuml\nstart\n:Hello world;\nend\n@enduml"}'
 # { "svg" : "<svg xmlns=\"http://www.w3.org/2000/svg\" …" }
 
-curl -s -X POST http://127.0.0.1:8080/api/render \
+curl -s -X POST http://127.0.0.1:8080/api/diagram/render \
   -H 'Content-Type: application/json' \
   -d '{"source": "@startuml\nstart\n:foo;\n:bar\nend\n@enduml"}'
 # { "error" : { "line" : 3, "message" : "Syntax Error? …" } }   (HTTP 422)

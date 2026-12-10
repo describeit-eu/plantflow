@@ -5,7 +5,7 @@ The `plantflow` command-line application that validates, inspects, and runs Acti
 ## Language
 
 **Explanation**:
-The `explanation` array of the triple-property `POST /api/render` response and `render --json` document (spec #104): PlantUML's own line-by-line explanation of the raw source, produced by `DiagramExplainer` under the enforced SANDBOX profile, each element `{"input": [...], "explain": "...", "lineNumber": <1-based, omitted when no location>}`. It accompanies the artifact envelopes as the third top-level property; distinct from the **Render Server** itself, which produces it over HTTP.
+The bare JSON array returned by `POST /api/diagram/explain` and carried as the `explanation` property of the `render --json` document (spec #104, spec #111): PlantUML's own line-by-line explanation of the raw source, produced by `DiagramExplainer` under the enforced SANDBOX profile, each element `{"input": [...], "explain": "...", "lineNumber": <1-based, omitted when no location>}`. Distinct from the **Render Server** itself, which produces it over HTTP.
 _Avoid_: Diagram description, parse notes, annotation
 
 **Firing Trace**:
@@ -17,5 +17,5 @@ The `cli` component that renders a compiled Petri net (`PetriNetStructure`) as a
 _Avoid_: Net visualizer, graph renderer
 
 **Render Server**:
-The long-running `plantflow serve` process behind `POST /api/render` (spec #97 dual-envelope contract, spec #104 triple-property contract, ADR-0013 as amended). It returns the blind PlantUML render of the posted source (`plantuml`, for the Diagram Preview) and the compiled Petri net rendered to SVG (`petrinet`, for the Petri Net Preview) as per-artifact envelopes in one response, plus the **Explanation** array (`explanation`) as the third top-level property.
+The long-running `plantflow serve` process behind the per-artifact endpoints of the OpenAPI contract (`docs/api/openapi.yaml`, served by the server itself at `/api/openapi.yaml` with schemas under `/api/schemas/` and a Swagger UI at `/api/docs/`; ADR-0013 as amended, spec #111): `POST /api/diagram/render` returns the blind PlantUML render of the posted source as an SVG envelope (the Diagram Preview artifact), `POST /api/petrinet/render` returns the compiled Petri net rendered to SVG (the Petri Net Preview artifact), and `POST /api/diagram/explain` returns the **Explanation** array. The former bundled `POST /api/render` is removed and answers 404.
 _Avoid_: Render service, PlantUML server, backend

@@ -1,11 +1,13 @@
-export default defineEventHandler(async (event) => {
+import type { H3Event } from 'h3'
+
+export async function proxyRenderEndpoint(event: H3Event, upstreamPath: string): Promise<string> {
   const config = useRuntimeConfig(event)
-  const upstreamUrl = `${String(config.plantflowApiUrl).replace(/\/+$/, '')}/api/render`
+  const base = String(config.plantflowApiUrl).replace(/\/+$/, '')
   const body = await readRawBody(event, 'utf8')
 
   let response: Response
   try {
-    response = await fetch(upstreamUrl, {
+    response = await fetch(`${base}${upstreamPath}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body,
@@ -18,7 +20,7 @@ export default defineEventHandler(async (event) => {
       data: {
         error: {
           code: 'render-server-unavailable',
-          message: `The Render Server at ${config.plantflowApiUrl} is unreachable — run \`plantflow serve\`.`,
+          message: `The Render Server at ${config.plantflowApiUrl} is unreachable for ${upstreamPath} — run \`plantflow serve\`.`,
         },
       },
     })
@@ -28,4 +30,4 @@ export default defineEventHandler(async (event) => {
   setResponseStatus(event, response.status)
   setResponseHeader(event, 'Content-Type', response.headers.get('Content-Type') ?? 'application/json')
   return responseBody
-})
+}

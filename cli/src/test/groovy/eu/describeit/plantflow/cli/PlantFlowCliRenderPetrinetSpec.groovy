@@ -9,7 +9,7 @@ import spock.lang.Unroll
 
 /**
  * Behavioural spec for {@code render --kind petrinet <file.puml>} (ticket #93, spec #90,
- * ADR-0014; ticket #100 for the dual {@code --json} envelope mirroring {@code /api/render}):
+ * ADR-0014; ticket #100 for the dual {@code --json} envelope mirroring the per-artifact endpoints):
  * drives the primary test seam {@code PlantFlowCli.execute(args, out, err)} with
  * the shared diagram fixtures in a temp directory. The petrinet kind parses and compiles
  * the file through the Activity Diagram Parser facade (invalid diagram or unreadable file
@@ -51,7 +51,7 @@ class PlantFlowCliRenderPetrinetSpec extends RenderSpecSupport {
         assertRenderSuccess(json, exitCode, 'Hello world', 'groovy goodness', 'start', 'end')
         if (json) {
             Map doc = parsedStdout()
-            assert dualSvg(doc, RenderEnvelope.KEY_PLANTUML).contains('Hello world')
+            assert dualSvg(doc, RenderEnvelope.KEY_DIAGRAM).contains('Hello world')
             assert dualSvg(doc, RenderEnvelope.KEY_PETRINET).contains('P_1')
         }
 
@@ -90,7 +90,7 @@ class PlantFlowCliRenderPetrinetSpec extends RenderSpecSupport {
               Map petrinetError = dualError(doc, RenderEnvelope.KEY_PETRINET)
               assert petrinetError.line == null
               assert petrinetError.message == DiagramValidator.ERR_MUST_CONTAIN_END
-              dualSvg(doc, RenderEnvelope.KEY_PLANTUML)
+              dualSvg(doc, RenderEnvelope.KEY_DIAGRAM)
               assert renderErr.isEmpty() },
             { assert renderErr == "Validation error: ${DiagramValidator.ERR_MUST_CONTAIN_END}\n"
               assert renderOut.isEmpty() })

@@ -20,12 +20,13 @@ import java.net.http.HttpResponse
 import java.time.Duration
 
 /**
- * Shared base for the Render Server specs (ticket #83, ADR-0013): starts an
- * in-process {@link RenderServer} on an ephemeral loopback port (stopped again
- * in {@code cleanup}), drives it over HTTP with bounded timeouts, and offers
- * the response assertions of the {@code POST /api/render} contract plus the
- * {@code serve} seams (the listening-address line, {@code serve} arg parsing,
- * forked {@code serve} JVMs, running {@code serve} on an interrupted thread).
+ * Shared base for the Render Server specs (ticket #83, ADR-0013; per-artifact
+ * endpoints of spec #111, ticket #113): starts an in-process {@link RenderServer}
+ * on an ephemeral loopback port (stopped again in {@code cleanup}), drives it
+ * over HTTP with bounded timeouts, and offers the response assertions of the
+ * three per-artifact POST contracts plus the {@code serve} seams (the
+ * listening-address line, {@code serve} arg parsing, forked {@code serve}
+ * JVMs, running {@code serve} on an interrupted thread).
  * The {@code serve}-command specs use the same base for the HTTP seam.
  */
 abstract class RenderServerSpecSupport extends RenderSpecSupport {
@@ -71,9 +72,12 @@ abstract class RenderServerSpecSupport extends RenderSpecSupport {
         return server
     }
 
-    /** Starts a {@link RenderServer} on an ephemeral loopback port with the injected renderer, Petri Net Renderer, parser and explainer, composed into the handler seam (ticket #106). */
+    /** Starts a {@link RenderServer} on an ephemeral loopback port with the injected renderer, Petri Net Renderer, parser and explainer, composed into the three endpoint handlers (spec #111, ticket #113). */
     protected RenderServer startServer(PlantUmlRenderer renderer, PetriNetRenderer petriNetRenderer, ActivityDiagramParser parser, PlantUmlExplainer explainer) {
-        server = new RenderServer('127.0.0.1', 0, new RenderHandler(renderer, petriNetRenderer, parser, explainer))
+        server = new RenderServer('127.0.0.1', 0,
+                new RenderHandler(RenderServer.DIAGRAM_RENDER_PATH, new DiagramRenderStep(renderer)),
+                new RenderHandler(RenderServer.PETRINET_RENDER_PATH, new PetriNetRenderStep(petriNetRenderer, parser)),
+                new RenderHandler(RenderServer.DIAGRAM_EXPLAIN_PATH, new DiagramExplainStep(explainer)))
         server.start()
         return server
     }
@@ -95,26 +99,26 @@ abstract class RenderServerSpecSupport extends RenderSpecSupport {
         }
     }
 
-    // --- HTTP requests to /api/render -------------------------------------------------------
+    // --- HTTP requests to the per-artifact endpoints -----------------------------------------
 
-    /** Sends {@code method} with {@code body} to the running {@link #server}. */
-    protected HttpResponse<String> send(String method, String body) {
-        return sendTo(server.address, method, body)
+    /** Sends {@code method} with {@code body} to {@code path} on the running {@link #server}. */
+    protected HttpResponse<String> send(String path, String method, String body) {
+        return sendTo(server.address, path, method, body)
     }
 
-    /** POSTs {@code body} to the running {@link #server}. */
-    protected HttpResponse<String> post(String body) {
-        return send('POST', body)
+    /** POSTs {@code body} to {@code path} on the running {@link #server}. */
+    protected HttpResponse<String> post(String path, String body) {
+        return send(path, 'POST', body)
     }
 
-    /** POSTs the JSON of {@code payload} to the running {@link #server}. */
-    protected HttpResponse<String> postJson(Map<String, ?> payload) {
-        return post(Marshaller.toJson(payload))
+    /** POSTs the JSON of {@code payload} to {@code path} on the running {@link #server}. */
+    protected HttpResponse<String> postJson(String path, Map<String, ?> payload) {
+        return post(path, Marshaller.toJson(payload))
     }
 
-    /** Sends {@code method} with {@code body} to {@code baseUrl}{@link RenderServer#RENDER_PATH}; the timeouts make a broken server fail instead of hanging the test. */
-    protected static HttpResponse<String> sendTo(String baseUrl, String method, String body) {
-        HttpRequest request = HttpRequest.newBuilder(URI.create("${baseUrl}${RenderServer.RENDER_PATH}"))
+    /** Sends {@code method} with {@code body} to {@code baseUrl}{@code path}; the timeouts make a broken server fail instead of hanging the test. */
+    protected static HttpResponse<String> sendTo(String baseUrl, String path, String method, String body) {
+        HttpRequest request = HttpRequest.newBuilder(URI.create("${baseUrl}${path}"))
                 .timeout(REQUEST_TIMEOUT)
                 .method(method, HttpRequest.BodyPublishers.ofString(body))
                 .header('Content-Type', 'application/json')
@@ -126,71 +130,54 @@ abstract class RenderServerSpecSupport extends RenderSpecSupport {
     // --- response assertions -----------------------------------------------------------------
 
     /**
-     * Asserts a 200 triple-property response (ticket #99, spec #97; ticket #106,
-     * spec #104): both the {@code plantuml} and the {@code petrinet} key carry an
-     * SVG envelope and no error, and the {@code explanation} key carries an array;
-     * returns the body.
+     * Asserts a 200 render-endpoint response (spec #111, ticket #113): a bare SVG
+     * envelope {@code {"svg": "<svg …>"}} — no {@code error} key; returns the body.
      */
-    protected static Map assertDualSuccessResponse(HttpResponse<String> response) {
+    protected static Map assertSvgSuccessResponse(HttpResponse<String> response) {
         assert response.statusCode() == 200
         assert response.headers().firstValue('Content-Type').orElse('').startsWith('application/json')
         Map body = jsonBody(response)
-        assertEnvelopeSvg(body, RenderEnvelope.KEY_PLANTUML)
-        assertEnvelopeSvg(body, RenderEnvelope.KEY_PETRINET)
-        assertExplanationArray(body)
+        assert body.containsKey(RenderEnvelope.KEY_SVG)
+        assert !body.containsKey(RenderEnvelope.KEY_ERROR)
+        String svg = body[RenderEnvelope.KEY_SVG] as String
+        assert svg != null && svg.startsWith('<svg')
         return body
     }
 
     /**
-     * Asserts a 422/500 triple-property response: both the {@code plantuml} and the
-     * {@code petrinet} key are present, each an envelope, and the {@code explanation}
-     * key is present as an array (ticket #106, spec #104); returns the body for
-     * per-artifact assertions.
+     * Asserts a 422/500 render-endpoint response: the bare error envelope
+     * {@code {"error": {"line": ..., "message": ...}}} — no {@code svg} key; returns
+     * the {@code error} map.
      */
-    protected static Map assertDualEnvelopeResponse(HttpResponse<String> response, int expectedStatus) {
+    protected static Map assertArtifactErrorResponse(HttpResponse<String> response, int expectedStatus) {
         assert response.statusCode() == expectedStatus
         assert response.headers().firstValue('Content-Type').orElse('').startsWith('application/json')
         Map body = jsonBody(response)
-        assert body.containsKey(RenderEnvelope.KEY_PLANTUML)
-        assert body.containsKey(RenderEnvelope.KEY_PETRINET)
-        assertExplanationArray(body)
+        assert body.containsKey(RenderEnvelope.KEY_ERROR)
+        assert !body.containsKey(RenderEnvelope.KEY_SVG)
+        Map error = body[RenderEnvelope.KEY_ERROR] as Map
+        assert error != null && error.containsKey(RenderEnvelope.KEY_LINE) && error.containsKey(RenderEnvelope.KEY_MESSAGE)
+        return error
+    }
+
+    /** Asserts a 200 explain-endpoint response: the body is a bare JSON array; returns it. */
+    protected static List assertExplanationResponse(HttpResponse<String> response) {
+        assert response.statusCode() == 200
+        assert response.headers().firstValue('Content-Type').orElse('').startsWith('application/json')
+        List body = Marshaller.fromJson(response.body(), List)
+        assert body != null
         return body
     }
 
-    /** Asserts that the body's {@code explanation} key (spec #104) is a JSON array; returns it. */
-    protected static List assertExplanationArray(Map body) {
-        assert body.containsKey(RenderEnvelope.KEY_EXPLANATION)
-        List explanation = body[RenderEnvelope.KEY_EXPLANATION] as List
-        assert explanation != null
-        return explanation
-    }
-
-    /** Asserts that the {@code key} envelope of a dual body is an SVG envelope; returns the SVG. */
-    protected static String assertEnvelopeSvg(Map body, String key) {
-        Map envelope = body[key] as Map
-        assert envelope != null && envelope.containsKey(RenderEnvelope.KEY_SVG)
-        String svg = envelope[RenderEnvelope.KEY_SVG] as String
-        assert svg != null && svg.startsWith('<svg')
-        return svg
-    }
-
-    /** Asserts that the {@code key} envelope of a dual body is an error envelope; returns the {@code error} map. */
-    protected static Map assertEnvelopeError(Map body, String key) {
-        Map envelope = body[key] as Map
-        assert envelope != null && envelope.containsKey(RenderEnvelope.KEY_ERROR)
-        return envelope[RenderEnvelope.KEY_ERROR] as Map
-    }
-
-    /** Asserts an error response with the given status, a flat JSON {@code error} body (400/405/413 — no envelopes, no {@code explanation}, spec #104); returns the body. */
+    /** Asserts an error response with the given status and a flat JSON {@code error.message} body (400/405/413/404 transport errors — no {@code svg} key); returns the body. */
     protected static Map assertErrorResponse(HttpResponse<String> response, int expectedStatus) {
         assert response.statusCode() == expectedStatus
         assert response.headers().firstValue('Content-Type').orElse('').startsWith('application/json')
         Map body = jsonBody(response)
         assert body.containsKey('error')
         assert !body.containsKey(RenderEnvelope.KEY_SVG)
-        assert !body.containsKey(RenderEnvelope.KEY_PLANTUML)
-        assert !body.containsKey(RenderEnvelope.KEY_PETRINET)
-        assert !body.containsKey(RenderEnvelope.KEY_EXPLANATION)
+        Map error = body['error'] as Map
+        assert error != null && error.containsKey(RenderEnvelope.KEY_MESSAGE)
         return body
     }
 

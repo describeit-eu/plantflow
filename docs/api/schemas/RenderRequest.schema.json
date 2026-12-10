@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://plantflow.describeit.eu/api/schemas/RenderRequest.schema.json",
+  "title": "RenderRequest",
+  "description": "Request body shared by all three POST endpoints of the PlantFlow Render API.",
+  "type": "object",
+  "required": ["source"],
+  "properties": {
+    "source": {
+      "type": "string",
+      "description": "The raw PlantUML / Activity Diagram source. Rendered under the enforced SANDBOX security profile; !include / !includeurl are never followed."
+    }
+  }
+}

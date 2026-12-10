@@ -109,10 +109,10 @@ class ServeCommandSpec extends RenderServerSpecSupport {
         when: 'the listening address is printed'
         String address = waitForListeningAddress(15_000)
 
-        then: 'the server was really started: POST /api/render answers 200 with the dual envelope'
+        then: 'the server was really started: POST /api/diagram/render answers 200 with the SVG envelope'
         address ==~ /http:\/\/127\.0\.0\.1:\d+/
-        HttpResponse<String> response = sendTo(address, 'POST', Marshaller.toJson([source: SEQUENTIAL_PUML]))
-        assertDualSuccessResponse(response)
+        HttpResponse<String> response = sendTo(address, RenderServer.DIAGRAM_RENDER_PATH, 'POST', Marshaller.toJson([source: SEQUENTIAL_PUML]))
+        assertSvgSuccessResponse(response)
 
         and: 'run is still blocked in blockUntilInterrupted'
         worker.alive
