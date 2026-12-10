@@ -4,8 +4,8 @@ import groovy.transform.CompileStatic
 
 /**
  * The single definition of the per-artifact JSON envelope (ticket #98, spec #97),
- * shared by the Render Server's {@code /api/render} handler and the
- * {@code render --json} command so the dual-envelope contract of spec #97 has
+ * shared by the Render Server's per-artifact endpoints and the
+ * {@code render --json} command so the artifact envelopes have
  * one mapping: a {@link RenderOutcome} maps to {@code {"svg": ...}} on success,
  * or {@code {"error": {"line": ..., "message": ...}}} on failure (1-based line
  * or null).
@@ -18,13 +18,13 @@ class RenderEnvelope {
     static final String KEY_LINE = 'line'
     static final String KEY_MESSAGE = 'message'
 
-    /** The dual-envelope response keys of the {@code /api/render} contract (spec #97): the blind PlantUML render. */
-    static final String KEY_PLANTUML = 'plantuml'
+    /** The {@code render --json} document key of the blind PlantUML diagram artifact (spec #111, ticket #116), matching the {@code /api/diagram/render} endpoint. */
+    static final String KEY_DIAGRAM = 'diagram'
 
-    /** The dual-envelope response keys of the {@code /api/render} contract (spec #97): the compiled Petri net render. */
+    /** The {@code render --json} document key of the compiled Petri net artifact (spec #97), matching the {@code /api/petrinet/render} endpoint. */
     static final String KEY_PETRINET = 'petrinet'
 
-    /** The triple-property response key of the {@code /api/render} contract (spec #104, ticket #105): PlantUML's line-by-line explanation array of the raw source. */
+    /** The {@code render --json} document key of PlantUML's line-by-line explanation array of the raw source (spec #104, ticket #105), matching the {@code /api/diagram/explain} endpoint. */
     static final String KEY_EXPLANATION = 'explanation'
 
     private RenderEnvelope() {

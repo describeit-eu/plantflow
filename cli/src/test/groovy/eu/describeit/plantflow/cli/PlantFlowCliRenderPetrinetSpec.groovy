@@ -51,7 +51,7 @@ class PlantFlowCliRenderPetrinetSpec extends RenderSpecSupport {
         assertRenderSuccess(json, exitCode, 'Hello world', 'groovy goodness', 'start', 'end')
         if (json) {
             Map doc = parsedStdout()
-            assert dualSvg(doc, RenderEnvelope.KEY_PLANTUML).contains('Hello world')
+            assert dualSvg(doc, RenderEnvelope.KEY_DIAGRAM).contains('Hello world')
             assert dualSvg(doc, RenderEnvelope.KEY_PETRINET).contains('P_1')
         }
 
@@ -90,7 +90,7 @@ class PlantFlowCliRenderPetrinetSpec extends RenderSpecSupport {
               Map petrinetError = dualError(doc, RenderEnvelope.KEY_PETRINET)
               assert petrinetError.line == null
               assert petrinetError.message == DiagramValidator.ERR_MUST_CONTAIN_END
-              dualSvg(doc, RenderEnvelope.KEY_PLANTUML)
+              dualSvg(doc, RenderEnvelope.KEY_DIAGRAM)
               assert renderErr.isEmpty() },
             { assert renderErr == "Validation error: ${DiagramValidator.ERR_MUST_CONTAIN_END}\n"
               assert renderOut.isEmpty() })

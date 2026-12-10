@@ -42,7 +42,7 @@ class RenderCommandSpec extends CliSpecSupport {
 
         then: 'text mode: the render error on stderr, no SVG on stdout; --json mode: the dual envelope on stdout'
         String expectedMessage = "Rendering failed: ${message ?: 'IllegalStateException'}"
-        Map<String, String> envelopeKeys = [(RenderCommand.KIND_PLANTUML): RenderEnvelope.KEY_PLANTUML, (RenderCommand.KIND_PETRINET): RenderEnvelope.KEY_PETRINET]
+        Map<String, String> envelopeKeys = [(RenderCommand.KIND_PLANTUML): RenderEnvelope.KEY_DIAGRAM, (RenderCommand.KIND_PETRINET): RenderEnvelope.KEY_PETRINET]
         String throwingKey = envelopeKeys[kind]
         String otherKey = envelopeKeys.find { String k, String v -> k != kind }.value
         assertDual(json,
@@ -109,7 +109,7 @@ class RenderCommandSpec extends CliSpecSupport {
         1 * petriNet.render({ PetriNetStructure net -> net.places*.label == ['start', 'P_1', 'end'] }) >> RenderOutcome.success('<svg>the net</svg>')
         assertDual(json,
             { Map doc = assertJsonDualSuccess(exitCode)
-              assert dualSvg(doc, RenderEnvelope.KEY_PLANTUML) == '<svg>raw</svg>'
+              assert dualSvg(doc, RenderEnvelope.KEY_DIAGRAM) == '<svg>raw</svg>'
               assert dualSvg(doc, RenderEnvelope.KEY_PETRINET) == '<svg>the net</svg>' },
             { assertRenderSuccessExact(false, exitCode, '<svg>the net</svg>') })
 
@@ -133,7 +133,7 @@ class RenderCommandSpec extends CliSpecSupport {
               Map error = dualError(doc, RenderEnvelope.KEY_PETRINET)
               assert error.line == 12
               assert error.message == 'Syntax Error?'
-              assert dualSvg(doc, RenderEnvelope.KEY_PLANTUML) == '<svg>raw</svg>' },
+              assert dualSvg(doc, RenderEnvelope.KEY_DIAGRAM) == '<svg>raw</svg>' },
             { assertRenderFailure(exitCode, 'Render error on line 12: Syntax Error?') })
 
         where:
@@ -153,7 +153,7 @@ class RenderCommandSpec extends CliSpecSupport {
         then:
         assertDual(json,
             { Map doc = assertJsonDualSuccess(exitCode)
-              assert dualSvg(doc, RenderEnvelope.KEY_PLANTUML) == '<svg>raw</svg>'
+              assert dualSvg(doc, RenderEnvelope.KEY_DIAGRAM) == '<svg>raw</svg>'
               assert dualSvg(doc, RenderEnvelope.KEY_PETRINET) == '<svg>net</svg>' },
             { assertRenderSuccessExact(false, exitCode, '<svg>raw</svg>') })
 
@@ -177,7 +177,7 @@ class RenderCommandSpec extends CliSpecSupport {
 
         then:
         Map doc = assertJsonDualDocument(exitCode)
-        dualSvg(doc, RenderEnvelope.KEY_PLANTUML)
+        dualSvg(doc, RenderEnvelope.KEY_DIAGRAM)
         Map petrinetError = dualError(doc, RenderEnvelope.KEY_PETRINET)
         petrinetError.line == null
         petrinetError.message == DiagramValidator.ERR_MUST_CONTAIN_END
@@ -228,8 +228,8 @@ class RenderCommandSpec extends CliSpecSupport {
 
         and: 'exit 0 with the triple-property document, explanation last'
         Map doc = assertJsonDualSuccess(exitCode)
-        doc.keySet().toList() == [RenderEnvelope.KEY_PLANTUML, RenderEnvelope.KEY_PETRINET, RenderEnvelope.KEY_EXPLANATION]
-        dualSvg(doc, RenderEnvelope.KEY_PLANTUML) == '<svg>raw</svg>'
+        doc.keySet().toList() == [RenderEnvelope.KEY_DIAGRAM, RenderEnvelope.KEY_PETRINET, RenderEnvelope.KEY_EXPLANATION]
+        dualSvg(doc, RenderEnvelope.KEY_DIAGRAM) == '<svg>raw</svg>'
         dualSvg(doc, RenderEnvelope.KEY_PETRINET) == '<svg>net</svg>'
         dualExplanation(doc) == [[(PlantUmlExplainer.KEY_INPUT): ['@startuml'], (PlantUmlExplainer.KEY_EXPLAIN): 'starts the diagram', (PlantUmlExplainer.KEY_LINE_NUMBER): 1]]
     }
@@ -248,7 +248,7 @@ class RenderCommandSpec extends CliSpecSupport {
 
         then:
         Map doc = assertJsonDualDocument(exitCode)
-        Map error = dualError(doc, RenderEnvelope.KEY_PLANTUML)
+        Map error = dualError(doc, RenderEnvelope.KEY_DIAGRAM)
         error.line == null
         error.message == 'Rendering failed: boom'
         dualSvg(doc, RenderEnvelope.KEY_PETRINET) == '<svg>net</svg>'
@@ -261,7 +261,7 @@ class RenderCommandSpec extends CliSpecSupport {
 
         then:
         Map doc = assertJsonDualDocument(exitCode)
-        dualSvg(doc, RenderEnvelope.KEY_PLANTUML)
+        dualSvg(doc, RenderEnvelope.KEY_DIAGRAM)
         Map petrinetError = dualError(doc, RenderEnvelope.KEY_PETRINET)
         petrinetError.line == null
         petrinetError.message == DiagramValidator.ERR_MUST_CONTAIN_END

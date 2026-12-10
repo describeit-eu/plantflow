@@ -89,7 +89,7 @@ class PlantFlowCliRenderSpec extends RenderSpecSupport {
     }
 
     @Unroll
-    def 'render prints the SVG on stdout in text mode and the dual {"plantuml": ..., "petrinet": ...} envelope in --json mode (json: #json)'() {
+    def 'render prints the SVG on stdout in text mode and the dual {"diagram": ..., "petrinet": ...} envelope in --json mode (json: #json)'() {
         when:
         int exitCode = runPuml('render', 'valid.puml', SEQUENTIAL_PUML, *jsonArgs(json))
 
