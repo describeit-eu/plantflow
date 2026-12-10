@@ -2,8 +2,7 @@ package eu.describeit.plantflow.cli
 
 import eu.describeit.plantflow.DiagramValidator
 import eu.describeit.plantflow.Marshaller
-import eu.describeit.plantflow.cli.render.RenderEnvelope
-import eu.describeit.plantflow.cli.render.RenderSpecSupport
+import eu.describeit.plantflow.render.RenderEnvelope
 import spock.lang.Subject
 import spock.lang.Unroll
 
@@ -20,7 +19,7 @@ import spock.lang.Unroll
  * the suppressed DOT image.
  */
 @Subject([PlantFlowCli, CliDefinition, RenderCommand])
-class PlantFlowCliRenderPetrinetSpec extends RenderSpecSupport {
+class PlantFlowCliRenderPetrinetSpec extends CliSpecSupport {
 
     // --- success: the net's SVG on stdout, exit 0, with the Place and Transition labels -----
 

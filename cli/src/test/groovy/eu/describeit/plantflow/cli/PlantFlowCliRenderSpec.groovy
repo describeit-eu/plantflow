@@ -1,7 +1,6 @@
 package eu.describeit.plantflow.cli
 
-import eu.describeit.plantflow.cli.render.RenderEnvelope
-import eu.describeit.plantflow.cli.render.RenderSpecSupport
+import eu.describeit.plantflow.render.RenderEnvelope
 import net.sourceforge.plantuml.security.SecurityProfile
 import net.sourceforge.plantuml.security.SecurityUtils
 import spock.lang.Subject
@@ -18,7 +17,7 @@ import spock.lang.Unroll
  * every render runs under the enforced {@code SANDBOX} security profile.
  */
 @Subject([PlantFlowCli, CliDefinition, RenderCommand])
-class PlantFlowCliRenderSpec extends RenderSpecSupport {
+class PlantFlowCliRenderSpec extends CliSpecSupport {
 
     // --- success: the SVG document on stdout, exit 0 --------------------------------
 

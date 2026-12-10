@@ -4,12 +4,12 @@ import eu.describeit.plantflow.ActivityDiagramParser
 import eu.describeit.plantflow.Marshaller
 import eu.describeit.plantflow.cli.CliDefinition
 import eu.describeit.plantflow.cli.ServeCommand
-import eu.describeit.plantflow.cli.render.PetriNetRenderer
-import eu.describeit.plantflow.cli.render.PlantUmlExplainer
-import eu.describeit.plantflow.cli.render.PlantUmlRenderer
-import eu.describeit.plantflow.cli.render.RenderEnvelope
-import eu.describeit.plantflow.cli.render.RenderOutcome
-import eu.describeit.plantflow.cli.render.RenderSpecSupport
+import eu.describeit.plantflow.render.PetriNetRenderer
+import eu.describeit.plantflow.render.PlantUmlExplainer
+import eu.describeit.plantflow.render.PlantUmlRenderer
+import eu.describeit.plantflow.render.RenderEnvelope
+import eu.describeit.plantflow.render.RenderOutcome
+import eu.describeit.plantflow.cli.CliSpecSupport
 import groovy.cli.picocli.OptionAccessor
 
 import java.net.ConnectException
@@ -29,7 +29,7 @@ import java.time.Duration
  * JVMs, running {@code serve} on an interrupted thread).
  * The {@code serve}-command specs use the same base for the HTTP seam.
  */
-abstract class RenderServerSpecSupport extends RenderSpecSupport {
+abstract class RenderServerSpecSupport extends CliSpecSupport {
 
     /** The stdout prefix of the {@code serve} listening-address line. */
     protected static final String LISTENING_PREFIX = 'Render Server listening on '

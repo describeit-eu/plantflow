@@ -1,8 +1,8 @@
 package eu.describeit.plantflow.cli.server
 
 import eu.describeit.plantflow.Marshaller
-import eu.describeit.plantflow.cli.render.PlantUmlExplainer
-import eu.describeit.plantflow.cli.render.RenderEnvelope
+import eu.describeit.plantflow.render.PlantUmlExplainer
+import eu.describeit.plantflow.render.RenderEnvelope
 import spock.lang.Subject
 
 import java.net.http.HttpResponse

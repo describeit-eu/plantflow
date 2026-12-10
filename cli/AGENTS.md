@@ -17,9 +17,10 @@ the JSON schemas under `/api/schemas/` and a Swagger UI at `/api/docs/`) are
 `POST /api/diagram/render` (blind PlantUML render, SVG envelope),
 `POST /api/petrinet/render` (compiled Petri net as SVG envelope) and
 `POST /api/diagram/explain` (bare explanation array); the former bundled
-`POST /api/render` is removed and answers 404. It uses the MIT-licensed
-`net.sourceforge.plantuml:plantuml-mit` in `cli` only (never the GPL
-`plantuml` artifact, never in `core`), binds localhost by default, enforces
+`POST /api/render` is removed and answers 404. It renders through the
+`eu.describeit.plantflow.render` package in `core` (MIT-licensed
+`net.sourceforge.plantuml:plantuml-mit`, never the GPL `plantuml` artifact),
+binds localhost by default, enforces
 the 1 MiB request limit, and forces PlantUML's `SANDBOX` security profile.
 
 `plantflow render [--kind plantuml|petrinet] <file.puml>` (spec #90, tickets

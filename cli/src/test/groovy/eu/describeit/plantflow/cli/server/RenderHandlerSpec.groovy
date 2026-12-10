@@ -4,11 +4,11 @@ import com.sun.net.httpserver.Headers
 import com.sun.net.httpserver.HttpExchange
 import eu.describeit.plantflow.ActivityDiagramParser
 import eu.describeit.plantflow.Marshaller
-import eu.describeit.plantflow.cli.render.PetriNetRenderer
-import eu.describeit.plantflow.cli.render.PlantUmlExplainer
-import eu.describeit.plantflow.cli.render.PlantUmlRenderer
-import eu.describeit.plantflow.cli.render.RenderEnvelope
-import eu.describeit.plantflow.cli.render.RenderOutcome
+import eu.describeit.plantflow.render.PetriNetRenderer
+import eu.describeit.plantflow.render.PlantUmlExplainer
+import eu.describeit.plantflow.render.PlantUmlRenderer
+import eu.describeit.plantflow.render.RenderEnvelope
+import eu.describeit.plantflow.render.RenderOutcome
 import spock.lang.Subject
 
 import java.net.http.HttpResponse

@@ -6,7 +6,9 @@ This repository is split into three Gradle subprojects; the root project only
 coordinates them and contains no source code.
 
 - `core/` — the workflow-engine library: Activity Diagram Parser, compiler,
-  engine, Handler Registry, Handler Provider API, and marshalling, with its
+  engine, Handler Registry, Handler Provider API, and marshalling, plus the
+  `eu.describeit.plantflow.render` package (PlantUML renderer, Petri net
+  source generator/renderer, vendored plantuml-petrinets resource), with its
   Spock specifications and test kit. No CLI-only dependencies (no picocli).
   Guidance: `core/AGENTS.md`.
 - `cli/` — the `plantflow` command-line application depending on `core`: the
@@ -32,7 +34,8 @@ dependency versions in `rootProject.extra` (Groovy 5.1.2, SLF4J 2.0.19,
 Logback 1.6.3, JUnit 6.1.3, Spock 2.4-groovy-5.0, Jackson 2.22.2, picocli
 4.7.7, PlantUML-MIT 1.2026.10). PlantUML is always the MIT-licensed
 `net.sourceforge.plantuml:plantuml-mit` artifact — never the GPL `plantuml`
-artifact — and only in `cli` (ADR-0013; `core` has no PlantUML dependency).
+artifact. The dependency lives in `core` (the `eu.describeit.plantflow.render`
+package, ADR-0013 as amended); `cli` consumes it through `core`.
 
 `core` and `cli` use the JDK 25 toolchain. Tests run on JUnit 5 (Jupiter +
 platform launcher) and Spock; byte-buddy and objenesis enable Spock class

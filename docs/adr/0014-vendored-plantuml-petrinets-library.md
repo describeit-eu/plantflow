@@ -23,9 +23,9 @@ has no `dot` binary, and `plantuml-mit` bundles the Smetana engine, hence the
 ## Decision
 
 - The plantuml-petrinets library v0.1.2 (MIT Licence, author Eden_06) is vendored
-  **byte-verbatim** as a `cli` classpath resource:
-  `cli/src/main/resources/eu/describeit/plantflow/cli/render/plantuml-petrinets.iuml`.
-  It is not a Maven dependency; `core` gains nothing. Its author/licence header
+  **byte-verbatim** as a `core` classpath resource:
+  `core/src/main/resources/eu/describeit/plantflow/render/plantuml-petrinets.iuml`.
+  It is not a Maven dependency. Its author/licence header
   stays inside the file as attribution. Byte-verbatim is pinned by
   `VendoredPetrinetsLibrarySpec` (SHA-256 below) so a future edit is a deliberate act.
 - Provenance of the vendored file (upstream `main`, the version the README and the
@@ -36,7 +36,8 @@ has no `dot` binary, and `plantuml-mit` bundles the Smetana engine, hence the
   - git blob: `c4dfa73f743e899337480285c70329d872239ce9`
   - size: 4759 bytes, LF line endings
   - SHA-256: `37de5e46413800205451a6cb48e2e4f88c14bdfab9958d0b4665a581fea40b23`
-- The generator (`PetriNetSourceGenerator` in `cli`'s render package, ticket #92,
+- The generator (`PetriNetSourceGenerator` in `core`'s
+  `eu.describeit.plantflow.render` package, ticket #92,
   reworked by ticket #93) is a pure function `PetriNetStructure` → petrinet PlantUML
   source `String`, deterministic (same net → identical text). It emits one
   `@startuml` block containing `!pragma layout smetana`, the vendored library's macro
@@ -112,7 +113,8 @@ has no `dot` binary, and `plantuml-mit` bundles the Smetana engine, hence the
     PlantUML 1.2026.10 draw a yellow deprecation note at the top of the SVG. Accepted
     for v1 (the vendored file is byte-pinned); removing it would mean editing the
     vendored resource, which the SHA-256 pin forbids.
-- The `Petri Net Renderer` (`PetriNetRenderer` in `cli`'s render package, ticket #93)
+- The `Petri Net Renderer` (`PetriNetRenderer` in `core`'s
+  `eu.describeit.plantflow.render` package, ticket #93)
   composes this generator with the existing `PlantUmlRenderer` into the existing
   render outcome (SVG, or error with 1-based line + message); the generate-then-
   render two-step stays internal — there is no CLI flag to print the intermediate

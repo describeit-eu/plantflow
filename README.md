@@ -1,7 +1,8 @@
 # plantflow
 
 The repository is split into three Gradle subprojects: `core` holds the
-workflow-engine library, `cli` the `plantflow` command-line tool that depends
+workflow-engine library and the `eu.describeit.plantflow.render` package
+(PlantUML rendering), `cli` the `plantflow` command-line tool that depends
 on it, and `ui` the standalone PlantFlow-branded web UI. `./gradlew build`
 from the root builds all of them: the root `build` lifecycle task depends on
 `:ui:build`, so the UI production build (`npm ci` + `nuxt build` into
@@ -280,8 +281,9 @@ or an extra positional argument — exit `2` with the usage message.
 ### `serve`
 
 Starts the **Render Server** ([ADR-0013](docs/adr/0013-diagram-preview-rendered-by-cli-render-server.md)):
-a long-running HTTP server (JDK built-in HTTP server, MIT-licensed
-`plantuml-mit` library in `cli` only) that renders PlantUML source to SVG,
+a long-running HTTP server (JDK built-in HTTP server, rendering through the
+MIT-licensed `plantuml-mit` library in `core`'s
+`eu.describeit.plantflow.render` package) that renders PlantUML source to SVG,
 e.g. for the web UI's Diagram Preview. Render only: no Activity Diagram
 validation is applied, so any diagram PlantUML accepts is rendered. The
 server prints its listening address and runs until interrupted (Ctrl+C

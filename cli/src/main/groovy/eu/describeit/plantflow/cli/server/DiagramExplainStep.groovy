@@ -1,6 +1,6 @@
 package eu.describeit.plantflow.cli.server
 
-import eu.describeit.plantflow.cli.render.PlantUmlExplainer
+import eu.describeit.plantflow.render.PlantUmlExplainer
 import groovy.transform.CompileStatic
 
 /**

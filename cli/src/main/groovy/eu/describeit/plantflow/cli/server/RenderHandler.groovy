@@ -4,8 +4,8 @@ import com.fasterxml.jackson.core.JsonProcessingException
 import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpHandler
 import eu.describeit.plantflow.Marshaller
-import eu.describeit.plantflow.cli.render.RenderEnvelope
-import eu.describeit.plantflow.cli.render.RenderOutcome
+import eu.describeit.plantflow.render.RenderEnvelope
+import eu.describeit.plantflow.render.RenderOutcome
 import groovy.transform.CompileStatic
 
 /**

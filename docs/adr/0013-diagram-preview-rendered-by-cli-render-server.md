@@ -15,6 +15,10 @@ Petri Net Preview as two tabs. Amended again in place by spec #104 (tickets
 (tickets #112–#118): the bundled `POST /api/render` is replaced by three
 per-artifact POST endpoints plus GET routes serving the OpenAPI contract and a
 Swagger UI (below); the former contracts survive only as amendment history.
+Amended once more in place: the render package moved from `cli` to `core`
+(`eu.describeit.plantflow.render`, together with the `plantuml-mit` dependency
+and the vendored plantuml-petrinets resource, ADR-0014); the Render Server and
+the `render` subcommand stay in `cli` and consume it from `core`.
 
 ## Context
 
@@ -91,7 +95,7 @@ envelopes plus a third top-level property, always last:
 - The explanation is computed from the raw posted `source` by its own
   independent PlantUML parse (not from the compiled Petri net), sequentially
   after the two artifact renders, with no fail-fast, through the new
-  `PlantUmlExplainer` seam in `cli` (`render` package) — which enforces the
+  `PlantUmlExplainer` seam in `core` (`eu.describeit.plantflow.render` package) — which enforces the
   same `SANDBOX` security profile before every explain, so a `!include` /
   `!includeurl` in the source is not followed while being explained.
 - 400/405/413 keep the flat `{"error": {"message": ...}}` bodies without an
@@ -145,8 +149,8 @@ preview tabs are fed by the three responses.
 ## Considered Options
 
 - **In-browser `@plantuml/core`**: no server and the UI stays standalone;
-  rejected in favour of keeping PlantUML on the JVM side, in `cli` next to the
-  engine.
+  rejected in favour of keeping PlantUML on the JVM side, in `core` next to the
+  engine (the render package moved there from `cli`; see Status).
 - **Nitro spawning a one-shot `plantflow render` per request**: no long-running
   process, but every debounced edit would pay JVM start-up.
 - **Public PlantUML server**: no setup, but sends diagrams off-site.
@@ -155,8 +159,9 @@ preview tabs are fed by the three responses.
 
 - The `/editor` preview works only while `plantflow serve` is running; the UI
   shows a "Render Server unavailable" notice otherwise.
-- `cli` gains an HTTP surface and a PlantUML dependency; `core` stays free of
-  rendering.
+- `cli` gains an HTTP surface; `core` hosts the render package
+  (`eu.describeit.plantflow.render`) and the PlantUML-MIT dependency, shared by
+  the Render Server and the `render` subcommand.
 - The GPL `net.sourceforge.plantuml:plantuml` artifact must not be used, to stay
   compatible with the repository's MIT licence.
 - Amended by spec #97: every `/api/render` request now pays parse + compile +

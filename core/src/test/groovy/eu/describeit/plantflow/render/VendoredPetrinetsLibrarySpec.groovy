@@ -1,4 +1,4 @@
-package eu.describeit.plantflow.cli.render
+package eu.describeit.plantflow.render
 
 import java.security.MessageDigest
 

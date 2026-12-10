@@ -1,46 +1,33 @@
 package eu.describeit.plantflow.cli
 
 import eu.describeit.plantflow.Marshaller
-import eu.describeit.plantflow.cli.render.RenderEnvelope
-import eu.describeit.plantflow.cli.render.PlantUmlRenderer
+import eu.describeit.plantflow.render.RenderEnvelope
+import eu.describeit.plantflow.render.RenderSpecSupport
+import eu.describeit.plantflow.render.PlantUmlRenderer
 import eu.describeit.plantflow.engine.Marking
 import eu.describeit.plantflow.engine.Place
 import eu.describeit.plantflow.engine.Token
 import groovy.cli.picocli.OptionAccessor
-import spock.lang.Specification
-import spock.lang.TempDir
+import net.sourceforge.plantuml.security.SecurityProfile
+import net.sourceforge.plantuml.security.SecurityUtils
 
-import java.lang.reflect.InvocationTargetException
-import java.lang.reflect.Method
-import java.nio.file.Path
 import java.util.concurrent.TimeUnit
 
 /**
  * Shared base for the CLI behavioural specs. Drives the primary test seam
  * {@code PlantFlowCli.execute(args, out, err)} with .puml files in a temp
- * directory and offers stdout/stderr/JSON assertion helpers, shared diagram
- * fixtures and reflection/parse utilities for the unit-level seams.
+ * directory and offers stdout/stderr/JSON assertion helpers for the CLI-level
+ * seams; the shared diagram fixtures, sandbox-escape sources and reflection
+ * utilities live in the render specs' base {@link RenderSpecSupport}.
  */
-abstract class CliSpecSupport extends Specification {
+abstract class CliSpecSupport extends RenderSpecSupport {
 
     // --- shared diagram fixtures ----------------------------------------------------
 
-    protected static final String SEQUENTIAL_PUML = '@startuml\nstart\n:Hello world;\n:groovy goodness;\nend\n@enduml'
-    protected static final String CONDITIONAL_PUML = '@startuml\nstart\nif (approved?) then (yes)\n  :approve;\nelse (no)\n  :reject;\nendif\nend\n@enduml'
     protected static final String FORK_JOIN_PUML = '@startuml\nstart\nfork\n  :branch a;\nfork again\n  :branch b;\nend fork\n:after join;\nend\n@enduml'
     protected static final String REPEAT_PUML = '@startuml\nstart\nrepeat\n  :iterate;\nrepeat while (more?) is (yes) not (no)\n:done;\nend\n@enduml'
     protected static final String SWITCH_PUML = '@startuml\nstart\nswitch (mode?)\ncase (fast)\n  :quick;\ncase (slow)\n  :thorough;\nendswitch\nend\n@enduml'
     protected static final String INFINITE_PUML = '@startuml\nstart\nrepeat\n  :spin;\nrepeat while (true) is (true)\n-[hidden]->\ndetach\nend\n@enduml'
-    protected static final String INVALID_PUML = '@startuml\nstart\n:do something;\n@enduml'
-    /** A PlantUML syntax error on line 3 ({@code :bar} misses its semicolon). */
-    protected static final String SYNTAX_ERROR_PUML = '@startuml\nstart\n:foo;\n:bar\nend\n@enduml'
-    /** Marker text of a local file the Render Server must never leak through {@code !include} (ticket #84). */
-    protected static final String SECRET_TEXT = 'TOPSECRET-12345'
-    /** A diagram source whose {@code !includeurl} fetches a remote file — refused under the enforced {@code SANDBOX} profile (ticket #84). */
-    protected static final String INCLUDEURL_SOURCE = '@startuml\n!includeurl http://127.0.0.1:1/remote.puml\n:action;\n@enduml'
-
-    @TempDir
-    Path tempDir
 
     protected ByteArrayOutputStream outBuffer
     protected ByteArrayOutputStream errBuffer
@@ -59,12 +46,6 @@ abstract class CliSpecSupport extends Specification {
 
     protected int runCli(String... args) {
         PlantFlowCli.execute(args as String[], new PrintStream(outBuffer), new PrintStream(errBuffer))
-    }
-
-    protected File writePuml(String name, String content) {
-        File file = tempDir.resolve(name).toFile()
-        file.text = content
-        return file
     }
 
     /** Writes {@code content} to a .puml file in the temp dir and runs {@code subcommand} on it. */
@@ -167,6 +148,16 @@ abstract class CliSpecSupport extends Specification {
         assert stderr().isEmpty()
         assert stdout().trim().startsWith('<svg')
         labels.each { String label -> assert stdout().contains(label) }
+    }
+
+    /**
+     * Asserts a render that ran while a permissive profile was active (see
+     * {@link RenderSpecSupport#installPermissiveProfile}) still succeeded sandboxed: the SVG success
+     * shape with the given labels, and the {@code SANDBOX} profile restored afterwards.
+     */
+    protected void assertSandboxedRenderSuccess(int exitCode, String... labels) {
+        assertSvgSuccess(exitCode, *labels)
+        assert SecurityUtils.getSecurityProfile() == SecurityProfile.SANDBOX
     }
 
     /** Asserts a failed render: exit 1, the given fragments on stderr, and no SVG on stdout. */
@@ -510,22 +501,6 @@ abstract class CliSpecSupport extends Specification {
         return runWithClasspath(writePuml(fileName, content), json, classpath)
     }
 
-    // --- ticket #84: fixtures and seams for the enforced SANDBOX security profile ----------
-
-    /** A diagram source whose {@code !include} reads the given local file — refused under the enforced {@code SANDBOX} profile (ticket #84). */
-    protected static String includeLocalFileSource(File file) {
-        return "@startuml\n!include ${file.absolutePath}\n:action;\n@enduml"
-    }
-
-    /**
-     * A source with a sandbox-escaping directive — a {@code !include} of a local file holding
-     * {@link #SECRET_TEXT}, or a {@code !includeurl} fetch — that the enforced {@code SANDBOX}
-     * profile must refuse (ticket #84; re-verified for render by ticket #91).
-     */
-    protected String sandboxEscapeSource(boolean useLocalFile) {
-        return useLocalFile ? includeLocalFileSource(writePuml('secret.txt', SECRET_TEXT)) : INCLUDEURL_SOURCE
-    }
-
     // --- forked-JVM helpers ---------------------------------------------------------------
 
     /** Forks a plantflow JVM (test classpath, {@link PlantFlowCli} main class) with {@code args}; the caller must terminate it via {@link #killProcess}. */
@@ -565,20 +540,6 @@ abstract class CliSpecSupport extends Specification {
     /** Asserts the ids of the produced Tokens of a Firing recorded by {@link FiringTrace#record}. */
     protected static void assertProducedIds(Map<String, Object> firing, List<String> expectedIds) {
         assert (firing.produced as List<Map<String, Object>>)*.id == expectedIds
-    }
-
-    /** Invokes a private static method of {@code owner} via reflection, unwrapping the invocation cause. */
-    protected static Object invokeStatic(Class<?> owner, String name, Object... args) {
-        // a single explicitly-cast null argument arrives as a null varargs array; treat it as one null argument
-        Object[] arguments = args == null ? [null] as Object[] : args
-        Method method = owner.getDeclaredMethods().find { Method m -> m.name == name && m.parameterCount == arguments.length }
-        assert method != null: "no private static method '${name}' with ${arguments.length} parameters on ${owner.simpleName}"
-        method.accessible = true
-        try {
-            return method.invoke(null, arguments)
-        } catch (InvocationTargetException e) {
-            throw e.cause
-        }
     }
 
     /** A File with stubbed isFile()/canRead(), e.g. to simulate an unreadable file. */

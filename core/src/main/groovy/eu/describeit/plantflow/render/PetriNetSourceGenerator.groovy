@@ -1,4 +1,4 @@
-package eu.describeit.plantflow.cli.render
+package eu.describeit.plantflow.render
 
 import eu.describeit.plantflow.engine.IncidenceMatrix
 import eu.describeit.plantflow.engine.PetriNetStructure
@@ -39,7 +39,7 @@ import java.util.regex.Pattern
 class PetriNetSourceGenerator {
 
     /** The vendored plantuml-petrinets library as a cli classpath resource (ADR-0014 provenance). */
-    static final String LIBRARY_RESOURCE_PATH = '/eu/describeit/plantflow/cli/render/plantuml-petrinets.iuml'
+    static final String LIBRARY_RESOURCE_PATH = '/eu/describeit/plantflow/render/plantuml-petrinets.iuml'
 
     private static final String STARTUML = '@startuml'
     private static final String ENDUML = '@enduml'

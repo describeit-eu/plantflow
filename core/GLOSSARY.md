@@ -1,6 +1,6 @@
 # Core: Workflow Engine
 
-Coloured Petri Net (CPN) engine generated from PlantUML activity diagrams to execute, trace, and verify state transitions.
+Coloured Petri Net (CPN) engine generated from PlantUML activity diagrams to execute, trace, and verify state transitions, plus the `eu.describeit.plantflow.render` package that renders Activity Diagrams and Petri nets to SVG.
 
 ## Language
 
@@ -135,3 +135,7 @@ _Avoid_: Case clause, match arm
 **Endswitch Merge Place**:
 The Place representing the convergence point (`endswitch`) where the Case Branch paths rejoin before continuing execution.
 _Avoid_: Switch join, endswitch node, case merge
+
+**Petri Net Renderer**:
+The `core` component (`eu.describeit.plantflow.render`) that renders a compiled Petri net (`PetriNetStructure`) as an SVG: `PetriNetSourceGenerator` generates the net's PlantUML source and `PetriNetRenderer` renders that text through the PlantUML renderer. Distinct from the **Render Server** in the CLI, which renders raw PlantUML source over HTTP.
+_Avoid_: Net visualizer, graph renderer
