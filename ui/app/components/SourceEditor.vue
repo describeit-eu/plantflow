@@ -90,7 +90,7 @@ onBeforeUnmount(() => {
 }
 
 .source-editor :deep(.cm-explanation-ghost) {
-  margin-left: 2ch;
+  margin-left: 1ch;
   color: #5f8a74;
   font-style: normal;
   font-family: ui-monospace, 'Cascadia Mono', Menlo, monospace;
