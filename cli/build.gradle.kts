@@ -13,6 +13,7 @@ val logbackVersion = rootProject.extra["logbackVersion"] as String
 val picocliVersion = rootProject.extra["picocliVersion"] as String
 val plantumlVersion = rootProject.extra["plantumlVersion"] as String
 val swaggerUiVersion = rootProject.extra["swaggerUiVersion"] as String
+val jacksonVersion = rootProject.extra["jacksonVersion"] as String
 
 application {
   mainClass = "eu.describeit.plantflow.cli.PlantFlowCli"
@@ -39,6 +40,9 @@ dependencies {
   implementation("ch.qos.logback:logback-classic:${logbackVersion}")
 
   testImplementation(testFixtures(project(":core")))
+
+  // YAML parsing of the committed OpenAPI document in the contract conformance spec (spec #111, ticket #115)
+  testImplementation("com.fasterxml.jackson.dataformat:jackson-dataformat-yaml:$jacksonVersion")
 }
 
 tasks.processResources {

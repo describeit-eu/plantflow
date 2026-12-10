@@ -248,6 +248,12 @@ paths:
             text/html:
               schema:
                 type: string
+        '405':
+          description: Method not allowed (only GET is registered).
+          content:
+            application/json:
+              schema:
+                $ref: './schemas/ErrorResponse.schema.json'
 components:
   schemas:
     RenderRequest:
