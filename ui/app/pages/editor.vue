@@ -2,7 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { SAMPLE_DIAGRAM } from '../lib/sampleDiagram'
 import { createRenderScheduler, SequenceTracker } from '../lib/renderPipeline'
-import { buildLineExplanations } from '../lib/lineExplanations'
+import { buildGhostTexts } from '../lib/ghostText'
 import { sanitizeSvg } from '../lib/sanitizeSvg'
 import { createSourceNavigator, type LabeledTextElement, type SelectionRange } from '../lib/sourceNavigator'
 import { routePreviewClick } from '../lib/previewClick'
@@ -43,7 +43,7 @@ const sequences = new SequenceTracker()
 
 const isExplanationTab = computed(() => activeTab.value === 'explanation')
 const explanation = computed<ExplanationEntry[]>(() => artifacts.value?.explanation ?? [])
-const lineExplanations = computed(() => buildLineExplanations(explanation.value))
+const ghostTexts = computed(() => buildGhostTexts(explanation.value))
 const activeArtifact = computed(() => {
   const tab = activeTab.value
   if (tab === 'explanation' || artifacts.value === null) return null
@@ -128,7 +128,7 @@ function onPreviewClick(event: MouseEvent): void {
         <h2 class="pane-title">Source</h2>
         <div class="editor-host">
           <ClientOnly>
-            <SourceEditor ref="sourceEditor" v-model="source" :line-explanations="lineExplanations" />
+            <SourceEditor ref="sourceEditor" v-model="source" :ghost-texts="ghostTexts" />
           </ClientOnly>
         </div>
       </section>
