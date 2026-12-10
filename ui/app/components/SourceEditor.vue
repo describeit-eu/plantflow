@@ -1,13 +1,14 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref } from 'vue'
+import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { EditorState } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
 import { basicSetup } from 'codemirror'
-import { applySourceNavigation, explanationHoverTooltip, navigationHighlightField } from '../lib/editorNavigation'
+import { applyGhostTexts, applySourceNavigation, ghostTextField, navigationHighlightField } from '../lib/editorNavigation'
+import type { LineGhostText } from '../lib/ghostText'
 import type { SelectionRange } from '../lib/sourceNavigator'
 
-const props = withDefaults(defineProps<{ modelValue: string; lineExplanations?: ReadonlyMap<number, string> }>(), {
-  lineExplanations: () => new Map(),
+const props = withDefaults(defineProps<{ modelValue: string; ghostTexts?: ReadonlyMap<number, LineGhostText> }>(), {
+  ghostTexts: () => new Map(),
 })
 const emit = defineEmits<{ 'update:modelValue': [value: string] }>()
 
@@ -40,14 +41,22 @@ onMounted(() => {
         basicSetup,
         editorTheme,
         navigationHighlightField,
-        explanationHoverTooltip(() => props.lineExplanations),
+        ghostTextField,
         EditorView.updateListener.of((update) => {
           if (update.docChanged) emit('update:modelValue', update.state.doc.toString())
         }),
       ],
     }),
   })
+  applyGhostTexts(view, props.ghostTexts)
 })
+
+watch(
+  () => props.ghostTexts,
+  (ghosts) => {
+    if (view) applyGhostTexts(view, ghosts)
+  },
+)
 
 onBeforeUnmount(() => {
   view?.destroy()
@@ -80,14 +89,20 @@ onBeforeUnmount(() => {
   border-radius: 2px;
 }
 
-.source-editor :deep(.cm-explanation-tooltip) {
-  max-width: 26rem;
-  padding: 0.35rem 0.6rem;
-  border: 1px solid #2e7d5b;
-  border-radius: 6px;
-  background: #143723;
+.source-editor :deep(.cm-explanation-ghost) {
+  margin-left: 2ch;
+  color: #5f8a74;
+  font-style: normal;
+  font-family: ui-monospace, 'Cascadia Mono', Menlo, monospace;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: clip;
+  max-width: 62ch;
+  cursor: default;
+}
+
+.source-editor :deep(.cm-explanation-ghost:hover) {
   color: #b9d9c6;
-  font-size: 0.8rem;
-  white-space: pre-wrap;
+  cursor: pointer;
 }
 </style>
