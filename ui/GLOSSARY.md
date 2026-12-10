@@ -8,9 +8,13 @@ The PlantFlow web UI, where users edit an Activity Diagram's PlantUML source nex
 The `diagram` tab (default) of the `/editor` preview pane: the blind PlantUML render of the Activity Diagram currently being edited, fed by the `POST /api/diagram/render` response through the same-origin proxy (spec #111).
 _Avoid_: Diagram image, render, viewer
 
+**Explanation Ghost Text**:
+The muted, non-editable end-of-line decoration shown on every explained line of the source editor in `/editor`: a `// ` prefix plus the `explain` text of the `explanation` array entry whose 1-based `lineNumber` matches the line (several entries on one line joined with ` · `, the joined text capped at 60 characters with a `…` ellipsis), styled like an inline comment in the gutter green. It clears on every edit and reappears only with fresh explanation data. Fed by the `POST /api/diagram/explain` response of the same debounced edit as the Explanation Preview.
+_Avoid_: Inline comment, ghost annotation, line decoration
+
 **Explanation Hover**:
-The tooltip shown when hovering a line of the source editor in `/editor`: the `explain` text of the `explanation` array entry whose 1-based `lineNumber` matches the hovered line (several entries on one line are joined newline-separated); lines without an entry show no tooltip. Fed by the `POST /api/diagram/explain` response of the same debounced edit as the Explanation Preview.
-_Avoid_: Tooltip, hover popup, line annotation
+The full untruncated explanation revealed when hovering the Explanation Ghost Text on a source line in `/editor`: the browser-native `title` tooltip of the ghost widget, showing the `explain` texts of the matching `explanation` entries joined newline-separated; hovering anywhere else on the line shows nothing.
+_Avoid_: Line tooltip, hover popup, ghost tooltip
 
 **Explanation Preview**:
 The `explanation` tab ("Explanation") of the `/editor` preview pane: PlantUML's line-by-line explanation of the Activity Diagram currently being edited, fed by the bare JSON array of the `POST /api/diagram/explain` response (spec #104, spec #111) — each entry's input line(s), explanation text and 1-based line number when present, error entries shown as error text. Distinct from the Diagram Preview and Petri Net Preview, which show rendered SVGs.
