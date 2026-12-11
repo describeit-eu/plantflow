@@ -84,7 +84,7 @@ tasks {
     group = "verification"
     description = "Runs the no-comments ratchet lint (npm run lint): fails when comment lines exceed lint/no-comments-baseline.json."
     args.set(listOf("run", "lint"))
-    dependsOn(npmCi)
+    dependsOn(npmCi, copyExampleDiagrams)
     inputs.file("package.json")
     inputs.dir("app")
     inputs.dir("server")
