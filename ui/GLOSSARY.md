@@ -9,16 +9,12 @@ The `diagram` tab (default) of the `/editor` preview pane: the blind PlantUML re
 _Avoid_: Diagram image, render, viewer
 
 **Explanation Ghost Text**:
-The muted, non-editable end-of-line decoration shown on every explained line of the source editor in `/editor`: a `// ` prefix plus the `explain` text of the `explanation` array entry whose 1-based `lineNumber` matches the line (several entries on one line joined with ` · `, truncated with a `…` ellipsis when the ghost does not fit the editor pane width), styled like an inline comment in a muted green. It clears on every edit and reappears only with fresh explanation data. Fed by the `POST /api/diagram/explain` response of the same debounced edit as the Explanation Preview.
+The muted, non-editable end-of-line decoration shown on every explained line of the source editor in `/editor`: a `// ` prefix plus the `explain` text of the `explanation` array entry whose 1-based `lineNumber` matches the line (several entries on one line joined with ` · `, truncated with a `…` ellipsis when the ghost does not fit the editor pane width), styled like an inline comment in a muted green. It clears on every edit and reappears only with fresh explanation data. Fed by the `POST /api/diagram/explain` response of the same debounced edit.
 _Avoid_: Inline comment, ghost annotation, line decoration
 
 **Explanation Hover**:
 The full untruncated explanation revealed when hovering the Explanation Ghost Text on a source line in `/editor`: the browser-native `title` tooltip of the ghost widget, showing the `explain` texts of the matching `explanation` entries joined newline-separated; hovering anywhere else on the line shows nothing.
 _Avoid_: Line tooltip, hover popup, ghost tooltip
-
-**Explanation Preview**:
-The `explanation` tab ("Explanation") of the `/editor` preview pane: PlantUML's line-by-line explanation of the Activity Diagram currently being edited, fed by the bare JSON array of the `POST /api/diagram/explain` response (spec #104, spec #111) — each entry's input line(s), explanation text and 1-based line number when present, error entries shown as error text. Distinct from the Diagram Preview and Petri Net Preview, which show rendered SVGs.
-_Avoid_: Parse output, diagram notes, tooltip
 
 **Petri Net Preview**:
 The `petrinet` tab of the `/editor` preview pane: the compiled Petri net of the Activity Diagram currently being edited, fed by the `POST /api/petrinet/render` response through the same-origin proxy (spec #111). Distinct from the Diagram Preview, which shows the raw source's render.

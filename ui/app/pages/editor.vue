@@ -41,13 +41,11 @@ const scheduler = createRenderScheduler({
 })
 const sequences = new SequenceTracker()
 
-const isExplanationTab = computed(() => activeTab.value === 'explanation')
 const explanation = computed<ExplanationEntry[]>(() => artifacts.value?.explanation ?? [])
 const ghostTexts = computed(() => buildGhostTexts(explanation.value))
 const activeArtifact = computed(() => {
-  const tab = activeTab.value
-  if (tab === 'explanation' || artifacts.value === null) return null
-  return artifacts.value[tab]
+  if (artifacts.value === null) return null
+  return artifacts.value[activeTab.value]
 })
 const activeSvg = computed(() => {
   const artifact = activeArtifact.value
@@ -148,27 +146,7 @@ function onPreviewClick(event: MouseEvent): void {
             {{ tab.label }}
           </button>
         </div>
-        <div
-          v-if="isExplanationTab"
-          class="explanation-surface"
-          role="tabpanel"
-        >
-          <p v-if="explanation.length === 0" class="explanation-empty">
-            No explanation available for this source.
-          </p>
-          <div
-            v-for="(entry, index) in explanation"
-            :key="index"
-            class="explanation-entry"
-            :class="{ 'explanation-entry-error': entry.input.length === 0 }"
-          >
-            <pre v-if="entry.input.length > 0" class="explanation-input"><code>{{ entry.input.join('\n') }}</code></pre>
-            <p class="explanation-text">
-              <span v-if="entry.lineNumber !== undefined" class="explanation-line">Line {{ entry.lineNumber }}: </span>{{ entry.explain }}
-            </p>
-          </div>
-        </div>
-        <div v-else ref="previewSurface" class="preview-surface" v-html="activeSvg" @click="onPreviewClick" />
+        <div ref="previewSurface" class="preview-surface" v-html="activeSvg" @click="onPreviewClick" />
         <p v-if="activeError" class="preview-error">
           <template v-if="activeError.line !== null">Line {{ activeError.line }}: </template>{{ activeError.message }}
         </p>
@@ -312,58 +290,6 @@ function onPreviewClick(event: MouseEvent): void {
 .preview-surface :deep(text.preview-label-clickable:hover) {
   fill: #1d6b40;
   text-decoration: underline;
-}
-
-.explanation-surface {
-  flex: 1;
-  min-height: 0;
-  overflow: auto;
-  border: 1px solid #2e7d5b;
-  border-radius: 8px;
-  background: #fdfdfd;
-  padding: 0.5rem;
-  color: #1c2b22;
-}
-
-.explanation-empty {
-  margin: 0.5rem;
-  color: #5c6f64;
-  font-size: 0.9rem;
-}
-
-.explanation-entry {
-  padding: 0.4rem 0.6rem;
-  border-bottom: 1px solid #d7e4dc;
-}
-
-.explanation-entry:last-child {
-  border-bottom: none;
-}
-
-.explanation-entry-error {
-  border-left: 3px solid #b3452e;
-  background: #f9ece8;
-}
-
-.explanation-input {
-  margin: 0 0 0.25rem;
-  padding: 0.35rem 0.5rem;
-  border-radius: 6px;
-  background: #10241a;
-  color: #7ee2a8;
-  font-family: ui-monospace, 'Cascadia Mono', Menlo, monospace;
-  font-size: 0.8rem;
-  white-space: pre-wrap;
-}
-
-.explanation-text {
-  margin: 0;
-  font-size: 0.88rem;
-}
-
-.explanation-line {
-  font-weight: 600;
-  color: #1d6b40;
 }
 
 .preview-error {

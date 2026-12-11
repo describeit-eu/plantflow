@@ -40,8 +40,7 @@ a hover popup.
 - Hovering the ghost itself reveals the full untruncated text through a
   **native `title` attribute** on the widget DOM, set **only when the
   visible ghost is truncated**; hovering anywhere else on the line shows
-  nothing. The full text also remains available without hover in the
-  Explanation Preview tab.
+  nothing.
 - Ghost decorations **clear on every document edit** and rebuild only when a
   fresh explanation map arrives, so a ghost never attaches to the wrong line
   while typing.
