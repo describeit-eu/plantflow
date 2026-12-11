@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   buildGhostTexts,
-  GHOST_CAP,
+  fitGhostText,
   GHOST_ELLIPSIS,
   GHOST_JOIN,
   GHOST_PREFIX,
@@ -15,8 +15,8 @@ describe('buildGhostTexts', () => {
       { input: ['start'], explain: 'starts the workflow', lineNumber: 2 },
     ]
     const result = buildGhostTexts(explanation)
-    expect(result.get(1)).toEqual({ ghost: '// starts the diagram', tooltip: 'starts the diagram' })
-    expect(result.get(2)).toEqual({ ghost: '// starts the workflow', tooltip: 'starts the workflow' })
+    expect(result.get(1)).toEqual({ ghost: '// starts the diagram', tooltip: 'starts the diagram', truncated: false })
+    expect(result.get(2)).toEqual({ ghost: '// starts the workflow', tooltip: 'starts the workflow', truncated: false })
   })
 
   it('joins several entries on one line with " · " in the ghost and newline in the tooltip, preserving order', () => {
@@ -29,49 +29,19 @@ describe('buildGhostTexts', () => {
     expect(result.get(2)).toEqual({
       ghost: `// first note${GHOST_JOIN}second note${GHOST_JOIN}third note`,
       tooltip: 'first note\nsecond note\nthird note',
+      truncated: false,
     })
   })
 
-  it('caps the joined explanation text at 60 characters: exactly 60 is unchanged', () => {
-    const text60 = 'a'.repeat(60)
+  it('does not cap the ghost text: even very long explanations render in full, marked untruncated', () => {
+    const longText = 'x'.repeat(200)
     const explanation: ExplanationEntry[] = [
-      { input: ['x'], explain: text60, lineNumber: 1 },
+      { input: ['x'], explain: longText, lineNumber: 1 },
     ]
     const result = buildGhostTexts(explanation)
-    expect(result.get(1)!.ghost).toBe(`${GHOST_PREFIX}${text60}`)
-    expect(result.get(1)!.tooltip).toBe(text60)
-  })
-
-  it('truncates 61 characters to 60 plus a single ellipsis in the ghost; the tooltip stays full', () => {
-    const text61 = 'b'.repeat(61)
-    const explanation: ExplanationEntry[] = [
-      { input: ['x'], explain: text61, lineNumber: 1 },
-    ]
-    const result = buildGhostTexts(explanation)
-    expect(result.get(1)!.ghost).toBe(`${GHOST_PREFIX}${'b'.repeat(60)}${GHOST_ELLIPSIS}`)
-    expect(result.get(1)!.tooltip).toBe(text61)
-  })
-
-  it('counts the cap on explanation text only, not the // prefix', () => {
-    expect(GHOST_CAP).toBe(60)
-    const text60 = 'c'.repeat(60)
-    const explanation: ExplanationEntry[] = [
-      { input: ['x'], explain: text60, lineNumber: 1 },
-    ]
-    const result = buildGhostTexts(explanation)
-    expect(result.get(1)!.ghost.length).toBe(GHOST_PREFIX.length + 60)
-  })
-
-  it('applies the cap to the joined multi-entry text, not per entry', () => {
-    const explanation: ExplanationEntry[] = [
-      { input: ['x'], explain: 'd'.repeat(40), lineNumber: 1 },
-      { input: ['x'], explain: 'e'.repeat(40), lineNumber: 1 },
-    ]
-    const result = buildGhostTexts(explanation)
-    const joined = `${'d'.repeat(40)}${GHOST_JOIN}${'e'.repeat(40)}`
-    expect(joined.length).toBeGreaterThan(60)
-    expect(result.get(1)!.ghost).toBe(`${GHOST_PREFIX}${joined.slice(0, 60)}${GHOST_ELLIPSIS}`)
-    expect(result.get(1)!.tooltip).toBe(`${'d'.repeat(40)}\n${'e'.repeat(40)}`)
+    expect(result.get(1)!.ghost).toBe(`${GHOST_PREFIX}${longText}`)
+    expect(result.get(1)!.tooltip).toBe(longText)
+    expect(result.get(1)!.truncated).toBe(false)
   })
 
   it('skips entries without a lineNumber (error entries)', () => {
@@ -108,5 +78,37 @@ describe('buildGhostTexts', () => {
     const result = buildGhostTexts(explanation)
     expect(result.get(1)!.tooltip).toBe('alpha\nbeta\ngamma')
     expect(result.get(1)!.ghost).toBe(`// alpha${GHOST_JOIN}beta${GHOST_JOIN}gamma`)
+  })
+})
+
+describe('fitGhostText', () => {
+  const entry = { ghost: '// abcdefghij', tooltip: 'abcdefghij', truncated: false }
+
+  it('returns the entry unchanged when it fits within the available width', () => {
+    expect(fitGhostText(entry, 13)).toEqual(entry)
+    expect(fitGhostText(entry, 100)).toEqual(entry)
+    expect(fitGhostText(entry, Number.POSITIVE_INFINITY)).toEqual(entry)
+  })
+
+  it('cuts the ghost to the available width with a single ellipsis and marks it truncated', () => {
+    const fitted = fitGhostText(entry, 8)!
+    expect(fitted.ghost).toBe(`// abcd${GHOST_ELLIPSIS}`)
+    expect(fitted.ghost.length).toBe(8)
+    expect(fitted.tooltip).toBe('abcdefghij')
+    expect(fitted.truncated).toBe(true)
+  })
+
+  it('keeps the tooltip and forces truncated when the entry was already truncated', () => {
+    const capped = { ghost: `${GHOST_PREFIX}${'x'.repeat(60)}${GHOST_ELLIPSIS}`, tooltip: 'full', truncated: true }
+    const fitted = fitGhostText(capped, 10)!
+    expect(fitted.ghost.length).toBe(10)
+    expect(fitted.ghost.endsWith(GHOST_ELLIPSIS)).toBe(true)
+    expect(fitted.tooltip).toBe('full')
+    expect(fitted.truncated).toBe(true)
+  })
+
+  it('returns null when there is no room at all, so no widget adds scroll width', () => {
+    expect(fitGhostText(entry, 0)).toBeNull()
+    expect(fitGhostText(entry, -5)).toBeNull()
   })
 })

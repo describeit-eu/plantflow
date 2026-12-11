@@ -87,8 +87,8 @@ describe('ghostTextField', () => {
   it('renders a ghost widget at the end of each explained line only', () => {
     view = createEditor()
     applyGhostTexts(view, ghostsFor({
-      2: { ghost: '// starts the workflow', tooltip: 'starts the workflow' },
-      3: { ghost: '// explains receive', tooltip: 'explains receive' },
+      2: { ghost: '// starts the workflow', tooltip: 'starts the workflow', truncated: false },
+      3: { ghost: '// explains receive', tooltip: 'explains receive', truncated: false },
     }))
     const ghosts = ghostElements()
     expect(ghosts).toHaveLength(2)
@@ -102,19 +102,24 @@ describe('ghostTextField', () => {
     expect(view.state.doc.lineAt(line3.to).number).toBe(3)
   })
 
-  it('sets the title attribute to the full untruncated tooltip text', () => {
+  it('sets the title attribute to the full untruncated tooltip text only when the ghost is truncated', () => {
     view = createEditor()
     applyGhostTexts(view, ghostsFor({
-      2: { ghost: '// starts the workflow', tooltip: 'starts the workflow' },
+      2: { ghost: '// starts the workflow', tooltip: 'starts the workflow', truncated: false },
+      3: { ghost: `// ${'x'.repeat(60)}…`, tooltip: 'x'.repeat(200), truncated: true },
     }))
-    const ghost = ghostElements()[0]
-    expect(ghost.title).toBe('starts the workflow')
+    const ghosts = ghostElements()
+    expect(ghosts).toHaveLength(2)
+    const untruncated = ghosts.find((el) => el.title === '')!
+    expect(untruncated.textContent).toBe('// starts the workflow')
+    const truncated = ghosts.find((el) => el.title !== '')!
+    expect(truncated.title).toBe('x'.repeat(200))
   })
 
   it('shows no ghost for unexplained lines', () => {
     view = createEditor()
     applyGhostTexts(view, ghostsFor({
-      2: { ghost: '// only line 2', tooltip: 'only line 2' },
+      2: { ghost: '// only line 2', tooltip: 'only line 2', truncated: false },
     }))
     const line1 = view.state.doc.line(1)
     const line1Text = view.dom.querySelector('.cm-line')!
@@ -126,8 +131,8 @@ describe('ghostTextField', () => {
   it('clears all ghost decorations on any document change', () => {
     view = createEditor()
     applyGhostTexts(view, ghostsFor({
-      2: { ghost: '// starts', tooltip: 'starts' },
-      3: { ghost: '// receive', tooltip: 'receive' },
+      2: { ghost: '// starts', tooltip: 'starts', truncated: false },
+      3: { ghost: '// receive', tooltip: 'receive', truncated: false },
     }))
     expect(ghostElements()).toHaveLength(2)
     view.dispatch({ changes: { from: 0, insert: ' ' } })
@@ -137,24 +142,23 @@ describe('ghostTextField', () => {
   it('rebuilds ghost decorations when a new map arrives via the effect', () => {
     view = createEditor()
     applyGhostTexts(view, ghostsFor({
-      2: { ghost: '// old', tooltip: 'old text' },
+      2: { ghost: '// old', tooltip: 'old text', truncated: false },
     }))
     expect(ghostElements().map((el) => el.textContent)).toEqual(['// old'])
     view.dispatch({ changes: { from: 0, insert: ' ' } })
     expect(ghostElements()).toHaveLength(0)
     applyGhostTexts(view, ghostsFor({
-      3: { ghost: '// fresh', tooltip: 'fresh text' },
+      3: { ghost: '// fresh', tooltip: 'fresh text', truncated: false },
     }))
     const ghosts = ghostElements()
     expect(ghosts).toHaveLength(1)
     expect(ghosts[0].textContent).toBe('// fresh')
-    expect(ghosts[0].title).toBe('fresh text')
   })
 
   it('leaves the document content unaffected (ghost is non-editable widget, not text)', () => {
     view = createEditor()
     applyGhostTexts(view, ghostsFor({
-      2: { ghost: '// ghost text', tooltip: 'tooltip' },
+      2: { ghost: '// ghost text', tooltip: 'tooltip', truncated: false },
     }))
     expect(view.state.doc.toString()).toBe(DOC)
     expect(view.state.sliceDoc()).toBe(DOC)
@@ -164,7 +168,7 @@ describe('ghostTextField', () => {
     view = createEditor()
     const longExplanation = 'x'.repeat(200)
     applyGhostTexts(view, ghostsFor({
-      2: { ghost: `// ${'x'.repeat(60)}…`, tooltip: longExplanation },
+      2: { ghost: `// ${'x'.repeat(60)}…`, tooltip: longExplanation, truncated: true },
     }))
     const scroller = view.dom.querySelector('.cm-scroller') as HTMLElement
     const content = view.dom.querySelector('.cm-content') as HTMLElement

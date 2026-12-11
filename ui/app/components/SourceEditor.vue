@@ -91,13 +91,12 @@ onBeforeUnmount(() => {
 
 .source-editor :deep(.cm-explanation-ghost) {
   margin-left: 1ch;
-  color: #5f8a74;
+  color: #344b3f;
   font-style: normal;
   font-family: ui-monospace, 'Cascadia Mono', Menlo, monospace;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: clip;
-  max-width: 62ch;
   cursor: default;
 }
 

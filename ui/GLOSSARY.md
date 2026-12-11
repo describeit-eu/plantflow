@@ -9,7 +9,7 @@ The `diagram` tab (default) of the `/editor` preview pane: the blind PlantUML re
 _Avoid_: Diagram image, render, viewer
 
 **Explanation Ghost Text**:
-The muted, non-editable end-of-line decoration shown on every explained line of the source editor in `/editor`: a `// ` prefix plus the `explain` text of the `explanation` array entry whose 1-based `lineNumber` matches the line (several entries on one line joined with ` · `, the joined text capped at 60 characters with a `…` ellipsis), styled like an inline comment in the gutter green. It clears on every edit and reappears only with fresh explanation data. Fed by the `POST /api/diagram/explain` response of the same debounced edit as the Explanation Preview.
+The muted, non-editable end-of-line decoration shown on every explained line of the source editor in `/editor`: a `// ` prefix plus the `explain` text of the `explanation` array entry whose 1-based `lineNumber` matches the line (several entries on one line joined with ` · `, truncated with a `…` ellipsis when the ghost does not fit the editor pane width), styled like an inline comment in a muted green. It clears on every edit and reappears only with fresh explanation data. Fed by the `POST /api/diagram/explain` response of the same debounced edit as the Explanation Preview.
 _Avoid_: Inline comment, ghost annotation, line decoration
 
 **Explanation Hover**:

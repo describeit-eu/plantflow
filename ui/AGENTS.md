@@ -8,10 +8,11 @@ on the left and a three-tab preview pane on the right (Diagram Preview, default,
 Petri Net Preview, and Explanation Preview), pre-filled with a built-in
 sample Activity Diagram. Every explained source line shows Explanation Ghost
 Text: a muted, non-editable end-of-line widget (`// ` prefix plus the
-`explain` texts joined with ` · `, capped at 60 characters with a `…`
-ellipsis) whose hover reveals the full untruncated text via a native `title`
-tooltip — the Explanation Hover (pure formatting in `app/lib/ghostText.ts`,
-CodeMirror glue in `app/lib/editorNavigation.ts`, ADR-0015). The previews come from the `restapi` Render Server
+`explain` texts joined with ` · `, truncated with a `…` ellipsis to fit the
+editor pane width) whose hover reveals the full untruncated text via a
+native `title` tooltip when the ghost is truncated — the Explanation Hover
+(pure formatting in `app/lib/ghostText.ts`, CodeMirror glue in
+`app/lib/editorNavigation.ts`, ADR-0015). The previews come from the `restapi` Render Server
 (started by the `cli` launcher's `plantflow serve`) through three same-origin Nitro proxies
 (`POST /api/diagram/render`, `POST /api/petrinet/render`,
 `POST /api/diagram/explain`, spec #111), fired in parallel per debounced edit,
