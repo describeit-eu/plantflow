@@ -1,9 +1,8 @@
-export type PreviewTabId = 'diagram' | 'petrinet' | 'explanation'
+export type PreviewTabId = 'diagram' | 'petrinet'
 
 export const PREVIEW_TABS: ReadonlyArray<{ id: PreviewTabId; label: string }> = [
   { id: 'diagram', label: 'Diagram' },
   { id: 'petrinet', label: 'Petri Net' },
-  { id: 'explanation', label: 'Explanation' },
 ]
 
 export const DEFAULT_PREVIEW_TAB: PreviewTabId = 'diagram'

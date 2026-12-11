@@ -4,12 +4,15 @@
 with default server-side rendering. `/` renders the PlantFlow-branded
 placeholder card with an "Open editor" link; `/editor` (spec #81, spec #97, spec #104, ADR-0013 as amended —
 `../docs/adr/`) is a split view with a client-only CodeMirror 6 source editor
-on the left and a three-tab preview pane on the right (Diagram Preview, default,
-Petri Net Preview, and Explanation Preview), pre-filled with a built-in
-sample Activity Diagram. Hovering a source line shows the Explanation Hover:
-a CodeMirror hover tooltip with the `explain` text of the `explanation` entry
-whose 1-based `lineNumber` matches the line (pure mapping in
-`app/lib/lineExplanations.ts`, CodeMirror glue in `app/lib/editorNavigation.ts`). The previews come from the `restapi` Render Server
+on the left and a two-tab preview pane on the right (Diagram Preview, default,
+and Petri Net Preview), pre-filled with a built-in
+sample Activity Diagram. Every explained source line shows Explanation Ghost
+Text: a muted, non-editable end-of-line widget (`// ` prefix plus the
+`explain` texts joined with ` · `, truncated with a `…` ellipsis to fit the
+editor pane width) whose hover reveals the full untruncated text via a
+native `title` tooltip when the ghost is truncated — the Explanation Hover
+(pure formatting in `app/lib/ghostText.ts`, CodeMirror glue in
+`app/lib/editorNavigation.ts`, ADR-0015). The previews come from the `restapi` Render Server
 (started by the `cli` launcher's `plantflow serve`) through three same-origin Nitro proxies
 (`POST /api/diagram/render`, `POST /api/petrinet/render`,
 `POST /api/diagram/explain`, spec #111), fired in parallel per debounced edit,
@@ -31,10 +34,13 @@ cases.
 
 ## Domain
 
-Context glossary: `GLOSSARY.md` (Diagram Preview, Preview Label, Hyperlink,
+Context glossary: `GLOSSARY.md` (Diagram Preview, Explanation Ghost Text,
+Explanation Hover, Preview Label, Hyperlink,
 Source Navigation); engine and CLI terms come from `../core/GLOSSARY.md` and
-`../cli/GLOSSARY.md`. No ui-scoped ADRs yet; create `docs/adr/` here with the
-first one (global numbering). On consumption rules: `../docs/agents/domain.md`.
+`../cli/GLOSSARY.md`. ui-scoped ADRs live in `docs/adr/` (ADR-0015,
+Explanation Ghost Text, is the first; ADR-0016 records the hardcoded
+preview colors in TS; global numbering). On consumption
+rules: `../docs/agents/domain.md`.
 
 ## Conventions
 
@@ -76,16 +82,18 @@ first one (global numbering). On consumption rules: `../docs/agents/domain.md`.
   editor fires all three in parallel per debounced edit; `app/lib/renderFanout.ts`
   combines the three responses into the typed per-artifact results
   (`app/lib/artifactEnvelope.ts` parses an SVG/error envelope,
-  `app/lib/explanation.ts` the explanation array), and `app/lib/previewTabs.ts`
-  owns the active preview tab (default Diagram, with Petri Net and Explanation
+  `app/lib/explanation.ts` the explanation array, which feeds the Explanation
+  Ghost Text), and `app/lib/previewTabs.ts`
+  owns the active preview tab (default Diagram, with Petri Net
   alongside); each SVG tab's content is untrusted:
   `app/lib/sanitizeSvg.ts` sanitises it with DOMPurify's SVG
   profile before inline insertion, and returns an empty string when DOMPurify
   is unsupported — unsanitised markup is never inserted. Edit → render
   debounce (300 ms) and sequence numbering live in the framework-free
   `app/lib/renderPipeline.ts`; a slow, stale render response is always dropped
-  in favour of a newer one, and the three per-edit responses drive the three
-  tabs (switching tabs needs no new request). The sample document is `app/lib/sampleDiagram.ts`.
+  in favour of a newer one, and the three per-edit responses drive the two
+  SVG tabs and the ghost text (switching tabs needs no new request). The
+  sample document is `app/lib/sampleDiagram.ts`.
 - **Source Navigation** (ticket #86, spec #81): `app/lib/sourceNavigator.ts` is
   the framework-free test seam — given sanitised SVG markup and the current
   document it extracts Preview Labels (one per non-empty SVG `<text>`

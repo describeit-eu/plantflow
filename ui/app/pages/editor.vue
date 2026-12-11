@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { SAMPLE_DIAGRAM } from '../lib/sampleDiagram'
+import { listExampleDiagrams } from '../lib/examples'
 import { createRenderScheduler, SequenceTracker } from '../lib/renderPipeline'
-import { buildLineExplanations } from '../lib/lineExplanations'
+import { buildGhostTexts } from '../lib/ghostText'
 import { sanitizeSvg } from '../lib/sanitizeSvg'
 import { createSourceNavigator, type LabeledTextElement, type SelectionRange } from '../lib/sourceNavigator'
 import { routePreviewClick } from '../lib/previewClick'
@@ -16,6 +17,8 @@ import type { ArtifactError } from '../lib/artifactEnvelope'
 import type { ExplanationEntry } from '../lib/explanation'
 
 const source = ref<string>(SAMPLE_DIAGRAM)
+const examples = listExampleDiagrams()
+const selectedExample = ref<string>('')
 const artifacts = ref<RenderArtifacts | null>(null)
 const transportError = ref<ArtifactError | null>(null)
 const unavailable = ref<boolean>(false)
@@ -41,13 +44,11 @@ const scheduler = createRenderScheduler({
 })
 const sequences = new SequenceTracker()
 
-const isExplanationTab = computed(() => activeTab.value === 'explanation')
 const explanation = computed<ExplanationEntry[]>(() => artifacts.value?.explanation ?? [])
-const lineExplanations = computed(() => buildLineExplanations(explanation.value))
+const ghostTexts = computed(() => buildGhostTexts(explanation.value))
 const activeArtifact = computed(() => {
-  const tab = activeTab.value
-  if (tab === 'explanation' || artifacts.value === null) return null
-  return artifacts.value[tab]
+  if (artifacts.value === null) return null
+  return artifacts.value[activeTab.value]
 })
 const activeSvg = computed(() => {
   const artifact = activeArtifact.value
@@ -61,6 +62,11 @@ const activeError = computed<ArtifactError | null>(() => {
 function selectTab(tab: PreviewTabId): void {
   tabState.activate(tab)
   activeTab.value = tabState.active
+}
+
+function onExampleSelect(): void {
+  const found = examples.find((example) => example.name === selectedExample.value)
+  if (found) source.value = found.source
 }
 
 async function sendRender(doc: string, seq: number): Promise<void> {
@@ -125,15 +131,25 @@ function onPreviewClick(event: MouseEvent): void {
     </header>
     <div class="split">
       <section class="pane editor-pane">
-        <h2 class="pane-title">Source</h2>
+        <div class="pane-title-row">
+          <h2 class="pane-title">Source</h2>
+          <select v-model="selectedExample" class="example-select" aria-label="Load an example diagram" @change="onExampleSelect">
+            <option value="" disabled>Examples…</option>
+            <option v-for="example in examples" :key="example.name" :value="example.name">
+              {{ example.label }}
+            </option>
+          </select>
+        </div>
         <div class="editor-host">
           <ClientOnly>
-            <SourceEditor ref="sourceEditor" v-model="source" :line-explanations="lineExplanations" />
+            <SourceEditor ref="sourceEditor" v-model="source" :ghost-texts="ghostTexts" />
           </ClientOnly>
         </div>
       </section>
       <section class="pane preview-pane">
-        <h2 class="pane-title">Preview</h2>
+        <div class="pane-title-row">
+          <h2 class="pane-title">Preview</h2>
+        </div>
         <div class="preview-tabs" role="tablist">
           <button
             v-for="tab in PREVIEW_TABS"
@@ -148,27 +164,7 @@ function onPreviewClick(event: MouseEvent): void {
             {{ tab.label }}
           </button>
         </div>
-        <div
-          v-if="isExplanationTab"
-          class="explanation-surface"
-          role="tabpanel"
-        >
-          <p v-if="explanation.length === 0" class="explanation-empty">
-            No explanation available for this source.
-          </p>
-          <div
-            v-for="(entry, index) in explanation"
-            :key="index"
-            class="explanation-entry"
-            :class="{ 'explanation-entry-error': entry.input.length === 0 }"
-          >
-            <pre v-if="entry.input.length > 0" class="explanation-input"><code>{{ entry.input.join('\n') }}</code></pre>
-            <p class="explanation-text">
-              <span v-if="entry.lineNumber !== undefined" class="explanation-line">Line {{ entry.lineNumber }}: </span>{{ entry.explain }}
-            </p>
-          </div>
-        </div>
-        <div v-else ref="previewSurface" class="preview-surface" v-html="activeSvg" @click="onPreviewClick" />
+        <div ref="previewSurface" class="preview-surface" v-html="activeSvg" @click="onPreviewClick" />
         <p v-if="activeError" class="preview-error">
           <template v-if="activeError.line !== null">Line {{ activeError.line }}: </template>{{ activeError.message }}
         </p>
@@ -241,13 +237,30 @@ function onPreviewClick(event: MouseEvent): void {
   border-right: 1px solid #2e7d5b;
 }
 
-.pane-title {
+.pane-title-row {
+  display: flex;
+  align-items: baseline;
+  gap: 0.6rem;
   margin: 0 0 0.5rem;
+}
+
+.pane-title {
+  margin: 0;
   font-size: 0.95rem;
   font-weight: 600;
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: #b9d9c6;
+}
+
+.example-select {
+  border: 1px solid #2e7d5b;
+  border-radius: 6px;
+  background: #143723;
+  color: #b9d9c6;
+  font-size: 0.8rem;
+  padding: 0.15rem 0.4rem;
+  max-width: 16rem;
 }
 
 .editor-host {
@@ -296,7 +309,7 @@ function onPreviewClick(event: MouseEvent): void {
   overflow: auto;
   border: 1px solid #2e7d5b;
   border-radius: 8px;
-  background: #fdfdfd;
+  background: #10241a;
   padding: 0.5rem;
 }
 
@@ -312,58 +325,6 @@ function onPreviewClick(event: MouseEvent): void {
 .preview-surface :deep(text.preview-label-clickable:hover) {
   fill: #1d6b40;
   text-decoration: underline;
-}
-
-.explanation-surface {
-  flex: 1;
-  min-height: 0;
-  overflow: auto;
-  border: 1px solid #2e7d5b;
-  border-radius: 8px;
-  background: #fdfdfd;
-  padding: 0.5rem;
-  color: #1c2b22;
-}
-
-.explanation-empty {
-  margin: 0.5rem;
-  color: #5c6f64;
-  font-size: 0.9rem;
-}
-
-.explanation-entry {
-  padding: 0.4rem 0.6rem;
-  border-bottom: 1px solid #d7e4dc;
-}
-
-.explanation-entry:last-child {
-  border-bottom: none;
-}
-
-.explanation-entry-error {
-  border-left: 3px solid #b3452e;
-  background: #f9ece8;
-}
-
-.explanation-input {
-  margin: 0 0 0.25rem;
-  padding: 0.35rem 0.5rem;
-  border-radius: 6px;
-  background: #10241a;
-  color: #7ee2a8;
-  font-family: ui-monospace, 'Cascadia Mono', Menlo, monospace;
-  font-size: 0.8rem;
-  white-space: pre-wrap;
-}
-
-.explanation-text {
-  margin: 0;
-  font-size: 0.88rem;
-}
-
-.explanation-line {
-  font-weight: 600;
-  color: #1d6b40;
 }
 
 .preview-error {

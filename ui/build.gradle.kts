@@ -16,6 +16,16 @@ node {
 }
 
 tasks {
+  val copyExampleDiagrams = project.tasks.register<Copy>("copyExampleDiagrams") {
+    group = "build"
+    description = "Copies core/src/test/data/puml/*.puml into app/examples/ so the Nuxt build and tests bundle them as editor examples."
+    from(file("../core/src/test/data/puml"))
+    include("*.puml")
+    into("app/examples")
+    inputs.dir("../core/src/test/data/puml")
+    outputs.dir("app/examples")
+  }
+
   val npmCi = project.tasks.register<NpmTask>("npmCi") {
     group = "build"
     description = "Installs npm dependencies reproducibly from package-lock.json (npm ci)."
@@ -38,7 +48,7 @@ tasks {
     group = "build"
     description = "Builds the Nuxt production output into .output/ (nuxt build)."
     args.set(listOf("run", "build"))
-    dependsOn(npmCi)
+    dependsOn(npmCi, copyExampleDiagrams)
     inputs.file("package.json")
     inputs.file("package-lock.json")
     inputs.file("nuxt.config.ts")
@@ -52,7 +62,7 @@ tasks {
     group = "application"
     description = "Starts the Nuxt development server on http://localhost:3000 (nuxt dev)."
     args.set(listOf("run", "dev"))
-    dependsOn(npmCi)
+    dependsOn(npmCi, copyExampleDiagrams)
   }
 
   project.tasks.register<NpmTask>("npmPrepare") {
@@ -74,7 +84,7 @@ tasks {
     group = "verification"
     description = "Runs the no-comments ratchet lint (npm run lint): fails when comment lines exceed lint/no-comments-baseline.json."
     args.set(listOf("run", "lint"))
-    dependsOn(npmCi)
+    dependsOn(npmCi, copyExampleDiagrams)
     inputs.file("package.json")
     inputs.dir("app")
     inputs.dir("server")
@@ -89,7 +99,7 @@ tasks {
     group = "verification"
     description = "Runs the Vitest unit tests of the pure app/lib modules (npm run test)."
     args.set(listOf("run", "test"))
-    dependsOn(npmCi)
+    dependsOn(npmCi, copyExampleDiagrams)
     inputs.file("package.json")
     inputs.file("package-lock.json")
     inputs.file("vitest.config.ts")
@@ -126,6 +136,6 @@ tasks {
   }
 
   clean {
-    delete(".nuxt", ".output")
+    delete(".nuxt", ".output", "app/examples")
   }
 }

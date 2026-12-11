@@ -6,8 +6,8 @@ import {
 } from '../app/lib/previewTabs'
 
 describe('preview tabs', () => {
-  it('exposes the diagram, petrinet and explanation tabs with Diagram active by default', () => {
-    expect(PREVIEW_TABS.map((t) => t.id)).toEqual(['diagram', 'petrinet', 'explanation'])
+  it('exposes the diagram and petrinet tabs with Diagram active by default', () => {
+    expect(PREVIEW_TABS.map((t) => t.id)).toEqual(['diagram', 'petrinet'])
     expect(DEFAULT_PREVIEW_TAB).toBe('diagram')
     expect(createPreviewTabState().active).toBe('diagram')
   })
@@ -16,7 +16,5 @@ describe('preview tabs', () => {
     const state = createPreviewTabState()
     state.activate('petrinet')
     expect(state.active).toBe('petrinet')
-    state.activate('explanation')
-    expect(state.active).toBe('explanation')
   })
 })
