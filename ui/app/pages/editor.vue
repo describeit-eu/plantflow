@@ -309,7 +309,7 @@ function onPreviewClick(event: MouseEvent): void {
   overflow: auto;
   border: 1px solid #2e7d5b;
   border-radius: 8px;
-  background: #fdfdfd;
+  background: #10241a;
   padding: 0.5rem;
 }
 

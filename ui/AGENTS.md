@@ -38,7 +38,8 @@ Context glossary: `GLOSSARY.md` (Diagram Preview, Explanation Ghost Text,
 Explanation Hover, Preview Label, Hyperlink,
 Source Navigation); engine and CLI terms come from `../core/GLOSSARY.md` and
 `../cli/GLOSSARY.md`. ui-scoped ADRs live in `docs/adr/` (ADR-0015,
-Explanation Ghost Text, is the first; global numbering). On consumption
+Explanation Ghost Text, is the first; ADR-0016 records the hardcoded
+preview colors in TS; global numbering). On consumption
 rules: `../docs/agents/domain.md`.
 
 ## Conventions
