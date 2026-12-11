@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { SAMPLE_DIAGRAM } from '../lib/sampleDiagram'
+import { listExampleDiagrams } from '../lib/examples'
 import { createRenderScheduler, SequenceTracker } from '../lib/renderPipeline'
 import { buildGhostTexts } from '../lib/ghostText'
 import { sanitizeSvg } from '../lib/sanitizeSvg'
@@ -16,6 +17,8 @@ import type { ArtifactError } from '../lib/artifactEnvelope'
 import type { ExplanationEntry } from '../lib/explanation'
 
 const source = ref<string>(SAMPLE_DIAGRAM)
+const examples = listExampleDiagrams()
+const selectedExample = ref<string>('')
 const artifacts = ref<RenderArtifacts | null>(null)
 const transportError = ref<ArtifactError | null>(null)
 const unavailable = ref<boolean>(false)
@@ -59,6 +62,11 @@ const activeError = computed<ArtifactError | null>(() => {
 function selectTab(tab: PreviewTabId): void {
   tabState.activate(tab)
   activeTab.value = tabState.active
+}
+
+function onExampleSelect(): void {
+  const found = examples.find((example) => example.name === selectedExample.value)
+  if (found) source.value = found.source
 }
 
 async function sendRender(doc: string, seq: number): Promise<void> {
@@ -123,7 +131,15 @@ function onPreviewClick(event: MouseEvent): void {
     </header>
     <div class="split">
       <section class="pane editor-pane">
-        <h2 class="pane-title">Source</h2>
+        <div class="pane-title-row">
+          <h2 class="pane-title">Source</h2>
+          <select v-model="selectedExample" class="example-select" aria-label="Load an example diagram" @change="onExampleSelect">
+            <option value="" disabled>Examples…</option>
+            <option v-for="example in examples" :key="example.name" :value="example.name">
+              {{ example.label }}
+            </option>
+          </select>
+        </div>
         <div class="editor-host">
           <ClientOnly>
             <SourceEditor ref="sourceEditor" v-model="source" :ghost-texts="ghostTexts" />
@@ -131,7 +147,9 @@ function onPreviewClick(event: MouseEvent): void {
         </div>
       </section>
       <section class="pane preview-pane">
-        <h2 class="pane-title">Preview</h2>
+        <div class="pane-title-row">
+          <h2 class="pane-title">Preview</h2>
+        </div>
         <div class="preview-tabs" role="tablist">
           <button
             v-for="tab in PREVIEW_TABS"
@@ -219,13 +237,30 @@ function onPreviewClick(event: MouseEvent): void {
   border-right: 1px solid #2e7d5b;
 }
 
-.pane-title {
+.pane-title-row {
+  display: flex;
+  align-items: baseline;
+  gap: 0.6rem;
   margin: 0 0 0.5rem;
+}
+
+.pane-title {
+  margin: 0;
   font-size: 0.95rem;
   font-weight: 600;
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: #b9d9c6;
+}
+
+.example-select {
+  border: 1px solid #2e7d5b;
+  border-radius: 6px;
+  background: #143723;
+  color: #b9d9c6;
+  font-size: 0.8rem;
+  padding: 0.15rem 0.4rem;
+  max-width: 16rem;
 }
 
 .editor-host {
